@@ -20,6 +20,8 @@ import { NeedOwner } from "./workoutpages.js";
 import { LEVELS, PHASES, WEEKDAYS, goalName, phaseAbout, parseDaysForm, rebuildWeek, replanFuture, generatePlan, MAX_WEEKS, TOO_FAR, firstEventDay, lastEventDay, maxPlanNote, parseGoalForm, weekLoad, weekTime } from "./plan.js";
 import { allSessions, daysOfWeek, weekOf } from "./planweeks.js";
 import { type PlanRow, weekRows } from "./planrows.js";
+import { eventSources } from "./events.js";
+import { EventSearch } from "./eventsearch.js";
 import { FOCUS, GOAL_HINTS, GOAL_TYPES, RUN_FOCUS, RUN_GOAL_HINTS, RUN_GOAL_TYPES, isRunGoal } from "./methods.js";
 import { report } from "./alerts.js";
 import { addDeletes, deletePlanRecord, loadPlan, removeFutureEvents, savePlan, syncPlan } from "./sync.js";
@@ -506,7 +508,7 @@ const Radio = ({ name, value, label, checked, hint = "" }: { name: string; value
   </label>
 );
 
-export function newPlanPage(base: string, today: string, err = "", prev: any = null, plan: any = null, ai = false, hist: History | null = null, athlete: any = null, starting = false, askWear: { now: Wears | null } | null = null) {
+export function newPlanPage(base: string, today: string, err = "", prev: any = null, plan: any = null, ai = false, hist: History | null = null, athlete: any = null, starting = false, askWear: { now: Wears | null } | null = null, sources: { name: string; site: string }[] = []) {
   const v = (k: string, d = "") => prev?.get(k) ?? d;
   const sport = prev ? (prev.get("sport") === "run" ? "run" : "ride") : plan && isRunGoal(plan.goal) ? "run" : "ride";
   const run = sport === "run";
@@ -549,6 +551,7 @@ export function newPlanPage(base: string, today: string, err = "", prev: any = n
             ))}
           </div>
           <div id="event" class="evf" hidden={!isEvent}>
+            <EventSearch base={base} today={today} run={run} sources={sources} />
             <div class="row">
               <div class="grow">
                 <label for="en">
@@ -658,7 +661,7 @@ export async function createPlan(ctx: any, form: any, today: string) {
   const { env, base, owner, athlete } = ctx;
   const parsed: any = parseGoalForm(form, today);
   const ai = hasCoachAI(env);
-  if (parsed.error) return newPlanPage(base, today, parsed.error, form, null, ai, null, athlete, false, form.get("wear") ? { now: wearsOf(form.get("wear")) } : null);
+  if (parsed.error) return newPlanPage(base, today, parsed.error, form, null, ai, null, athlete, false, form.get("wear") ? { now: wearsOf(form.get("wear")) } : null, eventSources(env));
   const old = await loadPlan(env);
   // A running plan keeps the ride setting as it is, for a ride put on a day by hand.
   const ride = isRunGoal(parsed.goal) ? null : rideByOf(form);

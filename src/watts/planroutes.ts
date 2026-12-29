@@ -28,6 +28,7 @@ import { dayCard, sharePage } from "./share.js";
 import { DATE_RE } from "../util.js";
 import { checkYears, loadYears, pastYearsPage, yearPage, yearStory, yearsDue } from "./year.js";
 import { changeFocus, profilePage } from "./profilepage.js";
+import { eventsAnswer, eventSources } from "./events.js";
 import { redirect, type Visit } from "./visit.js";
 
 /** What a setup form starts from. first: a first plan or first suggestions, filled in from the last 90 days on Intervals.icu. */
@@ -45,8 +46,9 @@ export async function planRoutes({ request, env, base, path, exec, url, method, 
   }
   if (path === "/plan/new" && method === "GET") {
     const plan = await loadPlan(env), { starting, hist, wear } = await setupAsks(ctx, !plan, today);
-    return newPlanPage(base, today, "", hist ? historyPrev(hist) : null, plan, hasCoachAI(env), hist, athlete, starting, wear);
+    return newPlanPage(base, today, "", hist ? historyPrev(hist) : null, plan, hasCoachAI(env), hist, athlete, starting, wear, eventSources(env));
   }
+  if (path === "/events" && method === "GET") return eventsAnswer(env, url.searchParams, today);
   if (path === "/suggest/setup" && method === "GET") {
     const st = await loadSuggest(env), { starting, hist, wear } = await setupAsks(ctx, !st.prefs, today);
     return setupPage(ctx, st, hist, "", starting, wear);

@@ -33,6 +33,9 @@ export interface Env {
   APNS_KEY?: string;
   APNS_KEY_ID?: string;
   APNS_TEAM_ID?: string;
+  // The event search on the goal page (src/watts/events.ts); without both it isn't offered.
+  RUNSIGNUP_TOKEN?: string;
+  RUNSIGNUP_SECRET?: string;
   OWNER_ATHLETE_ID?: string;
   WATTS_MOVED?: string; // "1": naidzinavicius.dev/watts-next sends people to watts-next.cc (src/address.ts)
   CREDENTIALS_KEY?: string;
