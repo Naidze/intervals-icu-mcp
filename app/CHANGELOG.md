@@ -1,0 +1,37 @@
+# What's new, by TestFlight build
+
+`app/tools/testflight.sh` sends "Next" to TestFlight with the build ("What to Test"). After that, "Next" gets the build's number here.
+
+## Next
+- When you open a section and another one closes above it, the page now scrolls so you see the one you opened.
+
+## 202612290847
+- Glow: a new look for the 3D athlete. Pick it under the athlete on an exercise, or in Settings under 3D athlete.
+
+## 202612290835
+- Apple's own tab bar, which shrinks when you scroll, with Coach on the left.
+- Swipe between Morning, Before and After on Today. That row stays at the top.
+- Pages under More open over the bar, with Back.
+
+## 202612290748
+- The tab bar shrinks when you scroll, also on the pages under More.
+- A loading screen while your readiness or Garmin numbers are worked out.
+
+## 202612290718
+- Apple Health: sleep, HRV and resting heart rate.
+- The About you page.
+- Your own tabs and their order, the same setting as on the website.
+- Cycling and Running stay at the top of the athlete profile.
+
+## 202612281905
+- Share cards and your year as a story.
+- Build your own strength sessions.
+- The setup guide and the lessons.
+
+## 202612281846
+- Make and change a training plan, and get a suggestion on days without one.
+- Dragging the 3D athlete or a graph sideways no longer scrolls the page or goes back.
+
+## 202612281801
+- Readiness, Progress and the athlete profile.
+- Change your settings in the app.
