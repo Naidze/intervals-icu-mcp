@@ -1,30 +1,14 @@
 // The tabs at the bottom, in the phone's own bar: Apple's glass on the iPhone, which shrinks while a page scrolls down.
 import { usePathname } from "expo-router";
-import { NativeTabs, type NativeTabsTriggerIconProps } from "expo-router/native-tabs";
+import { NativeTabs } from "expo-router/native-tabs";
 import { useEffect, useMemo, useState } from "react";
 import { Platform } from "react-native";
 import { onMore, openMore } from "../../lib/more";
 import { useLoadTabs } from "../../lib/plan";
 import { PAGES, useBar } from "../../lib/tabs";
+import { LEFT, SIGNS } from "../../lib/signs";
 import { useTheme } from "../../theme";
 import { More } from "../../ui/more";
-
-/** Each page's sign in the bar: Apple's (SF Symbols) and Google's (Material). */
-const SIGNS: Record<string, NativeTabsTriggerIconProps> = {
-  "/": { sf: { default: "sun.max", selected: "sun.max.fill" }, md: "sunny" },
-  "/plan": { sf: "calendar", md: "calendar_month" },
-  "/coach": { sf: { default: "bubble.left", selected: "bubble.left.fill" }, md: "chat" },
-  "/progress": { sf: "chart.line.uptrend.xyaxis", md: "trending_up" },
-  "/readiness": { sf: "waveform.path.ecg", md: "vital_signs" },
-  "/profile": { sf: { default: "pentagon", selected: "pentagon.fill" }, md: "pentagon" },
-  "/workouts": { sf: { default: "chart.bar", selected: "chart.bar.fill" }, md: "bar_chart" },
-  "/about-you": { sf: "point.3.connected.trianglepath.dotted", md: "hub" },
-  "/learn": { sf: { default: "book", selected: "book.fill" }, md: "menu_book" },
-};
-
-/** Apple puts the prominent tab after the others and has no setting for its side. The bar laid out from right to left, with
- *  the tabs in turned order, has it on the left and the rest as they were. Only from iOS 27, where there is one. */
-const LEFT = Platform.OS === "ios" && Number.parseInt(String(Platform.Version), 10) >= 27;
 
 /** The More sheet, on its own: opening it must not draw the bar again, or the bar's signs flicker. */
 function Sheet() {
@@ -47,7 +31,7 @@ const tabsOf = (bar: string[]) => {
     )),
     // Disabled: a tap is told but goes nowhere, and the sheet comes up over this page.
     <NativeTabs.Trigger key="more" name="more" disabled listeners={{ tabPress: () => { if (Platform.OS !== "web") openMore(); } }}>
-      <NativeTabs.Trigger.Icon sf="ellipsis" md="more_horiz" />
+      <NativeTabs.Trigger.Icon {...SIGNS.more} />
       <NativeTabs.Trigger.Label>More</NativeTabs.Trigger.Label>
     </NativeTabs.Trigger>,
   ];
