@@ -1,6 +1,6 @@
 // Small things kept on this phone: how the library is laid out, the follow-along's switches and where you are in it.
 import { File, Paths } from "expo-file-system";
-import type { BarTabs, FollowData } from "../../src/watts/apptypes";
+import type { BarTabs, FollowData, Look } from "../../src/watts/apptypes";
 import type { State } from "./follow";
 
 export type View = "list" | "grid" | "dense";
@@ -9,6 +9,8 @@ interface Prefs {
   follow: { awake: boolean; sound: boolean };
   /** The pages with a tab at the bottom (lib/tabs.ts). */
   tabs: BarTabs;
+  /** How the moving athlete looks (lib/look.ts). */
+  look: Look;
   /** Apple Health is connected on this phone. */
   health: { on: boolean };
   /** The session under way, and when it was last seen running. */

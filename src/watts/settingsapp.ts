@@ -12,7 +12,8 @@ import { CLAUDE_STEPS } from "./connectguide.js";
 import { deviceList, devicesValue, seenIn, works } from "./devices.js";
 import { DEVICES_ABOUT, DEVICES_MISSING, DEVICES_NONE, DEVICES_UNSEEN, does, lastSeen, ON_SAID, turnOns } from "./devicescard.js";
 import { GARMIN_ABOUT, GARMIN_OFFER, GARMIN_PRIVACY, garminNow, garminReceived, SAID as GARMIN_SAID } from "./garmincard.js";
-import { loadBody, loadLook } from "./gym.js";
+import { type Body, loadBody, loadLook, type Look, LOOKS } from "./gym.js";
+import { LOOK_NOTE } from "./gympages.js";
 import { zonesBefore } from "./hrsync.js";
 import { moreTabs, TAB_PAGES, tabName } from "./layout.js";
 import { refreshAthlete } from "./owner.js";
@@ -94,7 +95,12 @@ const targets = (athlete: any): Setting[] => [
 ];
 const wear = (now: string | null): Setting[] => [{ kind: "choice", options: WEARS.map(([v, name, text]) => ({ name, text, on: now === v, send: { do: "wear", wear: v } })) }, note(WEAR_NOTE)];
 const source = (now: string): Setting[] => [{ kind: "choice", options: (["garmin", "watts"] as const).map((v) => ({ name: SOURCES[v], text: SOURCE_SUBS[v], on: now === v, send: { do: "source", source: v } })) }];
-const figure = (body: string | null): Setting[] => [note("Shows every exercise and stretch."), { kind: "choice", across: true, options: ([["man", "Man"], ["woman", "Woman"]] as const).map(([v, name]) => ({ name, body: v, on: body === v, send: { do: "figure", body: v } })) }];
+const figure = (body: Body | null, look: Look | null): Setting[] => [
+  note("Shows every exercise and stretch."),
+  { kind: "choice", across: true, options: ([["man", "Man"], ["woman", "Woman"]] as const).map(([v, name]) => ({ name, body: v, on: body === v, send: { do: "figure", body: v } })) },
+  { kind: "choice", title: "Look", across: true, options: LOOKS.map(([v, name]) => ({ name, body: body || "man", look: v, on: (look || "athlete") === v, send: { do: "figure", look: v } })) },
+  note(LOOK_NOTE),
+];
 
 // Today's page is "/" in the app.
 const pageOf = (p: string) => p || "/";
@@ -170,7 +176,7 @@ export function formOf({ do: what, ...o }: Record<string, unknown>): { path: str
   if (what === "runby") return { path: "/settings/pace", fields: { runby: o.runby } };
   if (what === "wear") return { path: "/settings/wear", fields: { wear: o.wear } };
   if (what === "source") return { path: "/settings/readiness", fields: { source: o.source } };
-  if (what === "figure") return { path: "/settings/figure", fields: { body: o.body } };
+  if (what === "figure") return { path: "/settings/figure", fields: { body: o.body, look: o.look } };
   if (what === "device") return { path: "/devices/on", fields: { id: o.id, back: "settings" } };
   if (what === "lessons") return { path: "/learn", fields: { do: Number(o.on) ? "on" : "off", back: "settings" } };
   if (what === "tabs") return { path: "/settings/tabs", fields: o.reset ? { reset: 1 } : Object.fromEntries(["t0", "t1", "t2", "t3"].filter((k) => typeof o[k] === "string").map((k) => [k, o[k] === "/" ? "" : o[k]])) };
@@ -237,7 +243,7 @@ export async function settingsData(ctx: any, sid: string | null, q: URLSearchPar
           ...row("wear", () => wear(athlete.wears || (owner?.garminLink ? "night" : null))), ...row("source", () => source(sourceOf(plan))),
         ],
       },
-      { title: "App", rows: [{ name: "Lessons on Today", text: `${lessons ? "On" : "Off"}. One lesson at a time, then a quick question a day.`, button: lessons ? "Turn off" : "Turn on", open: "/learn", send: { do: "lessons", on: lessons ? 0 : 1 } }, { name: "Notifications", value: phoneValue(push, sid), open: "/settings#notifications" }, { id: "tabs", name: "Phone tabs", value: tabs ? "Your own" : "Default", open: "/settings#tabs", inside: phoneTabs(tabs, !!plan) }, ...row("figure", () => figure(body))] },
+      { title: "App", rows: [{ name: "Lessons on Today", text: `${lessons ? "On" : "Off"}. One lesson at a time, then a quick question a day.`, button: lessons ? "Turn off" : "Turn on", open: "/learn", send: { do: "lessons", on: lessons ? 0 : 1 } }, { name: "Notifications", value: phoneValue(push, sid), open: "/settings#notifications" }, { id: "tabs", name: "Phone tabs", value: tabs ? "Your own" : "Default", open: "/settings#tabs", inside: phoneTabs(tabs, !!plan) }, ...row("figure", () => figure(body, look))] },
       {
         title: "Connections",
         rows: [
@@ -257,6 +263,7 @@ export async function settingsData(ctx: any, sid: string | null, q: URLSearchPar
       ...(isOwner ? [] : [{ kind: "row", title: DELETE.title, text: DELETE.sub, button: "Delete", ask: { title: "Delete your data?", text: DELETE.ask }, send: { do: "delete" } } as Setting]),
     ],
     tabs: barOf(tabs, !!plan),
+    athlete: look || "athlete",
     ...(said ? { said } : {}),
   };
 }

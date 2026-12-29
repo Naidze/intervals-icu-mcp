@@ -68,7 +68,7 @@ import { aiRetryDue, dailyDue, getLiftTraces, getRideTrace, noteDue, readyCheckD
 import { loadDebrief } from "./debriefcard.js";
 import { getSnapshot, getTE } from "./garminready.js";
 import { exerciseById } from "./exercises.js";
-import { deleteOwn, loadBody, loadKit, loadOwn, saveKit } from "./gym.js";
+import { deleteOwn, loadBody, loadKit, loadLook, loadOwn, saveKit } from "./gym.js";
 import { exerciseData } from "./gymdata.js";
 import { loadWeights } from "./gymlog.js";
 import { mobilityTip } from "./gymplan.js";
@@ -497,7 +497,10 @@ export async function apiRoutes(v: Visit): Promise<Response> {
   if (date && method === "POST") return changeDay(v, date);
   if (path === API + "settings" && method === "GET") return json(await settingsData({ ...v.ctx, today: v.today }, await sessionHash(request), v.url.searchParams, request.headers.get("x-app") === "ios"));
   if (path === API + "settings" && method === "POST") return changeSettings(v);
-  if (path === API + "tabs" && method === "GET") return json({ state: "plan", tabs: await barTabs(v.env) } satisfies TabsData);
+  if (path === API + "tabs" && method === "GET") {
+    const [tabs, look] = await Promise.all([barTabs(v.env), loadLook(v.env)]);
+    return json({ state: "plan", tabs, athlete: look || "athlete" } satisfies TabsData);
+  }
   if (path === API + "setup" && method === "GET") return json(await setupData(v.ctx, v.url.searchParams, v.today));
   if (path === API + "setup" && method === "POST") return changeSetup(v);
   if (path === API + "learn" && method === "GET") return json(await learn(v, v.url.searchParams.get("s")));
