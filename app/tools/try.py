@@ -19,7 +19,7 @@ def patch():
     edit("lib/plan.ts", "useState<T | NoToday | null>(first)", "useState<T | NoToday | null>(isSample ? null : first)")
     edit("lib/plan.ts", "  // Only the newest question counts.", "  const later = useRef(first).current;\n  useEffect(() => { if (isSample) setTimeout(() => setData(later()), 1200); }, []);\n  // Only the newest question counts.")
     text = open("figure/Athlete.tsx").read()
-    now = re.sub(r"const LOOK_EVERY = [^;]+;", "const LOOK_EVERY = 0;", text) if "LOOK_EVERY" in text else text.replace("if (++frames < 60) return;", "if (++frames < 3) return;")
+    now = text.replace("LIGHT_START ? 24", "LIGHT_START ? 3", 1)
     assert now != text
     open("figure/Athlete.tsx", "w").write(now)
 
@@ -63,8 +63,10 @@ def drive():
             f.write(adb("exec-out", "screencap", "-p", out=True))
         if not pid:
             bad.append(what)
-            print(adb("logcat", "-b", "crash", "-d")[-9000:], flush=True)
+            print(adb("logcat", "-b", "crash", "-d")[-4000:], flush=True)
             adb("logcat", "-b", "crash", "-c")
+            adb("shell", f"am start -W -a android.intent.action.VIEW -d 'wattsnext://sample?to=library' {APP}")
+            time.sleep(5)
 
     def show(to, wait=5.0):
         adb("shell", f"am start -W -a android.intent.action.VIEW -d 'wattsnext://{to}' {APP}")
@@ -78,7 +80,7 @@ def drive():
         for _ in range(times):
             adb("shell", "input", "swipe", "540", "1900", "540", "500", "150")
         after("scrolled down")
-        for _ in range(times + 1):
+        for _ in range(3 * times):
             adb("shell", "input", "swipe", "540", "700", "540", "2000", "150")
         after("scrolled up")
 
@@ -102,12 +104,10 @@ def drive():
     press("Workouts", 5)
     swipe()
     show("sample?to=library")
+    for page in ("settings", "readiness", "progress", "profile"):
+        show(f"sample?to={page}")
+        swipe()
     show("sample?to=session/s-heavy-30", 60)
-    press("Glow", 25)
-    press("Athlete", 25)
-    press("Back", 6)
-    show("sample?to=session/s-learn", 40)
-    press("Start", 8)
     show("exercise/goblet?look=glow", 40)
     show("exercise/plank", 40)
     show("sample?to=library", 6)

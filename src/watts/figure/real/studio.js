@@ -44,9 +44,9 @@ const round = (stops) => (x, y) => along(stops, Math.hypot(x - 31.5, y - 31.5) /
 
 /**
  * `file(name)`: the address of a file in public/watts-next/athlete; `jointsAt`, `moves`: body.ts and poses.ts.
- * `gear`: the drawing itself, as the website or the phone app does it (see web.js for what it holds).
+ * `shadow`: how fine the moving shadow is, in dots. `gear`: the drawing itself, as the website or the phone app does it (see web.js for what it holds).
  */
-export async function studio(canvas, who, { file, jointsAt, moves, gear }) {
+export async function studio(canvas, who, { file, jointsAt, moves, gear, shadow = 2048 }) {
   // The files first: nothing is taken from the canvas until they're here, so the simple figure can still have it.
   const people = {}, person = (w) => (people[w] ||= athlete(w, file, jointsAt, gear));
   let me = await person(who);
@@ -60,7 +60,7 @@ export async function studio(canvas, who, { file, jointsAt, moves, gear }) {
   scene.environmentIntensity = 0.5;
   const key = new THREE.DirectionalLight("#fff1e2", 2.5), rim = new THREE.DirectionalLight("#cfe0ff", 1.5), fill = new THREE.DirectionalLight("#ffffff", 0.35);
   key.castShadow = true;
-  key.shadow.mapSize.set(2048, 2048);
+  key.shadow.mapSize.set(shadow, shadow);
   Object.assign(key.shadow.camera, { near: 50, far: 800 });
   key.shadow.normalBias = 0.7;
   key.shadow.bias = -0.0006;
