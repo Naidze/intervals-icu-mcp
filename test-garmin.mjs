@@ -282,9 +282,12 @@ for (const withDb of [true, false]) {
       await s.push({ hrv: [{ userId: "g-owner", calendarDate: T, lastNightAvg: 64 }] });
       serve(own);
       const { hrv, form } = await garminSnapshot(s.all, rider, T);
-      assert(asked.includes("oldest=" + day(59)) && hrv.lo === 50 && hrv.hi === 88 && hrv.week === 57, `the HRV range is as wide as the rider's nights vary: ${hrv.lo}-${hrv.hi}, week ${hrv.week}`);
+      assert(asked.includes("oldest=" + day(86)) && hrv.lo === 50 && hrv.hi === 88 && hrv.week === 57, `the HRV range is as wide as the rider's nights vary: ${hrv.lo}-${hrv.hi}, week ${hrv.week}`);
       assert(hrvVerdict(hrv).tone === "good" && hrvVerdict({ ...hrv, last: 28 }).tone === "bad", "an ordinary night is normal, a very low one isn't");
       assert(hrv.nights[0][0] >= day(27) && !form, "the older nights are only for the range, not drawn");
+      // Each night carries the range it had then: the worn nights changed, so it moves; the last one's is today's.
+      const kept = hrv.nights.map((x) => x.slice(3).join("-"));
+      assert(kept.at(-1) === "50-88" && new Set(kept).size > 2 && kept.every((x) => x !== "-"), "the range moves from day to day: " + [...new Set(kept)].join(" "));
       serve(own.slice(-20));
       const few = (await garminSnapshot(s.all, rider, T)).hrv;
       assert(few.last === 64 && few.lo === null && few.hi === null && hrvVerdict(few) === null, "with under three weeks of nights there's no range yet");

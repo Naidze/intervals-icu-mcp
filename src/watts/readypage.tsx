@@ -318,10 +318,11 @@ function SleepWeek({ nights, to }: { nights: any[]; to: string }) {
   );
 }
 export interface LineOpts { band?: number[] | null; bandLabel?: string; cls?: string; label?: string; unit?: string; name?: string; avgName?: string; to?: string; days?: number }
-/** rows: [[date, value, avg?]], placed on a date axis (the `days` days up to `to`, or first to last row), so missing days
+/** rows: [[date, value, avg?, low?, high?]] (low and high: the usual range that day; without them `band` is drawn flat), placed on a date axis (the `days` days up to `to`, or first to last row), so missing days
  *  show as gaps and the lines break across them. Places are from 0 to 1, up is more. */
 export function lineFrame(rows: any[], { band = null, unit = "", name = "", avgName = "", to = "", days = 28 }: LineOpts) {
-  const vals = rows.flatMap((r) => [r[1], r[2]]).concat(band || []).filter((v) => v != null);
+  const ranged = band ? rows.filter((r) => r[3] != null && r[4] != null) : [];
+  const vals = rows.flatMap((r) => [r[1], r[2]]).concat(ranged.length ? ranged.flatMap((r) => [r[3], r[4]]) : band || []).filter((v) => v != null);
   // Every value the same: a flat line in the middle.
   const flat = Math.min(...vals) === Math.max(...vals) ? 1 : 0;
   const lo = Math.min(...vals) - flat, hi = Math.max(...vals) + flat, n = rows.length;
@@ -330,12 +331,22 @@ export function lineFrame(rows: any[], { band = null, unit = "", name = "", avgN
   const span = Math.max(1, dayGap(start, end));
   // A little room on every side, so the outer dots aren't cut off.
   const x = (d: string) => (5 + (n > 1 || to ? dayGap(start, d) / span : 0.5) * (W - 10)) / W, y = (v: number) => (6 + ((v - lo) / (hi - lo)) * 88) / 100;
+  // The range from half a day before its first night to half a day after its last. A week without a night breaks it.
+  const half = (0.5 * (W - 10)) / W / span, runs: any[][] = [];
+  ranged.forEach((r, i) => {
+    if (!i || dayGap(ranged[i - 1][0], r[0]) > 7) runs.push([]);
+    runs[runs.length - 1].push(r);
+  });
+  const bands = !band ? [] : !ranged.length ? [[{ x: 0, lo: y(band[0]), hi: y(band[1]) }, { x: 1, lo: y(band[0]), hi: y(band[1]) }]] : runs.map((run) => {
+    const at = run.map((r) => ({ x: x(r[0]), lo: y(r[3]), hi: y(r[4]) })), a = at[0], b = at[at.length - 1];
+    return [{ ...a, x: Math.max(0, a.x - half) }, ...at, { ...b, x: Math.min(1, b.x + half) }];
+  });
   return {
-    start, end, y,
+    start, end, y, bands,
     values: rows.filter((r) => r[1] != null).map((r) => ({ d: r[0] as string, x: x(r[0]), y: y(r[1]) })),
     average: linePieces(rows.filter((r) => r[2] != null).map((r) => ({ d: r[0] as string, x: x(r[0]), y: y(r[2]) }))),
     now: rows[n - 1][1] == null ? null : { x: x(rows[n - 1][0]), y: y(rows[n - 1][1]) },
-    hover: rows.map((r) => ({ x: x(r[0]), t: dShort(r[0]), r: [[name, r[1] == null ? "–" : `${Math.round(r[1])}${unit}`, "z3"], ...(avgName && r[2] != null ? [[avgName, `${Math.round(r[2])}${unit}`, "z1"]] : [])] })),
+    hover: rows.map((r) => ({ x: x(r[0]), t: dShort(r[0]), r: [[name, r[1] == null ? "–" : `${Math.round(r[1])}${unit}`, "z3"], ...(avgName && r[2] != null ? [[avgName, `${Math.round(r[2])}${unit}`, "z1"]] : []), ...(band && r[3] != null ? [["Normal range", `${r[3]}–${r[4]}${unit}`, "pf-none"]] : [])] })),
   };
 }
 function LineChart({ rows, cls = "", ...o }: { rows: any[] } & LineOpts) {
@@ -343,7 +354,7 @@ function LineChart({ rows, cls = "", ...o }: { rows: any[] } & LineOpts) {
   const line = (of: { x: number; y: number }[]) => of.map((p) => `${r1(p.x * W)},${r1(y(p.y))}`).join(" ");
   return (
     <Chart pts={f.hover} label={label} head={band ? <><i class="okkey"></i>{bandLabel}</> : null} x={<Ends from={f.start} to={f.end} />}>
-      {band ? <rect x="0" y={r1(y(f.y(band[1])))} width={W} height={r1((f.y(band[1]) - f.y(band[0])) * 100)} class="okband" /> : null}
+      {f.bands.map((b) => <polygon points={`${line(b.map((p) => ({ x: p.x, y: p.hi })))} ${line(b.map((p) => ({ x: p.x, y: p.lo })).reverse())}`} class="okband" />)}
       {f.average.map((p) => <polyline points={line(p)} class="avgline" />)}
       {cls === "dots" ? f.values.filter((v) => v.d !== rows[rows.length - 1][0]).map((v) => <Dot x={v.x * W} y={y(v.y)} cls="cdot" />) : linePieces(f.values).map((p) => <polyline points={line(p)} class={cls} />)}
       {f.now ? <NowDot x={f.now.x * W} y={y(f.now.y)} /> : null}
@@ -442,7 +453,7 @@ export function snapRows(snap: any): ReadyRow[] {
     hrv
       ? row("hrv", "HRV", hrv.d >= addDays(to, -1) ? hrvSub(hrv) : lastOn(hrv.d), [
           { line: hrv.nights, opts: { ...band(hrv), cls: "dots", to, label: "Overnight HRV, last 4 weeks", unit: " ms", name: "Last night", avgName: "7-day avg" } },
-          { note: "Dots = each night's average, dashed = 7-day average, green band = your normal range, worked out from your last 60 days. Garmin doesn't share its own baseline, so it can differ by a few ms. A night below the band lowers today's readiness, even when the 7-day average is fine." },
+          { note: "Dots = each night's average, dashed = 7-day average, green band = your normal range, worked out each day from the 60 days before. Garmin doesn't share its own baseline, so it can differ by a few ms. A night below the band lowers today's readiness, even when the 7-day average is fine." },
         ])
       : row("hrv", "HRV", "No data yet"),
     rhr
@@ -512,7 +523,7 @@ export function icuRows(icu: any): ReadyRow[] {
     ...(hrv
       ? [row("hrv", "HRV", hrv.d === to ? hrvSub(icuHrv(hrv)) : lastOn(hrv.d), [
           { line: hrv.days, opts: { ...band(hrv), cls: "dots", to, label: "HRV, last 4 weeks", unit: " ms", name: "HRV", avgName: "7-day avg" } },
-          { note: `Dots = each day, dashed = 7-day average${hrv.lo ? ", green band = your normal range, worked out from your last 60 days. A night below the band lowers readiness, even when the 7-day average is fine" : ""}.` },
+          { note: `Dots = each day, dashed = 7-day average${hrv.lo ? ", green band = your normal range, worked out each day from the 60 days before. A night below the band lowers readiness, even when the 7-day average is fine" : ""}.` },
         ])]
       : missing("hrv", "HRV")),
     ...(rhr

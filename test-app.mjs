@@ -563,6 +563,9 @@ await settle();
   const g = readinessData({ env, athlete: { timezone: "UTC" }, owner: { garminLink: {} } }, null, snap, null, today, false);
   assert(g.head.credit.includes("Garmin") && metrics(g).map((m) => m.id).join() === "sleep,hrv,rhr,stress,form" && metrics(g)[0].parts.length === 4 && clean(g), "Garmin's numbers, with its name");
   assert(charts(g).length === 6 && charts(g).every(inside) && g.blocks[0].chart.wide && g.blocks[0].chart.boxes.length === 3 && g.blocks[0].chart.tags.some((x) => x.text === "Sleep +50"), "Body Battery with its events");
+  const hrvBand = (nights) => charts(readinessData({ env, athlete: { timezone: "UTC" }, owner: { garminLink: {} } }, null, { ...snap, hrv: { ...snap.hrv, nights } }, null, today, false)).find((c) => c.head?.text.startsWith("Your normal")).boxes;
+  const moved = hrvBand(snap.hrv.nights.map((x, i) => [...x, i < 10 ? 50 : 56, 66]));
+  assert(hrvBand(snap.hrv.nights).length === 1 && moved.length === 6 && moved.every((b, i) => !i || (b.x0 === moved[i - 1].x1 && b.y0 > moved[i - 1].y0)) && moved[0].y0 < moved[5].y0 && moved[5].x1 === 1, "the HRV band slopes with the nights, and stays flat for numbers saved before");
 
   fresh();
   r = await me("progress");

@@ -271,7 +271,7 @@ rd = readiness([...base28, { id: "2026-11-30", hrv: 55, ctl: 60, atl: 62 }]);
 assert(rd.score === 63 && rd.reasons[0].delta === -12, "slightly low HRV: at most ease");
 {
   // A rider whose nights vary a lot has a wide range (mean 60, spread about 15), whatever measured them.
-  const nights = [75, 62, 48, 80, 38, 66, 51], varied = Array.from({ length: 59 }, (_, i) => ({ id: addD28(i - 59), hrv: nights[(59 - i) % 7] })), days = varied.slice(-28), older = varied.slice(0, -28).map((d) => d.hrv);
+  const nights = [75, 62, 48, 80, 38, 66, 51], varied = Array.from({ length: 59 }, (_, i) => ({ id: addD28(i - 59), hrv: nights[(59 - i) % 7] })), days = varied.slice(-28), older = varied.slice(0, -28).map((d) => [d.id, d.hrv]);
   const at = (hrv, more = days, o = older) => readiness([...more, { id: "2026-11-30", hrv }], null, null, { older: o }).reasons.filter((r) => /HRV/.test(r.text));
   assert(!at(53).length && !at(75).length && at(45)[0].delta === -12 && at(25)[0].delta === -20, "HRV is held against how much the rider's own nights vary");
   assert(at(60, days.map((d, i) => (i > 21 ? { ...d, hrv: 40 } : d)))[0].text === "HRV 60 ms, 7-day average below your baseline", "a good night doesn't hide a low week");
@@ -2593,8 +2593,13 @@ assert(r.status === 303 && JSON.parse(store.get("watts:checkin:" + tday)).feel =
   let s = icuSnapshot([...month, bad], tday);
   assert(s.hrv.last === 45 && s.hrv.lo === 56 && s.hrv.hi === 64 && s.hrv.week === 58 && s.rhr.norm === 50 && s.sleep.lastNight && s.form.now === -5 && s.hrv.days.at(-1)[2] === 57.6, "icu numbers: today against the 4 weeks before, with a 7-day average");
   {
-    const wide = icuSnapshot([...month, { id: tday, hrv: 60 }], tday, null, [], Array.from({ length: 32 }, (_, i) => (i % 2 ? 85 : 35)));
+    const wide = icuSnapshot([...month, { id: tday, hrv: 60 }], tday, null, [], Array.from({ length: 32 }, (_, i) => [day(i - 60), i % 2 ? 85 : 35]));
     assert(wide.hrv.lo < 50 && wide.hrv.hi > 90 && wide.hrv.days.length === 29, "icu numbers: older nights count in the HRV range and aren't drawn");
+    // The band moves with each night's own range; a page saved before that has one range, drawn flat; a week without nights breaks it.
+    const { lineFrame } = await import("./src/watts/readypage.js"), frame = (rows) => lineFrame(rows, { band: [wide.hrv.lo, wide.hrv.hi], to: tday }).bands;
+    const gap = wide.hrv.days.filter((_, i) => i < 5 || i > 14), one = frame(wide.hrv.days), thin = wide.hrv.days.at(0)[4] - wide.hrv.days.at(-1)[4];
+    assert(one.length === 1 && one[0].length === 31 && thin > 0 && one[0][0].x === 0 && one[0].at(-1).x === 1 && one[0][1].hi > one[0].at(-1).hi, "icu numbers: the HRV band moves day by day");
+    assert(frame(gap).length === 2 && frame(wide.hrv.days.map((x) => x.slice(0, 3)))[0].length === 2, "icu numbers: it stops in a gap, and an older page keeps a flat one");
   }
   s = icuSnapshot([...month.slice(0, -1), { id: tday, ctl: 40, atl: 45 }], tday);
   assert(!s.sleep.lastNight && s.hrv.d === day(-2) && s.form.now === -5, "icu numbers: an old night isn't last night's");
@@ -3709,7 +3714,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   assert(wellnessBlanked([{ id: "2026-12-02", ctl: 50 }], gd) === true, "a day with none while Garmin has some is blanked");
   fillWellness(days, gd);
   assert(days[1].restingHR === 60 && days[1].hrv === 52 && days[1].sleepSecs === 19800 && days[0].hrv === 70 && days[1].ctl === 50, "missing values come from Garmin; Intervals.icu's are kept");
-  const r = readiness(days, null, null, { older: Array(30).fill(70) });
+  const r = readiness(days, null, null, { older: Array.from({ length: 30 }, (_, i) => [`2026-11-${String(i + 1).padStart(2, "0")}`, 70]) });
   assert(r.reasons.some((x) => /HRV 52/.test(x.text)) && r.reasons.some((x) => /sleep/.test(x.text)), "filled HRV and sleep count in readiness");
   assert(isStub({ id: "i1", start_date_local: "2026-12-01T07:00:00", _note: "not available via the API" }) && isStub({ id: "i2", start_date_local: "x" }) && !isStub({ id: "i3", moving_time: 3600 }), "stubs: a note, or no time and no load");
   const ga = await garminActivities(D1.wrap(env), rider, "2026-11-25", "2026-12-02");

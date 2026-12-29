@@ -45,8 +45,8 @@ export function formOf(list: any[]) {
 
 // days: Intervals.icu's wellness records up to today, oldest first. Null when there is nothing to show.
 // apple: which of them are Apple Health's (apple.ts).
-// older: HRV of the nights before those 28 days, for its range (hrv.ts).
-export function icuSnapshot(days: any, today: Day, ready: any = null, apple: Signal[] = [], older: number[] = []) {
+// older: HRV of the nights before those 28 days, for its ranges (hrv.ts).
+export function icuSnapshot(days: any, today: Day, ready: any = null, apple: Signal[] = [], older: [Day, number][] = []) {
   const list = (Array.isArray(days) ? days : []).filter((x) => x?.id && x.id <= today && x.id >= addDays(today, -28));
   const out: any = { date: today, at: new Date().toISOString() };
 
