@@ -18,6 +18,7 @@ assert(s.mode === "ready" && F.timed(s) && F.left(s, now) === 5000 && F.say(s).t
 next(5);
 assert(s.mode === "work" && !F.timed(s) && F.goal(s) === 8 && F.kg(s) === 12 && F.say(s).next === "Set done", "a set of reps waits for a tap, with last time's weight");
 assert(F.say(s).cue.startsWith("Last time"), "the first set says what last time was");
+assert(F.say(s).how.join() === "Chest up,Knees out", "and how to do it, all of it");
 s = F.stepKg(s, 1);
 assert(F.kg(s) === 14.5, "from 10 kg the steps are 2.5");
 s = F.stepKg(F.setKg(s, 10), -1);
@@ -25,6 +26,7 @@ assert(F.kg(s) === 9 && F.kg(F.setKg(s, 900)) === 500 && F.kg(F.setKg(s, -3)) ==
 s = F.reps(F.setKg(s, 14.5), -2);
 next(40);
 assert(s.mode === "rest" && s.tot === 60 && F.say(s).text.startsWith("Next: Goblet squat · set 2 of 2") && F.goal(s) === 8, "then the rest, and the plan's reps again");
+assert(F.say(s).how.length === 2, "how to do it stays there in the rest");
 s = F.more(s);
 assert(s.tot === 75 && F.left(s, now) === 75000, "15 s more");
 s = F.pause(s, now + 10000, true);
