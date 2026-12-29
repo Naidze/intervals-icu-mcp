@@ -3332,7 +3332,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   assert(html.includes("What Watts Next can see") && html.includes("No rides or runs yet") && html.includes("No sleep or recovery data yet"), "the setup guide says what is missing");
   html = await first(strava, []);
   assert(html.includes("Your activities come from Strava"), "a rider with only Strava activities hears why they're missing");
-  html = await first([{ type: "Run", moving_time: 1800 }, { type: "Run", moving_time: 1800 }], [{ id: new Date().toISOString().slice(0, 10), sleepSecs: 25000, hrv: 60 }], "setup");
+  html = await first([{ type: "Run", moving_time: 1800 }, { type: "Run", moving_time: 1800 }], [{ id: gToday, sleepSecs: 25000, hrv: 60 }], "setup");
   assert(html.includes("2 runs in the last 90 days") && html.includes("A short history is fine") && html.includes("No threshold pace yet") && html.includes("Sleep and HRV") && !html.includes("FTP 2"), "a runner sees their runs and pace, not an FTP");
   assert(startOf().done.join() === "device", "activities coming in tick off the device");
   store.set("watts:u:i2:start", JSON.stringify({ ...startOf(), done: [] }));
@@ -3876,7 +3876,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   html = await (await req("/watts-next/workouts/run-th-3x10")).text();
   assert(html.includes("Threshold · Level") && html.includes("Distance") && html.includes("<dt>TSS") && html.includes(`${fmtPace(paceAt(99, SPEED))}/km`) && html.includes("← Threshold"), "a run's page shows paces, distance and target TSS");
   const sp = await loadPlan(D1.wrap(env));
-  const day = allSessions(sp).find((x) => x.status === "planned" && x.date >= new Date().toISOString().slice(0, 10))?.date;
+  const day = allSessions(sp).find((x) => x.status === "planned" && x.date >= gToday)?.date;
   calls.length = 0;
   r = await post("/watts-next/plan/put", { action: "set", workout: "run-th-3x10", date: day });
   const after = await loadPlan(D1.wrap(env));
@@ -3918,7 +3918,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   {
     const was = { w: MOCKW, plan: store.get("watts:plan"), sugg: store.get("watts:suggest"), user: store.get("watts:rideby") };
     const page = async (p = "") => (await req("/watts-next/" + p)).text();
-    const T = new Date().toISOString().slice(0, 10), icuKey = "watts:icu:" + T, icuWas = store.get(icuKey), chk = store.get("watts:checkin:" + T);
+    const T = gToday, icuKey = "watts:icu:" + T, icuWas = store.get(icuKey), chk = store.get("watts:checkin:" + T);
     store.delete("watts:checkin:" + T);
     MOCKW = [{ id: T, ctl: 40, atl: 42 }];
     store.set("watts:rideby", '{"meter":true,"by":"power"}');
@@ -5279,7 +5279,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   await post("/watts-next/coach", { q: "give me something else" });
   assert(JSON.parse(store.get("watts:suggest")).picks[tdy].id === "run-easy-30", "daily coach: an unknown workout id is ignored");
   // Progress: the last 12 weeks, rides and runs.
-  const t0 = new Date().toISOString().slice(0, 10);
+  const t0 = gToday;
   // Nothing with a load yet (new rider, or sessions without power or heart rate): a note, not an empty chart.
   for (const acts of [[], [{ id: "pa0", type: "Ride", start_date_local: addDays0(t0, -3) + "T18:00:00", moving_time: 3600, icu_training_load: null }]]) {
     MOCKA = acts;
@@ -5601,7 +5601,7 @@ const testEnv = env;
   assert((await past25.USERS.get("watts:year")) === "2026", "year: an older year doesn't take the newer one's place");
   // "No thanks" on Today, and the cards' own address.
   {
-    const seen = store.get("watts:year"), offer = recapYear(new Date().toISOString().slice(0, 10));
+    const seen = store.get("watts:year"), offer = recapYear(gToday);
     store.delete("watts:year");
     assert(!/Watch it/.test(await (await req("/watts-next/")).text()), "year: no card on Today without the training for it");
     store.set("watts:years", JSON.stringify({ list: [offer], at: "2999-01-01" }));
@@ -6596,7 +6596,7 @@ const testEnv = env;
   const kv = { async get(k, t) { const v = s.get(k); return v == null ? null : t === "json" ? JSON.parse(v) : v; }, async put(k, v) { s.set(k, v); }, async delete(k) { s.delete(k); }, async list() { return { keys: [], list_complete: true }; } };
   const e2 = { USERS: kv, CREDENTIALS_KEY: "", ADMIN_TOKEN: "admintok", OWNER_ATHLETE_ID: "i1" };
   const ck = (await startSession(e2, "/watts-next")).split(";")[0];
-  const today = new Date().toISOString().slice(0, 10);
+  const today = gToday;
   s.set("watts:plan", JSON.stringify(generatePlan(parseGoalForm(form({ type: "ftp", level: "beginner", day2: "60", day4: "60", day6: "120" }), today), today)));
   const get = async (path, headers = {}, c = ck) => { const waits = []; const r = await worker.fetch(new Request("https://x.dev/watts-next" + path, { headers: { cookie: c, ...headers } }), e2, { waitUntil: (p) => waits.push(p) }); return { r, html: await r.text(), waits }; };
   const keepOf = async (path, c) => (await get(path, {}, c)).r.headers.get("x-wn-keep");
@@ -6608,7 +6608,7 @@ const testEnv = env;
 // --- its own domain (src/address.ts): watts-next.cc serves everything at the root, other addresses lead there ---
 {
   const HOME = "https://watts-next.cc", OLD = "https://naidzinavicius.dev";
-  const today = new Date().toISOString().slice(0, 10);
+  const today = gToday;
   const s = new Map([["user:h1", JSON.stringify({ name: "N", athleteId: "i1", apiKey: "k" })], ["athlete:i1", "h1"], ["watts:athlete", JSON.stringify({ v: 5, at: Date.now(), name: "N", timezone: "UTC", ftp: 230 })]]);
   const kv = { async get(k, t) { const v = s.get(k); return v == null ? null : t === "json" ? JSON.parse(v) : v; }, async put(k, v) { s.set(k, v); }, async delete(k) { s.delete(k); }, async list() { return { keys: [], list_complete: true }; } };
   const e = { USERS: kv, CREDENTIALS_KEY: "", ADMIN_TOKEN: "admintok", OWNER_ATHLETE_ID: "i1", INTERVALS_CLIENT_ID: "7", INTERVALS_CLIENT_SECRET: "s", INTERVALS_REDIRECT_URI: OLD + "/intervals-mcp/intervals/callback" };
