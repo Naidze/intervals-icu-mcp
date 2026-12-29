@@ -4,7 +4,7 @@
 import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
 import { type Href, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Alert, AppState, Pressable, ScrollView, StyleSheet, Switch, TextInput, View, type ViewInstance } from "react-native";
+import { ActivityIndicator, Alert, AppState, Pressable, ScrollView, StyleSheet, Switch, TextInput, useWindowDimensions, View, type ViewInstance } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import type { FollowData } from "../../../src/watts/apptypes";
 import { Athlete, type Who } from "../../figure/Athlete";
@@ -53,6 +53,7 @@ function Follow({ d, saveText, old, who, busy, trouble, clear, onStart, back, sa
   const t = useTheme(), F = useMemo(() => follow(d), [d]), strength = d.kind === "strength";
   const [st, setSt] = useState<State | null>(null), [, redraw] = useState(0), look = useLook(), [rpe, setRpe] = useState(0), [typed, setTyped] = useState<string | null>(null);
   const [opt, setOpt] = useState(() => ({ awake: true, sound: true, ...pref("follow") }));
+  const { height } = useWindowDimensions();
   const frame = useRef<ViewInstance>(null), over = useKeyboard(frame), live = useRef({ st, opt, F, d, saveText }), gone = useRef(false);
   live.current = { st, opt, F, d, saveText };
 
@@ -113,11 +114,13 @@ function Follow({ d, saveText, old, who, busy, trouble, clear, onStart, back, sa
 
   const now = Date.now(), s = st ? F.say(st) : null, timed = !!st && F.timed(st), reps = !!st && !timed, secs = st ? Math.max(0, Math.ceil(F.left(st, now) / 1000)) : 0, kg = st ? F.kg(st) : 0;
   const from = old ? d.x[F.S[old.k].i] : d.x[0], shown = s ? s.id : from.id, title = from === d.x[0] && !old ? "" : from.n, rest = !st || paused;
+  // A small phone (an iPhone SE): the athlete and the count leave room for how to do it, as on the website.
+  const small = height < 700, room = over ? 1 : small ? 100 : rest ? 150 : 190;
   const stop = () => { if (st) act(F.finish); else back(); };
   const n = !st ? "" : reps ? String(F.goal(st)) : clock(secs), unit = !st ? "" : reps ? (F.goal(st) === 1 ? "rep" : "reps") : secs < 60 ? "s" : "min";
   return (
     <View ref={frame} collapsable={false} style={{ flex: 1, paddingBottom: over }}>
-      <ScrollView contentContainerStyle={{ flexGrow: 1, paddingHorizontal: PAD, paddingBottom: 8 }} keyboardShouldPersistTaps="handled" bounces={false}>
+      <ScrollView contentContainerStyle={{ flexGrow: 1, paddingHorizontal: PAD }} keyboardShouldPersistTaps="handled" bounces={false}>
         <View style={styles.top}>
           <Quiet label="End" onPress={stop} />
           <T kind="note" style={{ fontSize: 14 }}>{s?.at || ""}</T>
@@ -128,7 +131,7 @@ function Follow({ d, saveText, old, who, busy, trouble, clear, onStart, back, sa
           <T style={{ marginTop: 6 }}>{s ? s.text : old ? `You stopped at ${title || from.n}. Carry on from there?` : `${d.x.length} exercise${d.x.length === 1 ? "" : "s"}, about ${d.min} min.`}</T>
         </View>
         {shown ? (
-          <View style={{ flexGrow: 1, flexBasis: over ? 1 : rest ? 150 : 190, minHeight: over ? 1 : rest ? 150 : 190, maxHeight: 420, marginHorizontal: -PAD, marginTop: 12 }}>
+          <View style={{ flexGrow: 1, flexBasis: room, minHeight: room, maxHeight: 420, marginHorizontal: -PAD, marginTop: 12 }}>
             <Athlete id={shown} who={who} look={look} speed={paused ? 0 : 1} mirror={!!s?.left} theme={t} style={{ flex: 1 }} />
             {rest && !over ? <View style={{ flexDirection: "row", justifyContent: "center", paddingTop: 8 }}><Looks /></View> : null}
           </View>
@@ -138,7 +141,7 @@ function Follow({ d, saveText, old, who, busy, trouble, clear, onStart, back, sa
             <View style={styles.count}>
               {reps && !paused ? <Round label="−" name="One rep less" onPress={() => act((x) => F.reps(x, -1))} disabled={F.goal(st) < 2} /> : null}
               <View accessible accessibilityRole={timed ? "timer" : undefined} style={styles.number}>
-                <T maxFontSizeMultiplier={1.1} style={{ fontSize: 76, lineHeight: 80, fontWeight: "700", letterSpacing: -3.4, fontVariant: ["tabular-nums"] }}>{n}</T>
+                <T maxFontSizeMultiplier={1.1} style={{ fontSize: small ? 58 : 76, lineHeight: small ? 62 : 80, fontWeight: "700", letterSpacing: small ? -2.6 : -3.4, fontVariant: ["tabular-nums"] }}>{n}</T>
                 <T kind="note" style={{ fontSize: 18 }}>{unit}</T>
               </View>
               {reps && !paused ? <Round label="+" name="One rep more" onPress={() => act((x) => F.reps(x, 1))} /> : null}
@@ -166,6 +169,9 @@ function Follow({ d, saveText, old, who, busy, trouble, clear, onStart, back, sa
             <ActionRow title="Sound" text="Beeps when a hold or a rest ends." side={<Switch value={opt.sound} onValueChange={(v) => { set({ ...opt, sound: v }); if (v) { openSound(); beep("on", true); } }} trackColor={{ true: t.accent }} accessibilityLabel="Sound" />} />
           </>
         ) : null}
+      </ScrollView>
+      {/* Always in reach: on a small phone the rest scrolls above them. */}
+      <View style={{ paddingHorizontal: PAD, paddingBottom: 8 }}>
         <View style={{ flexDirection: "row", gap: 10, marginTop: 8 }}>
           {st ? <Big label={paused ? "Resume" : "Pause"} main={paused} onPress={() => act((x, at) => F.pause(x, at, !x.paused))} /> : old ? <Big label="Start over" onPress={() => begin(null)} /> : null}
           <Big label={s ? s.next : old ? "Carry on" : "Start"} main={!paused} onPress={() => (st ? act(F.advance) : begin(old))} />
@@ -177,7 +183,7 @@ function Follow({ d, saveText, old, who, busy, trouble, clear, onStart, back, sa
             <Quiet label="Skip exercise" onPress={() => act(F.skip)} />
           </View>
         ) : null}
-      </ScrollView>
+      </View>
     </View>
   );
 }

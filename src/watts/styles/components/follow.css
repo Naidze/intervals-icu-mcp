@@ -187,7 +187,7 @@ body.has-nav:has(.follow) main {
 .f-btns {
   display: flex;
   gap: 10px;
-  margin-top: 8px;
+  padding-top: 8px;
 }
 .f-btns button {
   flex: 1;
@@ -223,7 +223,6 @@ body.has-nav:has(.follow) main {
   display: flex;
   justify-content: space-between;
   min-height: 44px;
-  margin-top: 6px;
 }
 .f-skip button:disabled {
   opacity: 0.35;
@@ -255,6 +254,16 @@ body.has-nav:has(.follow) main {
   background: var(--ink);
   color: var(--bg);
 }
+/* The buttons stay in reach when it's all taller than the screen: the rest scrolls behind them. */
+.follow:not([data-view="end"]) :is(.f-btns, .f-skip) {
+  position: sticky;
+  z-index: 2;
+  bottom: 0;
+  background: var(--bg);
+}
+.follow:is([data-view="work"], [data-view="rest"]) .f-btns {
+  bottom: 44px;
+}
 @media (max-height: 700px) {
   .f-count b {
     font-size: 58px;
@@ -278,6 +287,22 @@ body.has-nav:has(.follow) main {
   }
   .f-cue {
     margin: 8px 0;
+  }
+}
+/* An iPhone SE in Safari. */
+@media (max-height: 600px) {
+  .f-count b {
+    font-size: 44px;
+  }
+  .follow .stage {
+    min-height: 90px;
+  }
+  .f-do {
+    font-size: 15px;
+    line-height: 1.4;
+  }
+  .f-do li {
+    padding: 0;
   }
 }
 
