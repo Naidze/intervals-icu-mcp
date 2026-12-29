@@ -1,8 +1,9 @@
 // The outside of a page. As a tab it has nothing above it, so it starts below the clock.
-import type { ReactElement, ReactNode } from "react";
-import { Platform, View } from "react-native";
+import { cloneElement, type ReactElement, type ReactNode } from "react";
+import { Platform, type ScrollViewProps, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ScrollViewMarker } from "react-native-screens/experimental";
+import { barScroll } from "../lib/bar";
 import { useTheme } from "../theme";
 
 export function Frame({ tab, children }: { tab: boolean; children: ReactNode }) {
@@ -10,6 +11,9 @@ export function Frame({ tab, children }: { tab: boolean; children: ReactNode }) 
   return tab ? <SafeAreaView edges={["top"]} style={style}>{children}</SafeAreaView> : <View style={style}>{children}</View>;
 }
 
-/** Around a tab's own list, and nothing else: tells Apple's bar that this is what scrolls, so it shrinks with it. */
-export const Scrolls = ({ tab = true, children }: { tab?: boolean; children: ReactElement }) =>
-  tab && Platform.OS === "ios" ? <ScrollViewMarker style={{ flex: 1 }}>{children}</ScrollViewMarker> : <>{children}</>;
+/** Around a tab's own list, and nothing else: tells Apple's bar that this is what scrolls, so it shrinks and grows with it. */
+export function Scrolls({ tab = true, children: list }: { tab?: boolean; children: ReactElement<ScrollViewProps> }) {
+  if (!tab || Platform.OS !== "ios") return list;
+  const own = list.props.onScroll;
+  return <ScrollViewMarker style={{ flex: 1 }}>{cloneElement(list, { scrollEventThrottle: 16, onScroll: (e) => { barScroll(e); own?.(e); } })}</ScrollViewMarker>;
+}
