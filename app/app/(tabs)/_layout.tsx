@@ -1,38 +1,44 @@
 import { usePathname } from "expo-router";
-import { NativeTabs } from "expo-router/native-tabs";
+import { NativeTabs, type NativeTabsTriggerIconProps } from "expo-router/native-tabs";
 import { useEffect, useState } from "react";
 import { Platform } from "react-native";
 import { onMore } from "../../lib/more";
+import { useLoadTabs } from "../../lib/plan";
+import { PAGES, useBar } from "../../lib/tabs";
 import { useTheme } from "../../theme";
 import { More } from "../../ui/more";
 
+/** Each page's sign in the bar: Apple's (SF Symbols) and Google's (Material). */
+const SIGNS: Record<string, NativeTabsTriggerIconProps> = {
+  "/": { sf: { default: "sun.max", selected: "sun.max.fill" }, md: "sunny" },
+  "/plan": { sf: "calendar", md: "calendar_month" },
+  "/coach": { sf: { default: "bubble.left", selected: "bubble.left.fill" }, md: "chat" },
+  "/progress": { sf: "chart.line.uptrend.xyaxis", md: "trending_up" },
+  "/readiness": { sf: "waveform.path.ecg", md: "vital_signs" },
+  "/profile": { sf: { default: "pentagon", selected: "pentagon.fill" }, md: "pentagon" },
+  "/workouts": { sf: { default: "chart.bar", selected: "chart.bar.fill" }, md: "bar_chart" },
+  "/about-you": { sf: "point.3.connected.trianglepath.dotted", md: "hub" },
+  "/learn": { sf: { default: "book", selected: "book.fill" }, md: "menu_book" },
+};
+
 export default function Tabs() {
-  const t = useTheme(), [more, setMore] = useState(false);
+  const t = useTheme(), [more, setMore] = useState(false), { bar } = useBar();
+  useLoadTabs();
   const path = usePathname();
   useEffect(() => onMore(() => setMore(true)), []);
   // A tapped notification or link opens its page under the sheet.
-  useEffect(() => { if (path !== "/" && path !== "/more") setMore(false); }, [path]);
+  useEffect(() => setMore(false), [path]);
   return (
     <>
       {/* Android would otherwise colour the bar after the phone's wallpaper. The iPhone's glass bar needs no colour. */}
       <NativeTabs tintColor={t.accent} {...(Platform.OS === "android" && { backgroundColor: t.card, indicatorColor: t.soft, rippleColor: t.soft })}>
-        <NativeTabs.Trigger name="index">
-          <NativeTabs.Trigger.Icon sf={{ default: "sun.max", selected: "sun.max.fill" }} md="sunny" />
-          <NativeTabs.Trigger.Label>Today</NativeTabs.Trigger.Label>
-        </NativeTabs.Trigger>
-        <NativeTabs.Trigger name="plan">
-          <NativeTabs.Trigger.Icon sf="calendar" md="calendar_month" />
-          <NativeTabs.Trigger.Label>Plan</NativeTabs.Trigger.Label>
-        </NativeTabs.Trigger>
-        {/* Its message box stands on the bar, so it works out the room there itself. */}
-        <NativeTabs.Trigger name="coach" disableAutomaticContentInsets={Platform.OS === "ios"}>
-          <NativeTabs.Trigger.Icon sf={{ default: "bubble.left", selected: "bubble.left.fill" }} md="chat" />
-          <NativeTabs.Trigger.Label>Coach</NativeTabs.Trigger.Label>
-        </NativeTabs.Trigger>
-        <NativeTabs.Trigger name="progress">
-          <NativeTabs.Trigger.Icon sf="chart.line.uptrend.xyaxis" md="trending_up" />
-          <NativeTabs.Trigger.Label>Progress</NativeTabs.Trigger.Label>
-        </NativeTabs.Trigger>
+        {bar.map((p) => (
+          // The coach's message box stands on the bar, so it works out the room there itself.
+          <NativeTabs.Trigger key={p} name={PAGES[p].file} disableAutomaticContentInsets={p === "/coach" && Platform.OS === "ios"}>
+            <NativeTabs.Trigger.Icon {...SIGNS[p]} />
+            <NativeTabs.Trigger.Label>{PAGES[p].name}</NativeTabs.Trigger.Label>
+          </NativeTabs.Trigger>
+        ))}
         {/* Disabled: a tap is told but goes nowhere, and the sheet comes up over this page. */}
         <NativeTabs.Trigger name="more" disabled listeners={{ tabPress: () => { if (Platform.OS !== "web") setMore(true); } }}>
           <NativeTabs.Trigger.Icon sf="ellipsis" md="more_horiz" />

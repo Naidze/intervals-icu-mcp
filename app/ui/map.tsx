@@ -40,7 +40,7 @@ export function KnowledgeMap({ of, tip, off }: { of: Pick<AboutData, "count" | "
   const sketch = useMemo(() => ({ width: wide * 2, height: HIGH * 2, draw: (on: { getContext: (kind: "2d") => any }) => { const c = on.getContext("2d"); c.save(); c.scale(2, 2); map.draw(c, wide, HIGH, turned.ry, turned.rx, sel); c.restore(); } }), [map, wide, turned, sel]);
   const said = sel && map.say(sel);
   return (
-    <View onLayout={(e) => setWide(e.nativeEvent.layout.width - 2)} style={{ height: HIGH + 2, borderWidth: 1, borderColor: t.line, borderRadius: 14, overflow: "hidden", backgroundColor: t.card }}>
+    <View onLayout={(e) => setWide(Math.max(0, e.nativeEvent.layout.width - 2))} style={{ height: HIGH + 2, borderWidth: 1, borderColor: t.line, borderRadius: 14, overflow: "hidden", backgroundColor: t.card }}>
       <Svg width={wide} height={HIGH} style={{ position: "absolute" }}>
         <Defs><RadialGradient id="glow" cx="50%" cy="45%" rx="46%" ry="46%"><Stop offset="0" stopColor={t.accent} stopOpacity={0.12} /><Stop offset="1" stopColor={t.accent} stopOpacity={0} /></RadialGradient></Defs>
         <Rect width={wide} height={HIGH} fill="url(#glow)" />

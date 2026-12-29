@@ -7,6 +7,7 @@ import { useGo } from "../lib/go";
 import { useTheme } from "../theme";
 import { ActionRow, Button, Chevron, Section, T } from "./parts";
 import { Line, Option } from "./option";
+import { PageSign } from "./pagesign";
 import { Select } from "./select";
 import { still } from "./stills";
 
@@ -42,6 +43,13 @@ function One({ s, first, send, busy, garmin, part }: { s: Setting; first: boolea
     case "pick": {
       // What can't be picked now isn't offered; the note below says why.
       const can = s.options.filter((o) => !o.off || o.on);
+      if (s.beside)
+        return (
+          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 16 }}>
+            <T kind="strong" style={{ flexShrink: 1 }}>{s.label}</T>
+            <View style={{ width: 190 }}><Select bare wide label={s.label} options={can.map((o) => o.name)} at={can.findIndex((o) => o.on)} onPick={(i) => { if (!can[i].off) send(can[i].send); }} disabled={busy} /></View>
+          </View>
+        );
       return <Select label={s.label} options={can.map((o) => o.name)} at={can.findIndex((o) => o.on)} onPick={(i) => { if (!can[i].off) send(can[i].send); }} disabled={busy} />;
     }
     case "form":
@@ -50,6 +58,17 @@ function One({ s, first, send, busy, garmin, part }: { s: Setting; first: boolea
       return <Zones key={JSON.stringify(s.rows.map((r) => r.of.map((x) => x.value)))} s={s} send={send} busy={busy} />;
     case "row":
       return <Row s={s} first={first} send={send} busy={busy} garmin={garmin} />;
+    case "tabs":
+      return (
+        <View accessible={false} importantForAccessibility="no-hide-descendants" style={{ flexDirection: "row", paddingVertical: 10, paddingHorizontal: 4, borderWidth: 1, borderColor: t.line, borderRadius: 12, backgroundColor: t.bg }}>
+          {[...s.of, { page: "more", name: "More" }].map((p) => (
+            <View key={p.page} style={{ flex: 1, minWidth: 0, alignItems: "center", gap: 3 }}>
+              <PageSign page={p.page} size={22} color={t.muted} />
+              <T kind="small" numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ fontSize: 11, lineHeight: 15, fontWeight: "600" }}>{p.name}</T>
+            </View>
+          ))}
+        </View>
+      );
     case "garmin":
       return (
         <View style={{ flexDirection: "row", alignItems: "center", gap: 14, paddingVertical: 4 }}>

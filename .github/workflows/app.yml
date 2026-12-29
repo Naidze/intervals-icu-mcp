@@ -153,6 +153,9 @@ jobs:
           for m in plan day/2026-12-16 season progress more readiness profile library session/s-heavy-30 settings share/2026-12-16 build/my-hotel123 year/2026 setup learn health about; do xcrun simctl openurl "$ID" "wattsnext://sample?to=$m" && photo ${m%%/*} 8; done
           for f in plan week thisweek strength daily; do xcrun simctl openurl "$ID" "wattsnext://sample?to=form/$f" && photo form-$f 6; done
           xcrun simctl openurl "$ID" "wattsnext://sample?moment=daily" && photo daily 8
+          xcrun simctl openurl "$ID" "wattsnext://sample?tabs=/workouts,/,/learn,/coach" && photo tabs 8
+          xcrun simctl openurl "$ID" "wattsnext://sample?tabs=/readiness,/profile,/workouts,/about-you&to=more" && photo tabs-more 8
+          xcrun simctl openurl "$ID" "wattsnext://sample?to=settings" && photo settings-top 8
           xcrun simctl openurl "$ID" "wattsnext://sample?to=coach" && photo coach 8
           xcrun simctl openurl "$ID" "wattsnext://sample?to=coach&ask=How%20is%20my%20training%20going?" && photo typing 8
           xcrun simctl openurl "$ID" "wattsnext://sample?moment=after" && sleep 5

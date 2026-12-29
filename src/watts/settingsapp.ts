@@ -1,10 +1,10 @@
 // Settings for the phone app: each row with what it opens to (Setting in apptypes.ts), in the website's words
 // (settingspage.tsx and its cards). A change goes back as `send`; formOf names the website's form that does it.
 //
-// Left on the website: the phone tabs (the app has its own), the look of the 3D athlete, and what only the owner sees.
+// Left on the website: the look of the 3D athlete, and what only the owner sees.
 
 import { appleValue, loadApple } from "./apple.js";
-import type { Field, Send, Setting, SettingsData } from "./apptypes.js";
+import type { BarTabs, Field, Send, Setting, SettingsData } from "./apptypes.js";
 import { canEndSessions } from "./auth.js";
 import { brandDrawing } from "./brandicon.js";
 import { claudeUse } from "./claude.js";
@@ -14,6 +14,7 @@ import { DEVICES_ABOUT, DEVICES_MISSING, DEVICES_NONE, DEVICES_UNSEEN, does, las
 import { GARMIN_ABOUT, GARMIN_OFFER, GARMIN_PRIVACY, garminNow, garminReceived, SAID as GARMIN_SAID } from "./garmincard.js";
 import { loadBody, loadLook } from "./gym.js";
 import { zonesBefore } from "./hrsync.js";
+import { moreTabs, TAB_PAGES, tabName } from "./layout.js";
 import { refreshAthlete } from "./owner.js";
 import { loadPush } from "./push.js";
 import { phoneValue } from "./pushdata.js";
@@ -21,7 +22,7 @@ import { LTHR, lthrErr, METER_ASKS, METER_NOTES, metersOn, needsLthr, RIDE_SAID,
 import { NAMES, runBy, settingValues, SOURCES, sourceOf, whoIs } from "./settingsdata.js";
 import {
   CLAUDE_ASK, CLAUDE_CHECKED, CLAUDE_DONE, CLAUDE_OFFER, CLAUDE_ON, CLAUDE_SECRET, claudeAdded, claudeKept, claudeMonth, DELETE, FTP_NOTE, ftpFoot, hookText, icuAbout, OTHERS, OTHERS_DONE, PACE_RACE, PACE_SAID, paceAbout, paceNow,
-  SOURCE_SUBS, targetOptions, TARGETS_NOTE, termsText, ZONES_LAST, ZONES_OFF, ZONES_SAID, zonesNow,
+  SOURCE_SUBS, savedTabs, TABS_ABOUT, TABS_DEFAULT, TABS_SAID, tabsNow, targetOptions, TARGETS_NOTE, termsText, ZONES_LAST, ZONES_OFF, ZONES_SAID, zonesNow,
 } from "./settingspage.js";
 import { fmtPace, paceAt, RACES } from "./sport.js";
 import { lessonsOn, loadLearn } from "./learn.js";
@@ -94,6 +95,28 @@ const wear = (now: string | null): Setting[] => [{ kind: "choice", options: WEAR
 const source = (now: string): Setting[] => [{ kind: "choice", options: (["garmin", "watts"] as const).map((v) => ({ name: SOURCES[v], text: SOURCE_SUBS[v], on: now === v, send: { do: "source", source: v } })) }];
 const figure = (body: string | null): Setting[] => [note("Shows every exercise and stretch."), { kind: "choice", across: true, options: ([["man", "Man"], ["woman", "Woman"]] as const).map(([v, name]) => ({ name, body: v, on: body === v, send: { do: "figure", body: v } })) }];
 
+// The app has no raised tab, and Today's page is "/" there.
+const SLOTS = ["First tab", "Second tab", "Third tab", "Fourth tab"], pageOf = (p: string) => p || "/";
+function phoneTabs(saved: unknown, hasPlan: boolean): Setting[] {
+  const { tabs, shown, wait } = tabsNow(saved, hasPlan);
+  return [
+    note(`${TABS_ABOUT} The app and the website show the same ones.`),
+    { kind: "tabs", of: shown.map((p) => ({ page: pageOf(p), name: tabName(p) })) },
+    ...(wait ? [note(wait)] : []),
+    ...tabs.map((now, i): Setting => ({ kind: "pick", beside: true, label: SLOTS[i], options: TAB_PAGES.map((p) => ({ name: tabName(p), on: p === now, send: { do: "tabs", ["t" + i]: pageOf(p) } })) })),
+    ...(saved ? [{ kind: "row", title: TABS_DEFAULT.title, text: TABS_DEFAULT.sub, button: TABS_DEFAULT.button, send: { do: "tabs", reset: 1 } } as Setting] : []),
+  ];
+}
+const barOf = (saved: unknown, hasPlan: boolean): BarTabs => {
+  const { shown } = tabsNow(saved, hasPlan);
+  return { bar: shown.map(pageOf), more: moreTabs(shown, hasPlan).map(pageOf) };
+};
+/** The rider's tabs, for the app as it opens. */
+export async function barTabs(env: any): Promise<BarTabs> {
+  const [saved, plan] = await Promise.all([savedTabs(env), loadPlan(env)]);
+  return barOf(saved, !!plan);
+}
+
 function devices(list: ReturnType<typeof deviceList>, links: any, seen: any, athlete: any, today: Day): Setting[] {
   return [
     note(DEVICES_ABOUT),
@@ -148,6 +171,7 @@ export function formOf({ do: what, ...o }: Record<string, unknown>): { path: str
   if (what === "figure") return { path: "/settings/figure", fields: { body: o.body } };
   if (what === "device") return { path: "/devices/on", fields: { id: o.id, back: "settings" } };
   if (what === "lessons") return { path: "/learn", fields: { do: Number(o.on) ? "on" : "off", back: "settings" } };
+  if (what === "tabs") return { path: "/settings/tabs", fields: o.reset ? { reset: 1 } : Object.fromEntries(["t0", "t1", "t2", "t3"].filter((k) => typeof o[k] === "string").map((k) => [k, o[k] === "/" ? "" : o[k]])) };
   if (what === "claude") return { path: "/settings/claude", fields: { action: o.action === "remove" ? "remove" : "save", ckey: o.ckey } };
   if (what === "garmin" && ["pause", "resume", "history", "disconnect"].includes(String(o.way))) return { path: "/garmin/" + o.way, fields: {} };
   return null;
@@ -169,6 +193,7 @@ export function saidOf(q: URLSearchParams, athlete: any): SettingsData["said"] {
   if (get("wear")) return good("wear", "Saved.");
   if (get("readiness")) return good("source", "Readiness updated.");
   if (get("figure")) return good("figure", "Saved.");
+  if (get("tabs")) return good("tabs", TABS_SAID[get("tabs")]);
   if (get("lessons")) return good("lessons", "Saved.");
   if (get("on")) return good("devices", ON_SAID.on);
   if (get("onerr")) return bad("devices", get("onerr") === "scope" ? ON_SAID.scope : ON_SAID.failed);
@@ -182,7 +207,7 @@ export function saidOf(q: URLSearchParams, athlete: any): SettingsData["said"] {
 // ---- the answer ----
 export async function settingsData(ctx: any, sid: string | null, q: URLSearchParams, /** The app runs on an iPhone. */ ios = false): Promise<SettingsData> {
   const { env, owner, athlete, isOwner, claudeKey, today } = ctx;
-  const [plan, body, look, push, seen, before, use, fresh, got, hook, learn, apple] = await Promise.all([
+  const [plan, body, look, push, seen, before, use, fresh, got, hook, learn, apple, tabs] = await Promise.all([
     loadPlan(env), loadBody(env), loadLook(env), loadPush(env),
     owner ? seenIn(owner, today).catch(() => null) : null,
     athlete?.myHr ? zonesBefore(env) : null,
@@ -193,6 +218,7 @@ export async function settingsData(ctx: any, sid: string | null, q: URLSearchPar
     isOwner && webhookReady(env) ? Promise.all([webhookLink(env), env.USERS.get("watts:webhook:last")]).catch(() => null) : null,
     loadLearn(env),
     ios ? loadApple(env) : null,
+    savedTabs(env),
   ]);
   const lessons = lessonsOn(learn);
   const v = settingValues({ ...ctx, plan, body, look }), links = (fresh || athlete)?.links || null, list = deviceList(links, seen), said = saidOf(q, athlete);
@@ -209,7 +235,7 @@ export async function settingsData(ctx: any, sid: string | null, q: URLSearchPar
           ...row("wear", () => wear(athlete.wears || (owner?.garminLink ? "night" : null))), ...row("source", () => source(sourceOf(plan))),
         ],
       },
-      { title: "App", rows: [{ name: "Lessons on Today", text: `${lessons ? "On" : "Off"}. One lesson at a time, then a quick question a day.`, button: lessons ? "Turn off" : "Turn on", open: "/learn", send: { do: "lessons", on: lessons ? 0 : 1 } }, { name: "Notifications", value: phoneValue(push, sid), open: "/settings#notifications" }, ...row("figure", () => figure(body))] },
+      { title: "App", rows: [{ name: "Lessons on Today", text: `${lessons ? "On" : "Off"}. One lesson at a time, then a quick question a day.`, button: lessons ? "Turn off" : "Turn on", open: "/learn", send: { do: "lessons", on: lessons ? 0 : 1 } }, { name: "Notifications", value: phoneValue(push, sid), open: "/settings#notifications" }, { id: "tabs", name: "Phone tabs", value: tabs ? "Your own" : "Default", open: "/settings#tabs", inside: phoneTabs(tabs, !!plan) }, ...row("figure", () => figure(body))] },
       {
         title: "Connections",
         rows: [
@@ -228,6 +254,7 @@ export async function settingsData(ctx: any, sid: string | null, q: URLSearchPar
       note(termsText(isOwner, owner)),
       ...(isOwner ? [] : [{ kind: "row", title: DELETE.title, text: DELETE.sub, button: "Delete", ask: { title: "Delete your data?", text: DELETE.ask }, send: { do: "delete" } } as Setting]),
     ],
+    tabs: barOf(tabs, !!plan),
     ...(said ? { said } : {}),
   };
 }

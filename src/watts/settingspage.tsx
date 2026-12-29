@@ -378,17 +378,24 @@ function SourceCard({ base, source, saved }: { base: string; source: "garmin" | 
 // Phone tabs: the four tabs at the bottom of the screen on a phone (the middle one raised); everything else is
 // under More. Each select saves as it changes (saveTabs in index.ts swaps two slots when a page is picked twice).
 const SLOT = ["First tab", "Second tab", "Middle (raised)", "Fourth tab"];
-const savedTabs = (env: Env) => env.USERS.get<any>("watts:tabs", "json").catch(() => null);
+export const TABS_ABOUT = "The tabs at the bottom of the screen on your phone. More is always last and has every other page, and Settings.";
+export const TABS_SAID: Record<string, string> = { saved: "Saved.", reset: "Back to the default tabs." };
+export const TABS_DEFAULT = { title: "Use the default tabs", sub: `${DEFAULT_TABS.map(tabName).join(", ")}, More.`, button: "Reset" };
+/** What was picked, what's shown, and why those differ. */
+export function tabsNow(saved: unknown, hasPlan: boolean) {
+  const tabs = cleanTabs(saved), shown = shownTabs(tabs, hasPlan);
+  return { tabs, shown, wait: !hasPlan && tabs.includes("/plan") ? `Plan shows once you have a training plan. Until then ${tabName(shown[tabs.indexOf("/plan")])} takes its place.` : "" };
+}
+export const savedTabs = (env: Env) => env.USERS.get<any>("watts:tabs", "json").catch(() => null);
 function TabsCard({ base, url, saved, hasPlan }: { base: string; url: URL; saved: unknown; hasPlan: boolean }) {
-  const tabs = cleanTabs(saved);
-  const shown = shownTabs(tabs, hasPlan);
+  const { tabs, shown, wait } = tabsNow(saved, hasPlan);
   const q = url.searchParams.get("tabs");
   return (
     <form method="post" action={`${base}/settings/tabs`}>
-      {q ? <p class="note mt-0 text-accent">{q === "reset" ? "Back to the default tabs." : "Saved."}</p> : null}
-      <p class="note mt-0">The tabs at the bottom of the screen on your phone. More is always last and has every other page, and Settings.</p>
+      {q ? <p class="note mt-0 text-accent">{TABS_SAID[q] || TABS_SAID.saved}</p> : null}
+      <p class="note mt-0">{TABS_ABOUT}</p>
       <TabsPreview tabs={shown} />
-      {!hasPlan && tabs.includes("/plan") ? <p class="note">Plan shows once you have a training plan. Until then {tabName(shown[tabs.indexOf("/plan")])} takes its place.</p> : null}
+      {wait ? <p class="note">{wait}</p> : null}
       {tabs.map((t, i) => (
         <div class="tabrow">
           <label for={"t" + i}>{SLOT[i]}</label>
@@ -409,9 +416,9 @@ function TabsCard({ base, url, saved, hasPlan }: { base: string; url: URL; saved
       {saved ? (
         <div class="cardfoot">
           <span>
-            <b class="font-semibold text-ink">Use the default tabs</b>
+            <b class="font-semibold text-ink">{TABS_DEFAULT.title}</b>
             <br />
-            {DEFAULT_TABS.map(tabName).join(", ")}, More.
+            {TABS_DEFAULT.sub}
           </span>
           <button class="ghost small" type="submit" name="reset" value="1">
             Reset

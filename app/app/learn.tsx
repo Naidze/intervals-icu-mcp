@@ -13,18 +13,18 @@ import { Progress } from "../ui/progress";
 import { Lines } from "../ui/try";
 import { Trouble, Wait } from "../ui/workout";
 
-export default function Learn() {
+export default function Learn({ tab = false }: { /** It's one of the tabs, with the bar over its end. */ tab?: boolean }) {
   const t = useTheme(), { part } = useLocalSearchParams<{ part?: string }>(), { data, busy, trouble, clear, load, send, turn, isSample } = useLearn();
   const d = data?.state === "plan" ? data : null;
   return (
     <View style={{ flex: 1, backgroundColor: t.bg }}>
       <Trouble text={d ? trouble : ""} onClose={clear} />
-      {d ? <Page d={d} part={part} turn={turn} send={send} busy={busy} isSample={isSample} /> : data ? <Wait title="Learn" text={(data as { text: string }).text} /> : trouble ? <Wait title="No answer" text={trouble}><Button label="Try again" onPress={load} /></Wait> : <ActivityIndicator style={{ marginTop: 120 }} color={t.muted} />}
+      {d ? <Page tab={tab} d={d} part={part} turn={turn} send={send} busy={busy} isSample={isSample} /> : data ? <Wait title="Learn" text={(data as { text: string }).text} /> : trouble ? <Wait title="No answer" text={trouble}><Button label="Try again" onPress={load} /></Wait> : <ActivityIndicator style={{ marginTop: 120 }} color={t.muted} />}
     </View>
   );
 }
 
-function Page({ d, part, turn, send, busy, isSample }: { d: LearnData; part?: string; isSample: boolean } & Pick<ReturnType<typeof useLearn>, "turn" | "send" | "busy">) {
+function Page({ tab, d, part, turn, send, busy, isSample }: { tab: boolean; d: LearnData; part?: string; isSample: boolean } & Pick<ReturnType<typeof useLearn>, "turn" | "send" | "busy">) {
   const t = useTheme(), all = d.groups.flatMap((g) => g.lessons), scroll = useRef<ScrollViewInstance>(null), page = useRef<ViewInstance>(null), rows = useRef<Record<string, ViewInstance | null>>({});
   // Ticked here at once; `todo` are the ones the server doesn't know yet.
   const [read, setRead] = useState<string[]>([]), did = (id: string) => read.includes(id) || !!all.find((x) => x.id === id)?.done, done = all.filter((x) => did(x.id)).length;
@@ -42,8 +42,8 @@ function Page({ d, part, turn, send, busy, isSample }: { d: LearnData; part?: st
   };
   const flip = (id: string) => setOpen(open === id ? null : id);
   return (
-    <ScrollView ref={scroll} stickyHeaderIndices={[1]} contentContainerStyle={{ paddingBottom: 60 }}>
-      <View style={{ paddingHorizontal: PAD, paddingTop: 8 }}><T kind="title" accessibilityRole="header">{d.title}</T></View>
+    <ScrollView ref={scroll} stickyHeaderIndices={[1]} contentContainerStyle={{ paddingBottom: tab ? 110 : 60 }}>
+      <View style={{ paddingHorizontal: PAD, paddingTop: tab ? 20 : 8 }}><T kind="title" accessibilityRole="header">{d.title}</T></View>
       <View style={{ paddingHorizontal: PAD, paddingTop: 12, paddingBottom: 8, backgroundColor: t.bg }}><Choice options={[["ride", "Cycling"], ["run", "Running"]] as const} value={d.sport} onPick={turn} disabled={busy} wide /></View>
       <View ref={page} collapsable={false} style={{ paddingHorizontal: PAD }}>
         <T kind="note" style={{ marginTop: 4, marginBottom: 16 }}>{done === all.length ? d.allDone : d.text}</T>

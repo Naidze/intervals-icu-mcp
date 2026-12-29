@@ -26,11 +26,11 @@ const COLUMNS: Record<Layout, number> = { list: 1, grid: 2, dense: 3 };
 const fold = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/×/g, "x").replace(/[^a-z0-9%.\- ]+/g, " ");
 const muscles = (id: string) => MOVES[id].m.map((m) => MUSCLE[m]).join(", ");
 
-/** day: a workout is being picked for it. type: picked from the start. */
-export function Library({ start = "ride", day = "", type = "" }: { start?: Sport; day?: string; type?: string }) {
+/** day: a workout is being picked for it. type: picked from the start. tab: it's one of the tabs. */
+export function Library({ start = "ride", day = "", type = "", tab = false }: { start?: Sport; day?: string; type?: string; tab?: boolean }) {
   const [sport, setSport] = useState<Sport>(start), [layout, setLayout] = useState<Layout>(() => pref("view") || "list");
   const pick = (v: Layout) => { setLayout(v); setPref("view", v); };
-  return <List key={sport} sport={sport} onSport={setSport} layout={layout} onLayout={pick} day={day} type={sport === start ? type : ""} />;
+  return <List key={sport} asTab={tab} sport={sport} onSport={setSport} layout={layout} onLayout={pick} day={day} type={sport === start ? type : ""} />;
 }
 
 type Card = LibraryItem & { picture?: true };
@@ -53,7 +53,7 @@ function exercisesFor(kind: "strength" | "mobility", kit?: KitData): Shown {
   };
 }
 
-function List({ sport, onSport, layout, onLayout, day, type: first }: { sport: Sport; onSport: (s: Sport) => void; layout: Layout; onLayout: (v: Layout) => void; day: string; type: string }) {
+function List({ asTab, sport, onSport, layout, onLayout, day, type: first }: { asTab: boolean; sport: Sport; onSport: (s: Sport) => void; layout: Layout; onLayout: (v: Layout) => void; day: string; type: string }) {
   const t = useTheme(), go = useGo(), router = useRouter(), { data, busy, trouble, clear, load, send } = useLibrary(sport);
   const gym = sport === "strength" || sport === "mobility", d = data?.state === "plan" ? data : null;
   const [moves, setMoves] = useState(false), [search, setSearch] = useState(""), [type, setType] = useState(first), [length, setLength] = useState(""), [sheet, setSheet] = useState<"" | "length" | "kit">(""), [pulled, setPulled] = useState(false);
@@ -88,7 +88,7 @@ function List({ sport, onSport, layout, onLayout, day, type: first }: { sport: S
   const switchTo = (on: boolean) => { if (on !== moves) { setMoves(on); setType(""); } };
 
   const top = (
-    <View style={{ paddingHorizontal: PAD, paddingTop: 8 }} onLayout={(e) => void (head.current = e.nativeEvent.layout.height)}>
+    <View style={{ paddingHorizontal: PAD, paddingTop: asTab ? 20 : 8 }} onLayout={(e) => void (head.current = e.nativeEvent.layout.height)}>
       <T kind="title" accessibilityRole="header" style={{ marginBottom: 12 }}>Workouts</T>
       <Choice wide value={sport} onPick={onSport} options={SPORTS} signs={SPORTS.map((s) => s[0])} />
       <View style={{ height: 14 }} />

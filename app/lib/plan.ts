@@ -2,10 +2,10 @@
 import { useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert } from "react-native";
-import type { AboutData, DayData, ExerciseData, HealthData, Left, NoToday, PlanData, PushData, SeasonData, Send, SettingsData } from "../../src/watts/apptypes";
+import type { AboutData, DayData, ExerciseData, HealthData, Left, NoToday, PlanData, PushData, SeasonData, Send, SettingsData, TabsData } from "../../src/watts/apptypes";
 import rest from "../sample-more.json";
 import sample from "../sample-plan.json";
-import { change, getAbout, getDay, getExercise, getHealth, getPlan, getPush, getSeason, getSettings, lookForNews, Trouble } from "./api";
+import { change, getAbout, getDay, getExercise, getHealth, getPlan, getPush, getSeason, getSettings, getTabs, lookForNews, Trouble } from "./api";
 import { changed, changes } from "./changes";
 import { keep, kept } from "./kept";
 import { SAMPLE, useSession } from "./session";
@@ -116,6 +116,9 @@ export function useSettings() {
     return { state: "signedout", text: x.text };
   });
 }
+
+/** Asks for the rider's tabs as the app opens; what comes back goes to lib/tabs.ts (ask in api.ts). */
+export const useLoadTabs = () => useAsked<TabsData>(() => null, getTabs, getTabs);
 
 /** The coach's notifications: on this phone, and which ones. */
 export function usePush() {

@@ -65,7 +65,7 @@ export default function Settings() {
             <View key={g.title} onLayout={place(g.title)}>
               <Heading more={g.sub}>{g.title}</Heading>
               {g.rows.map((r) => (r.button ? <ActionRow key={r.name} title={r.name} text={r.text} button={r.button} onPress={() => (r.send ? act(r.send) : go(r.open))} disabled={busy} /> : (
-                <Value key={r.name} r={r} open={!!r.id && open === r.id} onPress={() => (r.inside && r.id ? setOpen(open === r.id ? null : r.id) : go(r.open))} arrive={r.id === part ? arrive : undefined}>
+                <Value key={r.name} r={r} open={!!r.id && open === r.id} onPress={() => (r.inside && r.id ? setOpen(open === r.id ? null : r.id) : go(r.open))} arrive={part && r.id === part ? arrive : undefined}>
                   <Outcome of={d.said} id={r.id} />
                   <Inside of={r.inside || []} {...all} />
                 </Value>

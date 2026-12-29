@@ -1,7 +1,8 @@
 // Everything the app asks the server (src/watts/api.ts).
 import { Platform } from "react-native";
-import type { AboutData, BuildData, BuildDef, Built, ChatData, DailyData, DayData, ExerciseData, FormPage, FormSent, HealthData, LearnData, LibraryData, NoToday, PageData, PlanData, PushData, SeasonData, Send, SessionData, SettingsData, SetupData, ShareData, TodayData, WorkoutPageData, YearData, YearsData } from "../../src/watts/apptypes";
+import type { AboutData, BuildData, BuildDef, Built, ChatData, DailyData, DayData, ExerciseData, FormPage, FormSent, HealthData, LearnData, LibraryData, NoToday, PageData, PlanData, PushData, SeasonData, Send, SessionData, SettingsData, SetupData, ShareData, TabsData, TodayData, WorkoutPageData, YearData, YearsData } from "../../src/watts/apptypes";
 import type { Night } from "./nights";
+import { setTabs } from "./tabs";
 
 export const SITE = "https://watts-next.cc";
 const API = SITE + "/api/v1/";
@@ -35,7 +36,10 @@ async function ask<T>(path: string, token: string | null, method = "GET", data?:
   }
   const answer = await res.json().catch(() => null);
   // "signedout", "waiting" and so on are answers, not failures.
-  if (answer && (res.ok || answer.state)) return answer as T;
+  if (answer && (res.ok || answer.state)) {
+    if (answer.tabs) setTabs(answer.tabs); // the rider's tabs changed, or a plan came or went
+    return answer as T;
+  }
   throw new Trouble(answer?.error || "Something went wrong on our side. Try again in a minute.");
 }
 
@@ -49,6 +53,7 @@ export const getForm = (token: string, id: string) => ask<FormPage | NoToday>("f
 /** The AI coach takes up to a minute to build a plan. */
 export const sendForm = (token: string, id: string, values: Record<string, string>) => ask<FormSent | NoToday>("form/" + id, token, "POST", values, 100000);
 export const getSettings = (token: string) => ask<SettingsData | NoToday>("settings", token);
+export const getTabs = (token: string) => ask<TabsData | NoToday>("tabs", token);
 export const getSetup = (token: string) => ask<SetupData | NoToday>("setup", token);
 export const getLearn = (token: string, sport: string) => ask<LearnData | NoToday>("learn" + (sport && "?s=" + sport), token);
 /** page: "readiness", "progress" or "profile?s=run". */

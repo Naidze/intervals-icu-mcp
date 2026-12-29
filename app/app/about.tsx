@@ -9,14 +9,14 @@ import { Button, Card, PAD, T } from "../ui/parts";
 import { Select } from "../ui/select";
 import { Trouble, Wait } from "../ui/workout";
 
-export default function About() {
+export default function About({ tab = false }: { /** It's one of the tabs, with the bar over its end. */ tab?: boolean }) {
   const t = useTheme(), { data, busy, trouble, clear, load, send } = useAbout(), [pulled, setPulled] = useState(false), [past, setPast] = useState(false);
   const pull = async () => { setPulled(true); await load(); setPulled(false); };
   const d = data?.state === "plan" ? data : null;
   return (
     <View style={{ flex: 1, backgroundColor: t.bg }}>
       <Trouble text={trouble} onClose={clear} />
-      <ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" onScroll={(e) => setPast(e.nativeEvent.contentOffset.y > 620)} scrollEventThrottle={100} contentContainerStyle={{ paddingHorizontal: PAD, paddingTop: 8, paddingBottom: 60 }} refreshControl={<RefreshControl refreshing={pulled} onRefresh={pull} tintColor={t.muted} />}>
+      <ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" onScroll={(e) => setPast(e.nativeEvent.contentOffset.y > 620)} scrollEventThrottle={100} contentContainerStyle={{ paddingHorizontal: PAD, paddingTop: tab ? 20 : 8, paddingBottom: tab ? 110 : 60 }} refreshControl={<RefreshControl refreshing={pulled} onRefresh={pull} tintColor={t.muted} />}>
         {d ? (
           <>
             <T kind="title" accessibilityRole="header">{d.title}</T>
