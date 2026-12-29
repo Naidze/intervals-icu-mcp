@@ -441,7 +441,7 @@ export function snapRows(snap: any): ReadyRow[] {
     hrv
       ? row("hrv", "HRV", hrv.d >= addDays(to, -1) ? `${hrvWord(hrv) || "Too few nights to compare"}${hrv.week ? `, average ${hrv.week}` : ""}` : lastOn(hrv.d), [
           { line: hrv.nights, opts: { ...band(hrv), cls: "dots", to, label: "Overnight HRV, last 4 weeks", unit: " ms", name: "Last night", avgName: "7-day avg" } },
-          { note: "Dots = each night's average, dashed = 7-day average, green band = within 7% of your 4-week average. A night below it lowers today's readiness, even when the 7-day average is fine." },
+          { note: "Dots = each night's average, dashed = 7-day average, green band = your normal range, worked out from your last 60 days. Garmin doesn't share its own baseline, so it can differ by a few ms. A night below the band lowers today's readiness, even when the 7-day average is fine." },
         ])
       : row("hrv", "HRV", "No data yet"),
     rhr

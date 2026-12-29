@@ -6,7 +6,7 @@ import { startSession } from "./src/watts/auth.js";
 import { dropGarminData, garminAccess } from "./src/watts/garminlink.js";
 import { sentSnapshot } from "./src/watts/garminsent.js";
 import { garminActivities, garminDays } from "./src/watts/garminfill.js";
-import { garminReadiness, garminSnapshot } from "./src/watts/garminready.js";
+import { garminReadiness, garminSnapshot, hrvVerdict } from "./src/watts/garminready.js";
 import { readinessPage } from "./src/watts/readypage.js";
 import { deleteRiderData, removeRider, riderEnv, saveRiderRecord } from "./src/watts/rider.js";
 import { dropOldSent, withoutSent } from "./src/watts/garminplan.js";
@@ -266,12 +266,29 @@ for (const withDb of [true, false]) {
   {
     const T = day(), rider = { athleteId: "i1", cred: "k", garminLink: {} }, fetchWas = globalThis.fetch;
     // From before the connection: Intervals.icu's.
-    const old = Array.from({ length: 10 }, (_, i) => ({ id: day(i + 1), hrv: 60 + (i % 3), restingHR: 50, sleepSecs: 25000, sleepScore: 70 }));
+    const old = Array.from({ length: 24 }, (_, i) => ({ id: day(i + 1), hrv: 60 + (i % 3), restingHR: 50, sleepSecs: 25000, sleepScore: 70 }));
     globalThis.fetch = async (url, init) => (String(url).includes("/wellness?") ? Response.json(old) : fetchWas(url, init));
     await s.push({ dailies: [{ ...DAILY, durationInSeconds: 70000, averageStressLevel: 24 }], userMetrics: [{ userId: "g-owner", calendarDate: T, vo2Max: 48 }] });
     const snap = await garminSnapshot(s.all, rider, T);
     assert(snap.sleep.lastNight && snap.sleep.score === 82 && snap.sleep.deep === 83 && snap.sleep.nights.length === 7, "last night is Garmin's, the nights before are Intervals.icu's");
     assert(snap.hrv.last === 61 && snap.hrv.lo === 57 && snap.hrv.hi === 65 && snap.rhr.now === 48 && snap.rhr.norm === 50 && snap.stress.roll === 24 && snap.vo2.run === 48, "HRV with a usual range, resting heart rate, stress and VO2max");
+    {
+      // Made-up nights that vary a lot (mean 60, spread about 15), with two weeks without the watch among them.
+      const nights = [75, 62, 48, 80, 38, 66, 51], worn = (n) => n < 18 || (n > 31 && n < 60);
+      const own = Array.from({ length: 59 }, (_, i) => 59 - i).filter(worn).map((n) => ({ id: day(n), hrv: nights[n % 7] }));
+      let asked = "";
+      const serve = (list) => (globalThis.fetch = async (url, init) => (String(url).includes("/wellness?") ? ((asked = String(url)), Response.json(list)) : fetchWas(url, init)));
+      await s.push({ hrv: [{ userId: "g-owner", calendarDate: T, lastNightAvg: 64 }] });
+      serve(own);
+      const { hrv, form } = await garminSnapshot(s.all, rider, T);
+      assert(asked.includes("oldest=" + day(59)) && hrv.lo === 50 && hrv.hi === 88 && hrv.week === 57, `the HRV range is as wide as the rider's nights vary: ${hrv.lo}-${hrv.hi}, week ${hrv.week}`);
+      assert(hrvVerdict(hrv).tone === "good" && hrvVerdict({ ...hrv, last: 28 }).tone === "bad", "an ordinary night is normal, a very low one isn't");
+      assert(hrv.nights[0][0] >= day(27) && !form, "the older nights are only for the range, not drawn");
+      serve(own.slice(-20));
+      const few = (await garminSnapshot(s.all, rider, T)).hrv;
+      assert(few.last === 64 && few.lo === null && few.hi === null && hrvVerdict(few) === null, "with under three weeks of nights there's no range yet");
+      await s.push({ hrv: [{ userId: "g-owner", calendarDate: T, lastNightAvg: 61 }] });
+    }
     assert(snap.bb.now === 70 && snap.bb.high === null, "Body Battery from before the wake-up isn't taken for the morning's");
     await s.push({ stressDetails: [{ userId: "g-owner", calendarDate: T, startTimeInSeconds: now - 2000, timeOffsetBodyBatteryValues: { 0: 88, 1200: 86 } }] });
     const { bb, ...rest } = await garminSnapshot(s.all, rider, T);
