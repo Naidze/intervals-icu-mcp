@@ -21,21 +21,18 @@ export function BarPreview({ of }: { of: Tab[] }) {
   };
   const back = (r: number) => GLASS ? <GlassView colorScheme={t.dark ? "dark" : "light"} style={[StyleSheet.absoluteFill, { borderRadius: r }]} /> : <View style={[StyleSheet.absoluteFill, { borderRadius: r, backgroundColor: t.card, borderWidth: DROID ? 0 : 1, borderColor: t.line }]} />;
   return (
-    <View>
-      <View accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-        {own ? <View style={styles.own}>{back(29)}{sign(own, 24, false)}</View> : null}
-        <View style={[styles.bar, DROID && { height: 68 }]}>
-          {back(DROID ? 12 : 29)}
-          {rest.map((p, i) => (
-            <View key={p.page} style={styles.tab}>
-              {!i && !DROID ? <View style={[StyleSheet.absoluteFill, { borderRadius: 25, backgroundColor: t.soft }]} /> : null}
-              <View style={DROID ? [styles.pill, !i && { backgroundColor: t.soft }] : styles.sign}>{sign(p, DROID ? 22 : 23, !i)}</View>
-              <T kind="small" color={i ? t.ink : t.accent} numberOfLines={1} maxFontSizeMultiplier={1} style={DROID ? styles.word : styles.name}>{p.name}</T>
-            </View>
-          ))}
-        </View>
+    <View accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+      {own ? <View style={styles.own}>{back(29)}{sign(own, 24, false)}</View> : null}
+      <View style={[styles.bar, DROID && { height: 68 }]}>
+        {back(DROID ? 12 : 29)}
+        {rest.map((p, i) => (
+          <View key={p.page} style={styles.tab}>
+            {!i && !DROID ? <View style={[StyleSheet.absoluteFill, { borderRadius: 25, backgroundColor: t.soft }]} /> : null}
+            <View style={DROID ? [styles.pill, !i && { backgroundColor: t.soft }] : styles.sign}>{sign(p, DROID ? 22 : 23, !i)}</View>
+            <T kind="small" color={i ? t.ink : t.accent} numberOfLines={1} maxFontSizeMultiplier={1} style={DROID ? styles.word : styles.name}>{p.name}</T>
+          </View>
+        ))}
       </View>
-      {own ? <T kind="small" style={{ marginTop: 10 }}>The third tab has a button of its own on the left.</T> : null}
     </View>
   );
 }

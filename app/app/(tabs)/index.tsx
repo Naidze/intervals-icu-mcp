@@ -1,8 +1,8 @@
 // Today: how you are (Morning), the workout (Before) and what you did (After). The server says what and in which words
 // (src/watts/todaydata.ts); this file only lays it out.
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useEffect, useState } from "react";
-import { ActivityIndicator, Linking, Pressable, RefreshControl, ScrollView, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { ActivityIndicator, Linking, Pressable, RefreshControl, ScrollView, type ScrollViewInstance, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import type { Moment, TodayData, WorkoutData } from "../../../src/watts/apptypes";
 import { SITE } from "../../lib/api";
@@ -24,16 +24,18 @@ import { Story } from "../../ui/story";
 import { Credit, Head, Numbers, Score, Stats, Trouble, Wait, WorkoutFolds } from "../../ui/workout";
 import { Choice } from "../../ui/choice";
 import { Told, Without } from "../../ui/without";
+import { Swipe } from "../../ui/swipe";
 import { Scrolls } from "../../ui/tabbed";
 import { Zones } from "../../ui/zones";
 
 type Send = ReturnType<typeof useToday>["send"];
+const MOMENTS: Moment[] = ["morning", "before", "after"];
 
 export default function Today() {
   const router = useRouter();
   const t = useTheme(), { day, setDay, busy, updating, trouble, clear, load, send, isSample } = useToday();
   const asked = useLocalSearchParams<{ moment?: Moment | "daily" }>().moment;
-  const [pulled, setPulled] = useState(false);
+  const [pulled, setPulled] = useState(false), scroll = useRef<ScrollViewInstance>(null), y = useRef(0);
   // The rider's own pick holds until the day itself moves on (a ride came in, a new day).
   const plan = day?.state === "plan" ? day : null, key = plan ? plan.date + plan.moment : "";
   const [pick, setPick] = useState<{ key: string; to: Moment } | null>(null);
@@ -52,6 +54,8 @@ export default function Today() {
     go(asked);
     if (!isSample) router.setParams({ moment: undefined });
   }, [isSample, asked, !!plan]);
+  // Another moment starts at its top, not halfway down.
+  const toTop = (to: number) => { if (y.current > to) scroll.current?.scrollTo({ y: to, animated: false }); };
   const pull = async () => {
     setPulled(true);
     await load();
@@ -63,7 +67,7 @@ export default function Today() {
       <Trouble text={trouble} onClose={clear} />
       <Told />
       <Scrolls>
-      <ScrollView contentContainerStyle={{ paddingBottom: UNDER_BAR }} refreshControl={<RefreshControl refreshing={pulled} onRefresh={pull} tintColor={t.muted} />}>
+      <ScrollView ref={scroll} onScroll={(e) => { y.current = e.nativeEvent.contentOffset.y; }} scrollEventThrottle={32} contentContainerStyle={{ paddingBottom: UNDER_BAR }} refreshControl={<RefreshControl refreshing={pulled} onRefresh={pull} tintColor={t.muted} />}>
         {!day ? (
           busy ? <ActivityIndicator style={{ marginTop: 160 }} color={t.muted} /> : <Wait title="Today" text="Pull down to try again." />
         ) : day.state === "daily" ? (
@@ -75,7 +79,7 @@ export default function Today() {
             <Button main label="Open watts-next.cc" onPress={() => Linking.openURL(SITE)} />
           </Wait>
         ) : (
-          <Day d={day} moment={moment} go={go} send={send} busy={busy || updating} updating={updating || (busy && !pulled)} trouble={trouble} />
+          <Day d={day} moment={moment} go={go} toTop={toTop} send={send} busy={busy || updating} updating={updating || (busy && !pulled)} trouble={trouble} />
         )}
       </ScrollView>
       </Scrolls>
@@ -83,8 +87,9 @@ export default function Today() {
   );
 }
 
-function Day({ d, moment, go, send, busy, updating, trouble }: { trouble: string; d: TodayData; moment: Moment | null; go: (m: Moment) => void; send: Send; busy: boolean; updating: boolean }) {
+function Day({ d, moment, go, toTop, send, busy, updating, trouble }: { trouble: string; d: TodayData; moment: Moment | null; go: (m: Moment) => void; /** Back up to here, for who is further down. */ toTop: (to: number) => void; send: Send; busy: boolean; updating: boolean }) {
   const t = useTheme(), router = useRouter(), open = useGo(), w = d.workout, noun = w?.sport === "run" ? "run" : "ride", act = { send, busy };
+  const tabs = useRef(0);
   const morning = moment === "morning", before = moment === "before", after = moment === "after";
   // Putting another workout in today's place stands apart from the rows that do something small.
   const swaps = d.offers.filter((o) => o.send.do === "set"), rows = d.offers.filter((o) => o.send.do !== "set");
@@ -98,8 +103,8 @@ function Day({ d, moment, go, send, busy, updating, trouble }: { trouble: string
       <Ask of={d.asks?.top} {...act} />
       <Ask of={d.asks?.test} {...act} />
       {w ? (
-        <View accessibilityRole="tablist" style={{ flexDirection: "row", gap: 24, marginBottom: 20 }}>
-          {([["morning", "Morning"], ["before", `Before you ${noun}`], ["after", "After"]] as const).map(([m, name]) => (
+        <View accessibilityRole="tablist" onLayout={(e) => { tabs.current = e.nativeEvent.layout.y; }} style={{ flexDirection: "row", gap: 24, marginBottom: 20 }}>
+          {MOMENTS.map((m) => [m, m === "morning" ? "Morning" : m === "before" ? `Before you ${noun}` : "After"] as const).map(([m, name]) => (
             <Pressable key={m} onPress={() => go(m)} hitSlop={4} accessibilityRole="tab" accessibilityState={{ selected: m === moment }} style={{ minHeight: 40, justifyContent: "center", borderBottomWidth: 2, borderBottomColor: m === moment ? t.accent : "transparent" }}>
               <T kind="strong" maxFontSizeMultiplier={1.2} color={m === moment ? t.ink : t.muted}>{name}</T>
             </Pressable>
@@ -107,6 +112,7 @@ function Day({ d, moment, go, send, busy, updating, trouble }: { trouble: string
         </View>
       ) : null}
 
+      <Swipe at={moment ? MOMENTS.indexOf(moment) : 0} of={w ? MOMENTS.length : 1} onTo={(i) => { go(MOMENTS[i]); toTop(tabs.current); }}>
       {!w && d.off ? <Head line={d.day} title={d.off.title} text={d.off.text} sign={d.off.sign} /> : null}
       {morning ? <Head line={d.day} title={d.ready.title} text={d.ready.text} credit={d.ready.credit} side={d.ready.score != null ? <Ring score={d.ready.score} step={d.ready.tier} /> : null} /> : null}
       {morning && w ? (
@@ -200,6 +206,7 @@ function Day({ d, moment, go, send, busy, updating, trouble }: { trouble: string
           <T kind="small">{d.goal.left} ›</T>
         </Section>
       </Pressable>
+      </Swipe>
     </View>
   );
 }

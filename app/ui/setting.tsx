@@ -4,6 +4,7 @@ import { Alert, Image, Pressable, StyleSheet, TextInput, View } from "react-nati
 import { SvgXml } from "react-native-svg";
 import type { Field, Send, Setting } from "../../src/watts/apptypes";
 import { useGo } from "../lib/go";
+import { LEFT } from "../lib/signs";
 import { useTheme } from "../theme";
 import { BarPreview } from "./bar";
 import { ActionRow, Button, Chevron, Section, T } from "./parts";
@@ -43,11 +44,13 @@ function One({ s, first, send, busy, garmin, part }: { s: Setting; first: boolea
     case "pick": {
       // What can't be picked now isn't offered; the note below says why.
       const can = s.options.filter((o) => !o.off || o.on);
+      // On the iPhone the third tab has its own button (lib/signs.ts); the server doesn't know which phone asks.
+      const label = LEFT && s.options[0]?.send.do === "tabs" && "t2" in s.options[0].send ? "On the left" : s.label;
       if (s.beside)
         return (
           <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 16 }}>
-            <T kind="strong" style={{ flexShrink: 1 }}>{s.label}</T>
-            <View style={{ width: 190 }}><Select bare wide label={s.label} options={can.map((o) => o.name)} at={can.findIndex((o) => o.on)} onPick={(i) => { if (!can[i].off) send(can[i].send); }} disabled={busy} /></View>
+            <T kind="strong" style={{ flexShrink: 1 }}>{label}</T>
+            <View style={{ width: 190 }}><Select bare wide label={label} options={can.map((o) => o.name)} at={can.findIndex((o) => o.on)} onPick={(i) => { if (!can[i].off) send(can[i].send); }} disabled={busy} /></View>
           </View>
         );
       return <Select label={s.label} options={can.map((o) => o.name)} at={can.findIndex((o) => o.on)} onPick={(i) => { if (!can[i].off) send(can[i].send); }} disabled={busy} />;
