@@ -32,6 +32,15 @@
 - Make and change a training plan, and get a suggestion on days without one.
 - Dragging the 3D athlete or a graph sideways no longer scrolls the page or goes back.
 
+## 202612281824
+- Change your settings in the app.
+- A small Back instead of the big round button.
+
 ## 202612281801
 - Readiness, Progress and the athlete profile.
-- Change your settings in the app.
+
+## 202612281411
+- The workout library, and strength sessions to follow along with the 3D athlete.
+
+## 202612281404
+- The first build in TestFlight: Today, the plan, the coach, the season simulator and notifications.
