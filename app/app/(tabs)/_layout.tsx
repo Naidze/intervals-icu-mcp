@@ -3,7 +3,6 @@ import { usePathname } from "expo-router";
 import { NativeTabs } from "expo-router/native-tabs";
 import { useEffect, useMemo, useState } from "react";
 import { Platform } from "react-native";
-import { useMayShrink } from "../../lib/bar";
 import { onMore, openMore } from "../../lib/more";
 import { useLoadTabs } from "../../lib/plan";
 import { PAGES, useBar } from "../../lib/tabs";
@@ -40,13 +39,13 @@ const tabsOf = (bar: string[]) => {
 };
 
 export default function Tabs() {
-  const t = useTheme(), { bar } = useBar(), small = useMayShrink(), tabs = useMemo(() => tabsOf(bar), [bar]);
+  const t = useTheme(), { bar } = useBar();
   useLoadTabs();
   // Android would otherwise colour the bar after the phone's wallpaper. The iPhone's glass bar needs no colour.
   const drawn = useMemo(() => (
-    <NativeTabs minimizeBehavior={small ? "onScrollDown" : "never"} tintColor={t.accent} {...(LEFT && { unstable_nativeProps: { direction: "rtl" } })} {...(Platform.OS === "android" && { backgroundColor: t.card, indicatorColor: t.soft, rippleColor: t.soft })}>
-      {tabs}
+    <NativeTabs minimizeBehavior="onScrollDown" tintColor={t.accent} {...(LEFT && { unstable_nativeProps: { direction: "rtl" } })} {...(Platform.OS === "android" && { backgroundColor: t.card, indicatorColor: t.soft, rippleColor: t.soft })}>
+      {tabsOf(bar)}
     </NativeTabs>
-  ), [tabs, t, small]);
+  ), [bar, t]);
   return <>{drawn}<Sheet /></>;
 }
