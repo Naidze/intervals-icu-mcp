@@ -1,5 +1,5 @@
 // The athlete as the website draws it (WebGL, left) beside the phone app's (WebGPU, right), in Chromium:
-//   node app/tools/compare.mjs <out.png> [exercise ...] [--muscles] [--dark] [--woman] [--plain]
+//   node app/tools/compare.mjs <out.png> [exercise ...] [--muscles] [--glow] [--dark] [--woman] [--plain]
 // To see that both look the same after a change to either. Needs `npm ci` and Playwright with Chromium.
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
@@ -17,7 +17,7 @@ const three = { name: "three", setup: (b) => {
 } };
 const bundle = async (contents, plugins = []) => (await build({ stdin: { contents, resolveDir: ROOT }, bundle: true, format: "esm", write: false, logLevel: "error", plugins })).outputFiles[0].text;
 const [web, gpu] = await Promise.all([
-  bundle(`export { studio } from "./src/watts/figure/real/web.js"; export { MOVES } from "./src/watts/figure/poses.ts"; export { bounds, jointsAt } from "./src/watts/figure/body.ts";`),
+  bundle(`export { studio } from "./src/watts/figure/real/web.js"; export { LIGHT } from "./src/watts/figure/real/frame.js"; export { MOVES } from "./src/watts/figure/poses.ts"; export { bounds, jointsAt } from "./src/watts/figure/body.ts";`),
   bundle(`import * as T from "three"; export { studio } from "./app/figure/gpu.js"; export const image = (url) => new T.TextureLoader().loadAsync(url);`, [three]),
 ]);
 const server = createServer((q, r) => {
@@ -70,6 +70,7 @@ const png = await page.evaluate(async ([ids, flags]) => {
     s.dark(has("dark"));
     s.noLines();
     if (has("plain")) s.plain();
+    if (has("glow")) s.glow(w.LIGHT, has("dark") ? "#101413" : null);
     if (!has("muscles")) await s.clothes();
     return [cv, s];
   }));

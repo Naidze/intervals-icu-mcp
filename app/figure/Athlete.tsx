@@ -5,7 +5,8 @@ import { ActivityIndicator, AppState, Image, PixelRatio, StyleSheet, Text, View,
 import { Canvas, type CanvasRef, requestAnimationFrame } from "react-native-webgpu";
 import { bounds, jointsAt } from "../../src/watts/figure/body";
 import { MOVES, roundOf } from "../../src/watts/figure/poses";
-import { pixels } from "../../src/watts/figure/real/frame.js";
+import type { Look } from "../../src/watts/apptypes";
+import { LIGHT, pixels } from "../../src/watts/figure/real/frame.js";
 import places from "../../src/watts/figure/real/places.json";
 import type { Theme } from "../theme";
 import { Sideways } from "../ui/sideways";
@@ -14,7 +15,6 @@ import { filesFor } from "./files";
 import { studio } from "./gpu";
 
 export type Who = "man" | "woman";
-export type Look = "athlete" | "muscles";
 interface Props {
   id: string;
   who: Who;
@@ -66,9 +66,10 @@ export function Athlete({ id, who, look, speed, view, theme, onPace, style, mirr
       if (!on) return device.destroy();
       scene.current = { s, device };
       s.dark(theme.dark);
-      if (now.look === "athlete") await s.clothes();
+      if (now.look !== "muscles") await s.clothes();
+      if (now.look === "glow") s.glow(LIGHT, theme.dark ? theme.bg : null);
       if (!on) return;
-      let last = 0, t = 0, was = "", shown = false, frames = 0, spent = 0, slow = 0;
+      let last = 0, t = 0, was = "", shown = false, frames = 0, spent = 0, slow = 0, sharp = 2;
       const loop = (time: number) => {
         if (!on) return;
         requestAnimationFrame(loop);
@@ -91,7 +92,7 @@ export function Athlete({ id, who, look, speed, view, theme, onPace, style, mirr
         if (!now.speed && !now.dirty) return;
         now.dirty = false;
         // Two pixels to a point are sharp enough, also on a phone that has three.
-        const k = Math.min(2, PixelRatio.get()), w = Math.round(cv.clientWidth * k), h = Math.round(cv.clientHeight * k);
+        const k = Math.min(sharp, PixelRatio.get()), w = Math.round(cv.clientWidth * k), h = Math.round(cv.clientHeight * k);
         if (!w || !h) return;
         s.at(now.id, (t / roundOf(MOVES[now.id])) % 1, now.look === "muscles");
         s.draw(cameraFor(now.id, turn.yaw, turn.pitch), w, h);
@@ -107,7 +108,9 @@ export function Athlete({ id, who, look, speed, view, theme, onPace, style, mirr
         spent += dt;
         if (++frames < 60) return;
         now.onPace?.(Math.round(frames / spent));
-        if (frames / spent < 28 && slow < 2) slow++ ? s.simple() : s.plain();
+        const lag = frames / spent < 28;
+        if (lag && now.look === "glow") sharp = Math.max(1, sharp - 0.5); // there are no folds or shadows here: it's drawn less sharp
+        else if (lag && slow < 2) slow++ ? s.simple() : s.plain();
         frames = spent = 0;
       };
       requestAnimationFrame(loop);
@@ -127,12 +130,13 @@ export function Athlete({ id, who, look, speed, view, theme, onPace, style, mirr
     const s = scene.current?.s;
     now.who = who;
     if (!s || state !== "ready") return;
-    s.wear(who).then(() => (look === "athlete" ? s.clothes() : null)).then(() => { now.dirty = true; }).catch((e: unknown) => console.error("3D athlete:", e));
+    s.wear(who).then(() => (look === "muscles" ? null : s.clothes())).then(() => { now.dirty = true; }).catch((e: unknown) => console.error("3D athlete:", e));
   }, [who, look, state]);
   useEffect(() => {
     scene.current?.s.dark(theme.dark);
+    if (state === "ready") scene.current?.s.glow(look === "glow" ? LIGHT : null, theme.dark ? theme.bg : null);
     now.dirty = true;
-  }, [theme.dark, state]);
+  }, [theme, look, state]);
   useEffect(() => {
     if (!view) return;
     const full = 2 * Math.PI;
@@ -163,7 +167,7 @@ export function Athlete({ id, who, look, speed, view, theme, onPace, style, mirr
   const k = box && place ? pixels(cameraFor(id, ...viewOf(id)), box.w, box.h, PLACES[who].scale) : 0;
   const spot = box && place ? { left: box.w / 2 + place[0] * k, top: box.h / 2 + place[1] * k, width: place[2] * k, height: place[3] * k } : null;
   return (
-    <Sideways style={[style, mirror && { transform: [{ scaleX: -1 }] }]} onLayout={(e) => setBox({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })} accessible accessibilityRole="image" accessibilityLabel={`3D ${who} doing the exercise. Drag to turn.`} onHold={hold} onDrag={(_, dx, dy) => move(dx, dy)} onGone={() => { turn.held = false; }}>
+    <Sideways style={[style, look === "glow" && !theme.dark && { backgroundColor: "#040506" }, mirror && { transform: [{ scaleX: -1 }] }]} onLayout={(e) => setBox({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })} accessible accessibilityRole="image" accessibilityLabel={`3D ${who} doing the exercise. Drag to turn.`} onHold={hold} onDrag={(_, dx, dy) => move(dx, dy)} onGone={() => { turn.held = false; }}>
       <Canvas ref={canvas} style={StyleSheet.absoluteFill} />
       {state !== "ready" && (
         <View style={[StyleSheet.absoluteFill, styles.wait]} pointerEvents="none">

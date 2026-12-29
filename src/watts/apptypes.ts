@@ -498,10 +498,14 @@ export interface SettingsData {
   /** What came of a change, for the row with this id ("account": the account). */
   said?: { id: string; text: string; bad?: boolean };
   tabs?: BarTabs;
+  /** The rider's pick for the moving athlete. */
+  athlete?: Look;
 }
+export type Look = "athlete" | "muscles" | "glow";
 /** The pages with a tab at the bottom, in order, and what More lists: as paths of the website, "/plan". An app leaves out what it doesn't know. */
 export interface BarTabs { bar: string[]; more: string[] }
-export interface TabsData { state: "plan"; tabs: BarTabs }
+/** What the app asks for as it opens. */
+export interface TabsData { state: "plan"; tabs: BarTabs; athlete?: Look }
 /** After "delete": there's nothing left to show, and this phone is signed out. */
 export interface Left { state: "left"; text: string }
 
@@ -513,7 +517,7 @@ export interface Marked { text: string; bold?: string[]; links?: { text: string;
  *  leaves it out. */
 export type Setting =
   | ({ kind: "note"; ink?: boolean; tone?: "good" | "bad" } & Marked)
-  | { kind: "choice"; title?: string; options: { name: string; text?: string; on: boolean; off?: boolean; send: Send; /** Drawn as the athlete, "man". */ body?: "man" | "woman" }[]; /** Side by side. */ across?: boolean }
+  | { kind: "choice"; title?: string; options: { name: string; text?: string; on: boolean; off?: boolean; send: Send; /** Drawn as the athlete, "man". */ body?: "man" | "woman"; /** In this look. */ look?: Look }[]; /** Side by side. */ across?: boolean }
   | { kind: "pick"; label: string; /** The answer stands beside its label. */ beside?: boolean; options: { name: string; on: boolean; off?: boolean; send: Send }[] }
   /** note: between the fields and the foot. foot: beside the button; without it the button stands beside the fields. folded: opens with this button. */
   | { kind: "form"; fields: Field[]; note?: string; foot?: string; button: string; send: Send; folded?: string }

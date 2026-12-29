@@ -2,6 +2,7 @@
 import { Platform } from "react-native";
 import type { AboutData, BuildData, BuildDef, Built, ChatData, DailyData, DayData, ExerciseData, FormPage, FormSent, HealthData, LearnData, LibraryData, NoToday, PageData, PlanData, PushData, SeasonData, Send, SessionData, SettingsData, SetupData, ShareData, TabsData, TodayData, WorkoutPageData, YearData, YearsData } from "../../src/watts/apptypes";
 import type { Night } from "./nights";
+import { setLook } from "./look";
 import { setTabs } from "./tabs";
 
 export const SITE = "https://watts-next.cc";
@@ -38,6 +39,7 @@ async function ask<T>(path: string, token: string | null, method = "GET", data?:
   // "signedout", "waiting" and so on are answers, not failures.
   if (answer && (res.ok || answer.state)) {
     if (answer.tabs) setTabs(answer.tabs); // the rider's tabs changed, or a plan came or went
+    if (answer.athlete) setLook(answer.athlete);
     return answer as T;
   }
   throw new Trouble(answer?.error || "Something went wrong on our side. Try again in a minute.");

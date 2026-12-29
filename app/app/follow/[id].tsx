@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Alert, AppState, Pressable, ScrollView, StyleSheet, Switch, TextInput, View, type ViewInstance } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import type { FollowData } from "../../../src/watts/apptypes";
-import { Athlete, type Look, type Who } from "../../figure/Athlete";
+import { Athlete, type Who } from "../../figure/Athlete";
 import { clock, follow, MAX_AGE, sameSession, type State } from "../../lib/follow";
 import { useKeyboard } from "../../lib/keyboard";
 import { useGymSession } from "../../lib/library";
@@ -17,7 +17,8 @@ import { placeOf } from "../../lib/tabs";
 import { useTheme } from "../../theme";
 import { Choice } from "../../ui/choice";
 import { ActionRow, Button, Heading, PAD, T } from "../../ui/parts";
-import { LOOKS } from "../../ui/stage";
+import { Looks } from "../../ui/looks";
+import { useLook } from "../../lib/look";
 import { Trouble, Wait } from "../../ui/workout";
 
 const AWAKE = "follow";
@@ -49,7 +50,7 @@ export default function FollowScreen() {
 interface Props { d: FollowData; saveText: string; old: State | null; who: Who; busy: boolean; trouble: string; clear: () => void; onStart: () => void; back: () => void; save: (what: Record<string, string | number>) => Promise<(() => void) | null> }
 function Follow({ d, saveText, old, who, busy, trouble, clear, onStart, back, save }: Props) {
   const t = useTheme(), F = useMemo(() => follow(d), [d]), strength = d.kind === "strength";
-  const [st, setSt] = useState<State | null>(null), [, redraw] = useState(0), [look, setLook] = useState<Look>("athlete"), [rpe, setRpe] = useState(0), [typed, setTyped] = useState<string | null>(null);
+  const [st, setSt] = useState<State | null>(null), [, redraw] = useState(0), look = useLook(), [rpe, setRpe] = useState(0), [typed, setTyped] = useState<string | null>(null);
   const [opt, setOpt] = useState(() => ({ awake: true, sound: true, ...pref("follow") }));
   const frame = useRef<ViewInstance>(null), over = useKeyboard(frame), live = useRef({ st, opt, F, d, saveText }), gone = useRef(false);
   live.current = { st, opt, F, d, saveText };
@@ -128,7 +129,7 @@ function Follow({ d, saveText, old, who, busy, trouble, clear, onStart, back, sa
         {shown ? (
           <View style={{ flexGrow: 1, flexBasis: over ? 1 : rest ? 150 : 190, minHeight: over ? 1 : rest ? 150 : 190, maxHeight: 420, marginHorizontal: -PAD, marginTop: 12 }}>
             <Athlete id={shown} who={who} look={look} speed={paused ? 0 : 1} mirror={!!s?.left} theme={t} style={{ flex: 1 }} />
-            {rest && !over ? <View style={{ flexDirection: "row", justifyContent: "center", paddingTop: 8 }}><Choice value={look} onPick={setLook} options={LOOKS} /></View> : null}
+            {rest && !over ? <View style={{ flexDirection: "row", justifyContent: "center", paddingTop: 8 }}><Looks /></View> : null}
           </View>
         ) : null}
         {st && s ? (

@@ -481,6 +481,8 @@ await settle();
   assert(r.said.id === "wear" && part(r, "wear", "choice")[0].options[2].on, "no watch");
   r = await set(part(r, "figure", "choice")[0].options[1].send);
   assert(r.groups[1].rows.find((x) => x.id === "figure").value === "Woman", "the athlete");
+  r = await set(part(r, "figure", "choice")[1].options[2].send);
+  assert(r.athlete === "glow" && r.said.id === "figure" && r.groups[1].rows.find((x) => x.id === "figure").value === "Woman, glow" && part(r, "figure", "choice")[1].options[2].on && part(r, "figure", "choice")[0].options[1].on && (await me("tabs")).athlete === "glow", "its look: Glow, still a woman, and the app hears of it as it opens");
   assert(part(r, "hrzones", "pick")[0].options.some((o) => o.off) && (await set({ do: "zones", model: "5" })).said.bad, "a zone model that doesn't work without a threshold");
   f = part(r, "claude", "form")[0];
   r = await set({ ...f.send, ckey: "nonsense" });

@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { Alert, Image, Pressable, StyleSheet, TextInput, View } from "react-native";
 import { SvgXml } from "react-native-svg";
-import type { Field, Send, Setting } from "../../src/watts/apptypes";
+import type { Field, Look, Send, Setting } from "../../src/watts/apptypes";
 import { useGo } from "../lib/go";
 import { LEFT } from "../lib/signs";
 import { useTheme } from "../theme";
@@ -10,7 +10,7 @@ import { BarPreview } from "./bar";
 import { ActionRow, Button, Chevron, Section, T } from "./parts";
 import { Line, Option } from "./option";
 import { Select } from "./select";
-import { still } from "./stills";
+import { LOOK_PICS, still } from "./stills";
 
 interface Act {
   /** Resolves to whether it was taken. */
@@ -37,7 +37,7 @@ function One({ s, first, send, busy, garmin, part }: { s: Setting; first: boolea
         <View accessibilityRole="radiogroup" style={{ gap: 8 }}>
           {s.title ? <T kind="head" accessibilityRole="header">{s.title}</T> : null}
           <View style={{ gap: 8, flexDirection: s.across ? "row" : "column" }}>
-            {s.options.map((o) => o.body ? <Body key={o.name} name={o.name} body={o.body} on={o.on} disabled={busy} onPress={() => { if (!o.on) send(o.send); }} /> : <Option key={o.name} name={o.name} text={o.text} on={o.on} disabled={busy || !!o.off} faint={!!o.off} wide={!!s.across} onPress={() => { if (!o.on) send(o.send); }} />)}
+            {s.options.map((o) => o.body ? <Body key={o.name} name={o.name} body={o.body} look={o.look} on={o.on} disabled={busy} onPress={() => { if (!o.on) send(o.send); }} /> : <Option key={o.name} name={o.name} text={o.text} on={o.on} disabled={busy || !!o.off} faint={!!o.off} wide={!!s.across} onPress={() => { if (!o.on) send(o.send); }} />)}
           </View>
         </View>
       );
@@ -135,12 +135,12 @@ function Guide({ of, part, ...act }: { of: Extract<Setting, { kind: "guide" }>["
   );
 }
 
-/** Man or woman, drawn. */
-function Body({ name, body, on, disabled, onPress }: { name: string; body: "man" | "woman"; on: boolean; disabled: boolean; onPress: () => void }) {
-  const t = useTheme(), pic = still("goblet", body);
+/** Man or woman, or one of the looks, drawn. */
+function Body({ name, body, look, on, disabled, onPress }: { name: string; body: "man" | "woman"; look?: Look; on: boolean; disabled: boolean; onPress: () => void }) {
+  const t = useTheme(), pic = look && look !== "athlete" ? LOOK_PICS[body][look] : still("goblet", body);
   return (
     <Pressable onPress={onPress} disabled={disabled} accessibilityRole="radio" accessibilityState={{ checked: on, disabled }} accessibilityLabel={name} style={({ pressed }) => ({ flex: 1, alignItems: "center", gap: 8, paddingVertical: on ? 11 : 12, borderRadius: 14, borderWidth: on ? 2 : 1, borderColor: on ? t.accent : t.line, backgroundColor: t.card, opacity: pressed ? 0.6 : 1 })}>
-      {pic ? <Image source={pic} style={{ width: 130, height: 130 }} resizeMode="contain" accessible={false} /> : null}
+      {pic ? <Image source={pic} style={{ width: look ? 100 : 130, height: 130, borderRadius: 10 }} resizeMode={look && look !== "athlete" ? "cover" : "contain"} accessible={false} /> : null}
       <T kind="strong">{name}</T>
     </Pressable>
   );

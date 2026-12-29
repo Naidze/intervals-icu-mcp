@@ -11,6 +11,7 @@ import {
 import { ao } from "three/addons/tsl/display/GTAONode.js";
 import { denoise } from "three/addons/tsl/display/DenoiseNode.js";
 import { look } from "../../src/watts/figure/real/athlete.js";
+import { glow } from "./glow.js";
 import { studio as open } from "../../src/watts/figure/real/studio.js";
 
 const clay = uniform(0).onRenderUpdate(() => look.clay.value), flex = uniform(0).onRenderUpdate(() => look.flex.value), clayColor = uniform(look.clayColor.value);
@@ -71,6 +72,7 @@ function dress(from, work) {
 
 const drawing = {
   dress,
+  glow,
   sky() {
     const m = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide }), y = normalize(positionLocal).y;
     m.colorNode = mix(vec3(0.2, 0.19, 0.18), mix(vec3(0.42, 0.42, 0.43), vec3(0.9, 0.93, 1), smoothstep(0, 1, y)), smoothstep(-0.35, 0.1, y));

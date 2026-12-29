@@ -252,6 +252,7 @@ export const figureHtml = (base: string, body: Body | null, look: Look | null, a
       )}
     </>
   );
+export const LOOK_NOTE = "For the moving athlete, on all your devices. The small pictures in lists are always dressed.";
 /** Settings, 3D athlete: a tap saves. */
 export const FigureCard = ({ base, body, look, saved }: { base: string; body: Body | null; look: Look | null; saved: boolean }) => (
   <form method="post" action={`${base}/settings/figure`}>
@@ -259,7 +260,7 @@ export const FigureCard = ({ base, body, look, saved }: { base: string; body: Bo
     <BodyPick on={body} />
     <h3 class="lookh">Look</h3>
     <LookPick on={look || "athlete"} body={body || "man"} />
-    <p class="note">For the moving athlete, on all your devices. The small pictures in lists are always dressed.</p>
+    <p class="note">{LOOK_NOTE}</p>
   </form>
 );
 const Seg = ({ label, children }: { label: string; children: Child }) => <div class="figseg" role="group" aria-label={label}>{children}</div>;

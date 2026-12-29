@@ -1,27 +1,30 @@
 // One exercise: the 3D athlete, the muscles it works, how to do it, your last times. As the website's page
 // (exercisePage in src/watts/gympages.tsx). wattsnext://exercise/pullup?who=woman&look=muscles
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Pressable, ScrollView, useWindowDimensions, View } from "react-native";
 import { EXERCISES, exerciseById, MUSCLE, needsText } from "../../../src/watts/exercises";
 import { MOVES } from "../../../src/watts/figure/poses";
-import { Athlete, type Look } from "../../figure/Athlete";
+import { Athlete } from "../../figure/Athlete";
 import { useGo } from "../../lib/go";
 import { useExercise } from "../../lib/plan";
 import { useTheme } from "../../theme";
 import { Choice } from "../../ui/choice";
 import { Picture } from "../../ui/exercise";
 import { Heading, PAD, Section, T } from "../../ui/parts";
-import { LOOKS } from "../../ui/stage";
+import { Looks } from "../../ui/looks";
+import type { Look } from "../../../src/watts/apptypes";
+import { setLook, useLook } from "../../lib/look";
 
 const SPEEDS = [[1, "Normal"], [0.5, "Slow"], [0, "Pause"]] as const;
 /** From where to look: round, and up (VIEWS in gympages.tsx). */
 const VIEWS: Record<string, readonly [number, number]> = { Side: [0, 0.1], "3/4": [0.62, 0.2], Front: [1.5708, 0.1], Back: [-1.5708, 0.1], Top: [0, 1.35] };
 
 export default function Exercise() {
-  const t = useTheme(), router = useRouter(), go = useGo(), { height } = useWindowDimensions(), q = useLocalSearchParams<{ id: string; who?: string; look?: string }>();
-  const [look, setLook] = useState<Look>(q.look === "muscles" ? "muscles" : "athlete"), [speed, setSpeed] = useState(1), [view, setView] = useState<readonly [number, number] | null>(null);
+  const t = useTheme(), router = useRouter(), go = useGo(), { height } = useWindowDimensions(), q = useLocalSearchParams<{ id: string; who?: string; look?: Look }>();
+  const look = useLook(), [speed, setSpeed] = useState(1), [view, setView] = useState<readonly [number, number] | null>(null);
   const x = exerciseById(q.id), more = useExercise(q.id), who = q.who === "woman" || q.who === "man" ? q.who : more?.who || "man";
+  useEffect(() => { if (q.look) setLook(q.look, false); }, [q.look]);
   if (!x) return <View style={{ padding: PAD }}><T>There's no exercise by that name.</T></View>;
   const m = MOVES[x.id], like = EXERCISES.filter((o) => o !== x && o.mob === x.mob && o.area === x.area && MOVES[o.id].m[0] === m.m[0]).slice(0, 4);
   const worked = (name: string, of: typeof m.m, color: string) => (
@@ -42,7 +45,7 @@ export default function Exercise() {
         {/* None is picked: the athlete is turned by hand too. */}
         <Choice value="" onPick={(v) => setView([...VIEWS[v]])} options={Object.keys(VIEWS).map((v) => [v, v] as const)} />
         <Choice value={speed} onPick={setSpeed} options={SPEEDS} />
-        <Choice value={look} onPick={setLook} options={LOOKS} />
+        <Looks />
       </View>
       <View style={{ gap: 6, marginTop: 20 }}>
         {worked(x.mob ? "Feel it in" : "Main", m.m, t.zones[5])}
