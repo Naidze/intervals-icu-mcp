@@ -48,6 +48,8 @@ async function ask<T>(path: string, token: string | null, method = "GET", data?:
 export type Today = TodayData | DailyData | NoToday;
 export const getToday = (token: string) => ask<Today>("today", token);
 export const tap = (token: string, send: Send) => ask<Today>("today", token, "POST", send);
+/** A new rider's way in: agreeing, the address for "You're in", deleting it all. */
+export const sendGate = (token: string, what: Record<string, string>) => ask<{ state: string }>("gate", token, "POST", what);
 export const getPlan = (token: string) => ask<PlanData | NoToday>("plan", token);
 export const getDay = (token: string, date: string) => ask<DayData | NoToday>("day/" + date, token);
 export const getSeason = (token: string, asked: Record<string, string>) => ask<SeasonData | NoToday>("season?" + new URLSearchParams(asked).toString(), token);

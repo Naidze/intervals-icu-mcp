@@ -2,6 +2,10 @@
 
 `app/tools/testflight.sh` sends "Next" to TestFlight with the build ("What to Test"). After that, "Next" gets the build's number here.
 
+## Next
+- New riders agree to how their data is used right in the app, and see there that they're on the list.
+- Back out of the sample day from any tab.
+
 ## 202612290858
 - When you open a section and another one closes above it, the page now scrolls so you see the one you opened.
 
@@ -32,6 +36,15 @@
 - Make and change a training plan, and get a suggestion on days without one.
 - Dragging the 3D athlete or a graph sideways no longer scrolls the page or goes back.
 
+## 202612281824
+- Change your settings in the app.
+- A small Back instead of the big round button.
+
 ## 202612281801
 - Readiness, Progress and the athlete profile.
-- Change your settings in the app.
+
+## 202612281411
+- The workout library, and strength sessions to follow along with the 3D athlete.
+
+## 202612281404
+- The first build in TestFlight: Today, the plan, the coach, the season simulator and notifications.

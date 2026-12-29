@@ -7,7 +7,7 @@ import type { Visit } from "./visit.js";
 import { todayRoutes } from "./todayroutes.js";
 import { planRoutes } from "./planroutes.js";
 import { workoutRoutes } from "./workoutroutes.js";
-import { apiRoutes, apiSession, isApi, isWaiting, needsConsent, signedOut } from "./api.js";
+import { apiRoutes, apiSession, isApi, signedOut } from "./api.js";
 import { challengeOf } from "./appcode.js";
 import { deleteMyData, endOthers, settingsRoutes } from "./settingsroutes.js";
 import { readForm } from "../form.js";
@@ -25,6 +25,7 @@ import { connectPage } from "./connectguide.js";
 import { athleteInfo, riderFor, thresholds } from "./owner.js";
 import { sportOf } from "./sport.js";
 import { report } from "./alerts.js";
+import { gateApi } from "./gate.js";
 import { approvalEmail, cleanEmail, riderMailReady, setApprovalEmail } from "./mail.js";
 import { agreed, consentPage, saveConsent } from "./consent.js";
 import { LOGIN_ERRORS, TOKEN_ERR, loginPage, waitingPage } from "./welcomepage.js";
@@ -162,10 +163,13 @@ async function routes(request: any, env: any, base: string, path: string, exec: 
     const renv = riderEnv(env, rider.riderId);
     return deleteMyData(request, { env: renv, sharedEnv: env, base, owner: rider.owner, riderId: rider.riderId, athlete: await athleteInfo(renv, rider.owner, exec).catch(() => null) });
   }
+  if (api) {
+    const res = await gateApi(request, env, path, base, rider, exec);
+    if (res) return res;
+  }
   // Riders agree to the terms and to the use of their health data and AI before anything else, those who were in before
   // it was asked too. The owner runs it all, so they aren't asked.
   if (!rider.isOwner && !agreed(rider.owner)) {
-    if (api) return needsConsent();
     if (path === "/consent" && method === "POST") {
       const form = await readForm(request);
       if (!(await saveConsent(env, rider.riderId, form))) return consentPage(base, rider, form);
@@ -176,7 +180,6 @@ async function routes(request: any, env: any, base: string, path: string, exec: 
   }
   if (path === "/consent") return redirect(base + "/");
   if (rider.waiting) {
-    if (api) return isWaiting();
     // Where to send "You're in" (mail.ts); an empty address takes it back.
     if (path === "/notify" && method === "POST" && riderMailReady(env)) {
       const typed = String((await readForm(request)).get("email") || "").trim(), email = cleanEmail(typed);

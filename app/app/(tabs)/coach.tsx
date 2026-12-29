@@ -9,6 +9,7 @@ import { useCoach } from "../../lib/coach";
 import { useKeyboard } from "../../lib/keyboard";
 import { takePhoto } from "../../lib/photo";
 import { useTheme } from "../../theme";
+import { SampleBar } from "../../ui/back";
 import { Failed, Msg, Said, Typing } from "../../ui/chat";
 import { Button, PAD, T } from "../../ui/parts";
 import { Without } from "../../ui/without";
@@ -33,6 +34,7 @@ export default function CoachScreen({ alone = false }: { /** Over the tabs, not 
   const card = { busy, save: (id: string, date: string) => void send({ do: "save", id, date }), cancel: (id: string) => void send({ do: "cancel", id }), onOpen: () => void (end.current = false) };
   return (
     <SafeAreaView edges={["top"]} style={{ flex: 1, backgroundColor: t.bg }}>
+      <SampleBar />
       <View ref={frame} collapsable={false} style={{ flex: 1, paddingBottom: d ? below : 0 }}>
         <ScrollView
           ref={list}

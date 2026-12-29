@@ -9,6 +9,7 @@ import { useGo } from "../../lib/go";
 import { usePlan } from "../../lib/plan";
 import { UNDER_BAR } from "../../lib/bar";
 import { useTheme } from "../../theme";
+import { SampleBar } from "../../ui/back";
 import { ActionRow, Button, Flash, Fold, Heading, PAD, Row, T } from "../../ui/parts";
 import { phaseColor, Season } from "../../ui/season";
 import { Week as Bars } from "../../ui/week";
@@ -26,6 +27,7 @@ export default function PlanScreen() {
   };
   return (
     <SafeAreaView edges={["top"]} style={{ flex: 1, backgroundColor: t.bg }}>
+      <SampleBar />
       <Trouble text={trouble} onClose={clear} />
       <Told />
       <Scrolls>

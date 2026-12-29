@@ -3661,8 +3661,8 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   // With CREDENTIALS_KEY set, tokens are stored encrypted and still work.
   {
     const { openSecret, sealSecret } = await import("./src/util.js");
-    const envC = { ...envF, CREDENTIALS_KEY: "test-secret" }, sealed = await sealSecret(envC, "abc");
-    assert(sealed.startsWith("enc:v1:") && !sealed.includes("abc") && (await openSecret(envC, sealed)) === "abc" && (await openSecret(envF, "plain-key")) === "plain-key", "seal/open round trip; plain keys still read");
+    const envC = { ...envF, CREDENTIALS_KEY: "test-secret" }, sealed = await sealSecret(envC, "a secret to seal");
+    assert(sealed.startsWith("enc:v1:") && !sealed.includes("a secret to seal") && (await openSecret(envC, sealed)) === "a secret to seal" && (await openSecret(envF, "plain-key")) === "plain-key", "seal/open round trip; plain keys still read");
     let threw = false;
     try { await openSecret({ CREDENTIALS_KEY: "other" }, sealed); } catch { threw = true; }
     assert(threw, "a different CREDENTIALS_KEY can't read it");

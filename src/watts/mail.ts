@@ -110,7 +110,7 @@ export function cleanEmail(x: unknown) {
 /** Keep (or with null, forget) where to send the "You're in" email. */
 export async function setApprovalEmail(env: Env, athleteId: string, email: string | null) {
   const sealed = email ? await sealSecret(env, email) : null;
-  await updateAccount(env, athleteId, (rec) => {
+  return updateAccount(env, athleteId, (rec) => {
     if (!sealed && !rec.approvalEmail) return undefined;
     const { approvalEmail: _, approvalEmailAt: __, ...rest } = rec;
     return sealed ? { ...rest, approvalEmail: sealed, approvalEmailAt: new Date().toISOString() } : rest;

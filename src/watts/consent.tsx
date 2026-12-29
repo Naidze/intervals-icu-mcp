@@ -23,18 +23,44 @@ export const agreedOn = (rec: any) => new Date(rec?.consent?.at || Date.now()).t
 
 const BOXES = ["health", "ai", "terms"];
 
-/** False when a box isn't ticked. */
+/** False when a box isn't ticked, else the account with the answer in it. */
 export async function saveConsent(env: Env, athleteId: string, form: FormData) {
   if (!BOXES.every((b) => form.get(b) === "1")) return false;
-  return !!(await updateAccount(env, athleteId, (rec) => ({ ...rec, consent: { v: CONSENT_V, at: new Date().toISOString() } })));
+  return (await updateAccount(env, athleteId, (rec) => ({ ...rec, consent: { v: CONSENT_V, at: new Date().toISOString() } }))) || false;
 }
 
 const list = (names: string[]) => (names.length > 1 ? names.slice(0, -1).join(", ") + " and " + names.at(-1) : names[0]);
 
+export const MISSING = "Watts Next needs all three to work.";
+/** What deleting takes with it: before they're let in, and after. */
+export const REMOVE = { waiting: "This deletes your request and everything Watts Next keeps about you.", in: "This deletes your plan, chat and everything else Watts Next keeps about you. Your activities on Intervals.icu stay." };
+
+/** What's asked, for the website's page and the phone app (gate.ts). */
+export function consentWords(waiting: boolean, first: string) {
+  const ais = aiCompanies(), always = ais.filter((c) => c !== AI_COMPANIES.claude);
+  return {
+    title: `${waiting ? "Before you start" : "Before you go on"}${first ? `, ${first}` : ""}`,
+    text: "Watts Next works with your health data and with AI. Here's how, so you can decide.",
+    uses: [
+      { name: "What it uses", text: "Your workouts, heart rate, sleep, HRV and other recovery numbers from Intervals.icu, and from Garmin or Apple Health if you connect them. Also your check-ins and what you tell the coach." },
+      { name: "What for", text: "To plan your training, change it when you're tired, score your workouts and answer your questions. It's never sold or used for ads." },
+      { name: "Which AI companies get it", text: `${list(ais.map((c) => c.name))}. ${ais.map((c) => c.note).filter(Boolean).join(" ")}` },
+    ],
+    question: "Is that OK with you?",
+    boxes: [
+      { id: "health", text: "Watts Next may use my health data to plan my training." },
+      { id: "ai", text: `It may send that data to ${list(always.map((c) => c.name))}, whose AI writes my plan, notes and answers${ais.length > always.length ? ", and to Anthropic if I add my own key" : ""}.` },
+      { id: "terms", text: "I'm 18 or older and I agree to the terms of use." },
+    ],
+    button: "Agree and continue",
+    note: "You can change your mind at any time in Settings.",
+  };
+}
+
 /** rider: from riderFor. form: what was sent when a box was missing. */
 export function consentPage(base: string, rider: { owner: any; waiting?: boolean }, form: FormData | null = null) {
   const first = String(rider.owner?.name || "").trim().split(/\s+/)[0];
-  const ais = aiCompanies(), always = ais.filter((c) => c !== AI_COMPANIES.claude);
+  const w = consentWords(!!rider.waiting, first), [health, ai] = w.boxes;
   const box = (name: string, text: any) => (
     <label>
       <input type="checkbox" name={name} value="1" required checked={form?.get(name) === "1"} />
@@ -49,42 +75,36 @@ export function consentPage(base: string, rider: { owner: any; waiting?: boolean
         <div class="w-in">
           <div class="w-text">
             <Brand base={base} />
-            <h1>{rider.waiting ? "Before you start" : "Before you go on"}{first ? `, ${first}` : ""}</h1>
-            <p class="w-lede">Watts Next works with your health data and with AI. Here's how, so you can decide.</p>
+            <h1>{w.title}</h1>
+            <p class="w-lede">{w.text}</p>
           </div>
         </div>
       </section>
       <section class="w-sec">
         <div class="w-agree">
           <dl class="w-uses">
-            <div>
-              <dt>What it uses</dt>
-              <dd>Your workouts, heart rate, sleep, HRV and other recovery numbers from Intervals.icu, and from Garmin if you connect it. Also your check-ins and what you tell the coach.</dd>
-            </div>
-            <div>
-              <dt>What for</dt>
-              <dd>To plan your training, change it when you're tired, score your workouts and answer your questions. It's never sold or used for ads.</dd>
-            </div>
-            <div>
-              <dt>Which AI companies get it</dt>
-              <dd>{list(ais.map((c) => c.name))}. {ais.map((c) => c.note).filter(Boolean).join(" ")}</dd>
-            </div>
+            {w.uses.map((u) => (
+              <div>
+                <dt>{u.name}</dt>
+                <dd>{u.text}</dd>
+              </div>
+            ))}
           </dl>
           <form method="post" action={`${base}/consent`}>
-            <h2>Is that OK with you?</h2>
-            {form ? <p class="w-bad" role="alert">Watts Next needs all three to work.</p> : null}
-            {box("health", "Watts Next may use my health data to plan my training.")}
-            {box("ai", `It may send that data to ${list(always.map((c) => c.name))}, whose AI writes my plan, notes and answers${ais.length > always.length ? ", and to Anthropic if I add my own key" : ""}.`)}
+            <h2>{w.question}</h2>
+            {form ? <p class="w-bad" role="alert">{MISSING}</p> : null}
+            {box("health", health.text)}
+            {box("ai", ai.text)}
             {box("terms", <>I'm 18 or older and I agree to the <a href={`${base}/terms`} target="_blank">terms of use</a>.</>)}
-            <button class="w-go" type="submit">Agree and continue</button>
-            <p class="note">You can change your mind at any time in Settings. More in the <a href={`${base}/privacy`} target="_blank">privacy policy</a>.</p>
+            <button class="w-go" type="submit">{w.button}</button>
+            <p class="note">{w.note} More in the <a href={`${base}/privacy`} target="_blank">privacy policy</a>.</p>
           </form>
         </div>
         <div class="w-rows w-not">
           <form class="actrow" method="post" action={`${base}/settings/delete`} onsubmit="return confirm('Delete everything Watts Next keeps about you? This can\'t be undone.')">
             <span>
               <b>Rather not?</b>
-              <small>{rider.waiting ? "This deletes your request and everything Watts Next keeps about you." : "This deletes your plan, chat and everything else Watts Next keeps about you. Your activities on Intervals.icu stay."}</small>
+              <small>{REMOVE[rider.waiting ? "waiting" : "in"]}</small>
             </span>
             <button class="ghost small" type="submit">Delete my data</button>
           </form>
