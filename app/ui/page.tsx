@@ -10,6 +10,7 @@ import { Choice } from "./choice";
 import { PAD, T } from "./parts";
 import { Ring } from "./ring";
 import { Without } from "./without";
+import { Frame } from "./tabbed";
 import { Head, Said, Score, Trouble, Wait } from "./workout";
 
 /** part: the row to open and scroll to. side: "run", for the profile. tab: it's one of the tabs, with the bar over its end. */
@@ -26,7 +27,7 @@ export function NumbersPage({ name, title, part, side, tab = false }: { name: Pa
   };
   const d = data?.state === "plan" ? data : null, h = d?.head;
   return (
-    <View style={{ flex: 1, backgroundColor: t.bg }}>
+    <Frame tab={tab}>
       <Trouble text={trouble} onClose={clear} />
       <ScrollView ref={scroll} onScroll={tab ? barScroll : undefined} scrollEventThrottle={32} stickyHeaderIndices={d?.sides ? [1] : undefined} contentContainerStyle={{ paddingBottom: tab ? UNDER_BAR : 60 }} refreshControl={<RefreshControl refreshing={pulled} onRefresh={pull} tintColor={t.muted} />}>
         {!data ? (
@@ -57,6 +58,6 @@ export function NumbersPage({ name, title, part, side, tab = false }: { name: Pa
           ]
         )}
       </ScrollView>
-    </View>
+    </Frame>
   );
 }

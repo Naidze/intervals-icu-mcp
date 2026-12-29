@@ -12,16 +12,17 @@ import { Lesson } from "../ui/lesson";
 import { ActionRow, Button, Heading, PAD, T } from "../ui/parts";
 import { Progress } from "../ui/progress";
 import { Lines } from "../ui/try";
+import { Frame } from "../ui/tabbed";
 import { Trouble, Wait } from "../ui/workout";
 
 export default function Learn({ tab = false }: { /** It's one of the tabs, with the bar over its end. */ tab?: boolean }) {
   const t = useTheme(), { part } = useLocalSearchParams<{ part?: string }>(), { data, busy, trouble, clear, load, send, turn, isSample } = useLearn();
   const d = data?.state === "plan" ? data : null;
   return (
-    <View style={{ flex: 1, backgroundColor: t.bg }}>
+    <Frame tab={tab}>
       <Trouble text={d ? trouble : ""} onClose={clear} />
       {d ? <Page tab={tab} d={d} part={part} turn={turn} send={send} busy={busy} isSample={isSample} /> : data ? <Wait title="Learn" text={(data as { text: string }).text} /> : trouble ? <Wait title="No answer" text={trouble}><Button label="Try again" onPress={load} /></Wait> : <ActivityIndicator style={{ marginTop: 120 }} color={t.muted} />}
-    </View>
+    </Frame>
   );
 }
 

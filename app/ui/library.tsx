@@ -19,6 +19,7 @@ import { Graph } from "./graph";
 import { KitPick } from "./kit";
 import { Chevron, Flash, PAD, T } from "./parts";
 import { Options, Sheet } from "./select";
+import { Frame } from "./tabbed";
 import { Trouble, Wait } from "./workout";
 
 const SPORTS = [["ride", "Cycling"], ["run", "Running"], ["strength", "Strength"], ["mobility", "Mobility"]] as const;
@@ -149,7 +150,7 @@ function List({ asTab, sport, onSport, layout, onLayout, day, type: first }: { a
     return <T kind="note" style={{ paddingHorizontal: PAD, paddingBottom: 12 }}>{search.trim() ? `Nothing matches “${search.trim()}”.${there}` : "Nothing matches. Try another filter."}</T>;
   };
   return (
-    <View style={{ flex: 1 }}>
+    <Frame tab={asTab}>
       <Trouble text={trouble} onClose={clear} />
       <FlatList
         ref={list}
@@ -182,7 +183,7 @@ function List({ asTab, sport, onSport, layout, onLayout, day, type: first }: { a
           {d.kit ? <Sheet title="Equipment" open={sheet === "kit"} onClose={() => setSheet("")}><KitPick of={d.kit} busy={busy} onSave={async (s: Send) => { await send(s); setSheet(""); }} /></Sheet> : null}
         </>
       ) : null}
-    </View>
+    </Frame>
   );
 }
 
