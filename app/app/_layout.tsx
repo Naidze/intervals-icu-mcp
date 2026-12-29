@@ -41,9 +41,11 @@ function Screens() {
           <Stack.Screen name="share/[date]" options={BACK} />
           <Stack.Screen name="years" options={BACK} />
           <Stack.Screen name="year/[year]" options={{ animation: "fade", gestureEnabled: false, contentStyle: { backgroundColor: "#070909" } }} />
+          <Stack.Screen name="page/[name]" options={BACK} />
           <Stack.Screen name="readiness" options={BACK} />
           <Stack.Screen name="profile" options={BACK} />
           <Stack.Screen name="settings" options={BACK} />
+          <Stack.Screen name="about" options={BACK} />
           <Stack.Screen name="health" options={BACK} />
           <Stack.Screen name="notifications" options={BACK} />
         </Stack.Protected>

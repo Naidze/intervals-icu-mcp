@@ -57,6 +57,8 @@ export function shownTabs(tabs: string[], hasPlan: boolean): string[] {
   const spare = TAB_PAGES.find((p) => p !== "/plan" && !tabs.includes(p))!;
   return tabs.map((p) => (p === "/plan" ? spare : p));
 }
+/** What More lists: every page without a tab, and Settings. */
+export const moreTabs = (shown: string[], hasPlan: boolean) => [...TAB_PAGES.filter((p) => !shown.includes(p) && (hasPlan || p !== "/plan")), "/settings"];
 /** The highlighted page: without a plan, the goal form (opened from Today) counts as Today. */
 const shownActive = (active: string, hasPlan: boolean) => (!hasPlan && active === "/plan" ? "" : active);
 /** The side nav's links sit between these, so the router can leave Plan out for a rider without one. */
@@ -305,7 +307,7 @@ function SideNav({ base, active }: { base: string; active: string }) {
 const MORE_ICON = '<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>';
 // Phone tabs: the rider's four (the middle one raised), then More. More lights up on a page that has no tab of its own.
 function Tabs({ base, active, tabs, hasPlan }: { base: string; active: string; tabs: string[]; hasPlan: boolean }) {
-  const rest = [...TAB_PAGES.filter((p) => !tabs.includes(p) && (hasPlan || p !== "/plan")), "/settings"];
+  const rest = moreTabs(tabs, hasPlan);
   const moreOn = !tabs.includes(active);
   return (
     <>

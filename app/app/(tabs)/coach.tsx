@@ -14,11 +14,11 @@ import { Button, PAD, T } from "../../ui/parts";
 import { Without } from "../../ui/without";
 import { Credit, Trouble, Wait } from "../../ui/workout";
 
-export default function CoachScreen() {
+export default function CoachScreen({ alone = false }: { /** Over the tabs, not one of them. */ alone?: boolean }) {
   const t = useTheme(), { data, d, messages, mine, typing, ask, again, canRetry, send, load, busy, trouble, say, clear } = useCoach();
   const frame = useRef<ViewInstance>(null), list = useRef<ScrollViewInstance>(null), over = useKeyboard(frame), insets = useSafeAreaInsets();
   // On Android the screen already ends above the tab bar.
-  const below = over || (Platform.OS === "ios" ? insets.bottom : 0);
+  const below = over || (Platform.OS === "ios" || alone ? insets.bottom : 0);
   // The newest message stays in sight, unless the rider has scrolled up to read.
   const end = useRef(true), seen = useRef(false);
   const toEnd = () => {

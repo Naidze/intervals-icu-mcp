@@ -135,3 +135,24 @@ function wait(ms){var L=LOOK.night;c.setTransform(cv.width/1080,0,0,cv.height/19
 
 return { draw: draw, wait: function (on, ms) { cv = on; c = on.getContext("2d"); wait(ms); } };
 }
+/** The map of what the coach knows: draw(c, W, H, ry, rx, sel) turned that far, at(x, y) the node drawn there, say(node) two lines about it. */
+export function kgMap(D,col){var N=[],L=[],W=0,H=0,ry=0,rx=0;
+function h(s){var x=2166136261;for(var i=0;i<s.length;i++){x^=s.charCodeAt(i);x=Math.imul(x,16777619);}x^=x>>>16;x=Math.imul(x,2246822507);x^=x>>>13;x=Math.imul(x,3266489909);x^=x>>>16;return (x>>>0)/4294967296;}
+var you={x:0,y:0,z:0,r:22,label:'You',kind:'you',c:col('--accent')};N.push(you);
+var dirs=[[-.75,.55,.35],[-.85,-.1,-.5],[-.45,-.7,.55],[.75,.55,-.35],[.85,-.1,.5],[.45,-.7,-.55]];
+D.branches.forEach(function(b,i){var d=dirs[i%6],l=Math.hypot(d[0],d[1],d[2]),R=1.05,n={x:d[0]/l*R,y:d[1]/l*R,z:d[2]/l*R,r:11,label:b.name,kind:'branch',c:col(b.color),b:b};N.push(n);L.push([you,n,n.c,2]);
+b.facts.forEach(function(f,j){var a=h(f.text+j)*Math.PI*2,e=(h(f.text+'e')-.5)*1.4,ox=Math.cos(a)*Math.cos(e),oy=Math.sin(e),oz=Math.sin(a)*Math.cos(e),k=.45+h(f.text+'k')*.3;
+var fx=n.x+(n.x*.3+ox*.7)*k,fy=n.y+(n.y*.3+oy*.7)*k,fz=n.z+(n.z*.3+oz*.7)*k,m={x:fx,y:fy,z:fz,r:f.plan?4.5:6,label:f.text,kind:'fact',plan:f.plan,by:f.by,c:n.c,branch:b.name};N.push(m);L.push([n,m,n.c,1]);});});
+var P=[];for(var i=0;i<70;i++){var a1=h('a'+i)*6.283,a2=Math.acos(2*h('b'+i)-1),rr=.6+h('c'+i)*1.5;P.push({x:rr*Math.sin(a2)*Math.cos(a1),y:rr*Math.cos(a2),z:rr*Math.sin(a2)*Math.sin(a1)});}
+var MR=Math.max.apply(null,N.map(function(n){return Math.hypot(n.x,n.y,n.z);}).concat([1.2]));
+function proj(n){var cy=Math.cos(ry),sy=Math.sin(ry),cx=Math.cos(rx),sx=Math.sin(rx);var x=n.x*cy+n.z*sy,z=-n.x*sy+n.z*cy,y=n.y*cx-z*sx;z=n.y*sx+z*cx;var s=Math.min(W,H)*.42/MR,f=4/(4+z*.6);n.px=W/2+x*s*f;n.py=H/2-y*s*f;n.pz=z;n.pf=f;}
+function draw(ctx,w,ht,a,b,sel,hover){W=w;H=ht;ry=a;rx=b;N.forEach(proj);P.forEach(proj);var ink=col('--ink'),muted=col('--muted'),card=col('--card');ctx.fillStyle=muted;P.forEach(function(p){ctx.globalAlpha=Math.max(.05,.35-p.pz*.2);ctx.beginPath();ctx.arc(p.px,p.py,1.3*p.pf,0,7);ctx.fill();});
+L.slice().sort(function(a,b){return (b[0].pz+b[1].pz)-(a[0].pz+a[1].pz);}).forEach(function(l){var d=(l[0].pz+l[1].pz)/2;ctx.globalAlpha=Math.max(.12,.55-d*.25);ctx.strokeStyle=l[2];ctx.lineWidth=l[3]*((l[0].pf+l[1].pf)/2);ctx.beginPath();ctx.moveTo(l[0].px,l[0].py);ctx.lineTo(l[1].px,l[1].py);ctx.stroke();});
+N.slice().sort(function(a,b){return b.pz-a.pz;}).forEach(function(n){var a=Math.max(.35,Math.min(1,1-n.pz*.35)),r=n.r*n.pf;ctx.globalAlpha=a;
+if(n.kind!=='fact'){var g=ctx.createRadialGradient(n.px,n.py,r*.5,n.px,n.py,r*2.6);g.addColorStop(0,n.c);g.addColorStop(1,'transparent');ctx.globalAlpha=a*.35;ctx.fillStyle=g;ctx.beginPath();ctx.arc(n.px,n.py,r*2.6,0,7);ctx.fill();ctx.globalAlpha=a;}
+ctx.fillStyle=n.plan?card:n.c;ctx.strokeStyle=n.c;ctx.lineWidth=2;ctx.beginPath();ctx.arc(n.px,n.py,r,0,7);ctx.fill();if(n.plan)ctx.stroke();
+if(n===sel||n===hover){ctx.strokeStyle=ink;ctx.lineWidth=2;ctx.beginPath();ctx.arc(n.px,n.py,r+4,0,7);ctx.stroke();}
+var show=n.kind!=='fact'||n===sel||n===hover||false;if(show){var t=n.kind==='fact'&&n.label.length>34?n.label.slice(0,32)+'…':n.label;ctx.font=(n.kind==='you'?'700 15px':n.kind==='branch'?'650 13px':'400 12px')+' system-ui,-apple-system,sans-serif';ctx.textAlign='center';ctx.fillStyle=n.kind==='you'?col('--accent-ink'):n.kind==='branch'?ink:muted;ctx.fillText(t,n.px,n.kind==='you'?n.py+5:n.py-r-7);}});ctx.globalAlpha=1;}
+function at(x,y){var best=null,bd=1e9;N.forEach(function(n){var d=Math.hypot(n.px-x,n.py-y);if(d<Math.max(14,n.r*n.pf+6)&&n.pz<bd){bd=n.pz;best=n;}});return best;}
+function say(n){return [n.label,n.kind==='fact'?(n.branch+(n.plan?' · from your plan':n.by==='coach'?' · the coach remembered this from chat':' · you added this')):n.kind==='branch'?(n.b.facts.length?n.b.facts.length+(n.b.facts.length===1?' thing':' things')+' your coach knows':n.b.hint):D.count+' things your coach knows about you'];}
+return {draw:draw,at:at,say:say};}

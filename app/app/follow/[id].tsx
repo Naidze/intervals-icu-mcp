@@ -13,6 +13,7 @@ import { useKeyboard } from "../../lib/keyboard";
 import { useGymSession } from "../../lib/library";
 import { pref, setPref } from "../../lib/prefs";
 import { type Beep, beep, closeSound, openSound } from "../../lib/sound";
+import { placeOf } from "../../lib/tabs";
 import { useTheme } from "../../theme";
 import { Choice } from "../../ui/choice";
 import { ActionRow, Button, Heading, PAD, T } from "../../ui/parts";
@@ -35,7 +36,7 @@ export default function FollowScreen() {
     <SafeAreaView style={{ flex: 1, backgroundColor: t.bg }}>
       {on ? (
         <Follow key={on.old ? "old" : "new"} d={on.d} saveText={on.save} old={on.old} who={now?.who || "man"} busy={busy} trouble={session.trouble} clear={session.clear} onStart={() => setGoing(on)} back={back}
-          save={async (what) => { const done = await session.send({ do: "done", ...what }); return done ? () => router.dismissTo((done.to && done.to !== done.date ? `/day/${done.to}` : "/") as Href) : null; }} />
+          save={async (what) => { const done = await session.send({ do: "done", ...what }); return done ? () => router.dismissTo(done.to && done.to !== done.date ? (`/day/${done.to}` as Href) : placeOf("/")) : null; }} />
       ) : busy ? (
         <ActivityIndicator style={{ marginTop: 160 }} color={t.muted} />
       ) : (

@@ -4,6 +4,7 @@ import { useRouter } from "expo-router";
 import { useCallback } from "react";
 import { Linking } from "react-native";
 import { SITE } from "./api";
+import { PAGES, placeOf } from "./tabs";
 
 /** The website's forms the app draws itself (app/form/[id].tsx). */
 const FORMS: Record<string, string> = { "/plan/new": "plan", "/plan/week": "week", "/plan/thisweek": "thisweek", "/plan/strength": "strength", "/suggest/setup": "daily" };
@@ -13,17 +14,17 @@ export function useGo() {
   return useCallback((open: string) => {
     const [address, part] = open.split("#"), [path, query = ""] = address.split("?");
     if (open.startsWith("https://")) return void Linking.openURL(open);
-    if (path === "/coach") return router.navigate({ pathname: "/coach", params: { ask: decodeURIComponent(query.replace(/^ask=/, "").replace(/\+/g, " ")) } });
+    if (path === "/coach") return router.navigate({ pathname: placeOf("/coach") as "/coach", params: { ask: decodeURIComponent(query.replace(/^ask=/, "").replace(/\+/g, " ")) } });
     if (open === "/settings#notifications") return router.push("/notifications");
     if (open === "/settings#apple") return router.push("/health");
-    if (open === "/#checkin") return router.navigate({ pathname: "/", params: { moment: "morning" } });
-    if (path === "/progress") return router.navigate("/progress");
+    if (open === "/#checkin") return router.navigate({ pathname: placeOf("/") as "/", params: { moment: "morning" } });
+    // With a part of it asked for, a page opens over the tabs; as it is, on its tab.
+    if (path in PAGES && !query && (!part || path === "/progress")) return router.navigate(placeOf(path));
     if (path === "/readiness") return router.push({ pathname: "/readiness", params: part ? { part } : {} });
     if (path === "/profile") return router.push({ pathname: "/profile", params: { s: new URLSearchParams(query).get("s") || "" } });
     if (path === "/settings" && part !== "manage" && part !== "hook") return router.push({ pathname: "/settings", params: part ? { part } : {} });
     if (path === "/setup") return router.push({ pathname: "/setup", params: part ? { part } : {} });
     if (path === "/learn") return router.push({ pathname: "/learn", params: part ? { part } : {} });
-    if (open === "/" || open === "/plan") return router.navigate(open);
     const form = FORMS[path];
     if (form) return router.push({ pathname: "/form/[id]", params: { id: form } });
     if (path === "/plan/whatif") return router.push("/season");

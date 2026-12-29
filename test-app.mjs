@@ -491,6 +491,20 @@ await settle();
   r = await set(part(r, "claude", "row")[0].send);
   assert(r.groups[2].rows.find((x) => x.id === "claude").value === "Free models", "and removed");
   assert((await set({ do: "delete" })).status === 409 && s.has("watts:plan"), "the owner can't delete everything from here");
+  // The phone's tabs: the website's choice, for the app too.
+  r = await me("tabs");
+  assert(r.state === "plan" && r.tabs.bar.join() === "/,/plan,/coach,/progress" && r.tabs.more.join() === "/readiness,/profile,/workouts,/about-you,/learn,/settings", "the tabs everyone starts with");
+  r = await me("settings");
+  const pickOf = (x, i) => part(x, "tabs", "pick")[i].options, named = (x, i) => pickOf(x, i).find((o) => o.on).name;
+  assert(part(r, "tabs", "tabs")[0].of.map((x) => x.name).join() === "Today,Plan,Coach,Progress" && !part(r, "tabs", "row").length && pickOf(r, 0).length === 9, "Phone tabs in the settings");
+  r = await set(pickOf(r, 0).find((o) => o.name === "Workouts").send);
+  assert(r.tabs.bar.join() === "/workouts,/plan,/coach,/progress" && r.tabs.more[0] === "/" && r.said.id === "tabs", "Workouts first, and Today under More");
+  r = await set(pickOf(r, 3).find((o) => o.name === "Today").send);
+  r = await set(pickOf(r, 0).find((o) => o.name === "Today").send);
+  assert(r.tabs.bar.join() === "/,/plan,/coach,/workouts" && named(r, 3) === "Workouts", "one that has a tab already: the two swap");
+  assert(/data-active[^]*?<\/nav>/.exec(await (await ask("/plan", { headers: { cookie } })).text())[0].includes("Workouts"), "the website has the same ones");
+  r = await set(part(r, "tabs", "row")[0].send);
+  assert(r.tabs.bar.join() === "/,/plan,/coach,/progress" && r.said.text === "Back to the default tabs.", "and back");
   assert((await set({ do: "riders", action: "remove", id: "i1" })).status === 400 && (await set({ do: "garmin", way: "../settings/delete" })).status === 400, "only the settings it knows");
   assert((await ask("/api/v1/settings", { method: "POST", headers: { cookie, "content-type": "application/json" }, body: "{}" })).status === 401, "and not with a browser's cookie");
   globalThis.fetch = was;
@@ -686,6 +700,33 @@ assert(r.state === "plan" && r.steps.length >= 4 && r.progress.of === r.steps.le
   r = await me("today", "POST", { do: "page", path: "/learn", act: "off", back: "today" });
   assert(r.state === "plan" && JSON.parse(s.get("watts:learn")).off && !r.asks.lesson && !r.asks.question, "a card's button is the website's own form");
   assert((await me("today", "POST", { do: "page", path: "/plan/end" })).status === 400, "and only the cards' forms");
+}
+
+// ---- About you ----
+{
+  const { kgMap } = await import("./app/lib/drawn.js"), was = s.get("watts:brain");
+  s.set("watts:brain", JSON.stringify({ facts: [{ id: "a1", branch: "health", text: "Left knee", by: "coach", at: "x" }, { id: "a2", branch: "gear", text: "Smart trainer", by: "you", at: "x" }] }));
+  r = await me("about");
+  const of = (x, id) => x.branches.find((b) => b.id === id);
+  assert(r.branches.length === 6 && of(r, "health").facts[0].tag === "coach" && of(r, "health").facts[0].remove.id === "a1" && !of(r, "gear").facts[0].tag, "what the coach knows, by branch, and who said it");
+  assert(of(r, "goals").facts[0].tag === "plan" && !of(r, "goals").facts[0].remove && r.count === r.branches.reduce((n, b) => n + b.facts.length, 0), "what the plan says is there too, and can't be removed");
+  const page = await (await ask("/about-you", { headers: { cookie } })).text();
+  assert([r.title, r.text, r.tip, r.heading, r.ask, r.hint, r.pick].every((x) => page.includes(x)), "the website's words");
+  r = await me("about", "POST", { do: "add", fact: "Works nights in January", branch: "" });
+  assert(of(r, "life").facts.some((f) => f.text === "Works nights in January"), "a new fact finds its branch");
+  r = await me("about", "POST", { do: "add", fact: "Loves hills", branch: "likes" });
+  assert(of(r, "likes").facts[0].by === "you" && JSON.parse(s.get("watts:brain")).facts.length === 4, "or goes where the rider says");
+  assert((await me("about", "POST", { do: "add", fact: "  " })).error === "Write something to remember." && (await me("about", "POST", { do: "dance" })).status === 400, "nothing written, nothing kept");
+  r = await me("about", "POST", { do: "remove", id: "a1" });
+  assert(!of(r, "health").facts.length && of(r, "health").hint && !(await me("about", "POST", { do: "remove" })).error && JSON.parse(s.get("watts:brain")).facts.length === 3, "a fact is removed, and only that one");
+
+  // The map draws, and a tap finds what was drawn there.
+  const words = [], c = new Proxy({}, { get: (_, k) => (k === "fillText" ? (t, x, y) => words.push([t, x, y]) : k === "createRadialGradient" ? () => ({ addColorStop() {} }) : () => {}), set: () => true });
+  const map = kgMap({ count: r.count, branches: r.branches }, () => "#888888");
+  map.draw(c, 360, 440, 0.6, -0.25, null);
+  const [, x, y] = words.find((w) => w[0] === "You"), hit = map.at(x, y - 5);
+  assert(words.length === 7 && hit.kind === "you" && map.say(hit)[1] === r.count + " things your coach knows about you" && map.at(2, 2) === null, "the map: you, six branches, and what a tap says");
+  was ? s.set("watts:brain", was) : s.delete("watts:brain");
 }
 
 // ---- Apple Health ----

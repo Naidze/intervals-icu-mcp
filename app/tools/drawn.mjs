@@ -1,8 +1,9 @@
-// Writes app/lib/drawn.js: the website's own drawing of the share card (src/watts/share.tsx) and of the year's story
-// (src/watts/yearstory.ts), so the app's pictures are the same. The app gives it something that takes a browser
-// canvas's orders (lib/pen.ts). After changing either: npx tsx app/tools/drawn.mjs (test-app.mjs tells when it's behind).
+// Writes app/lib/drawn.js: the website's own drawing of the share card (src/watts/share.tsx), of the year's story
+// (src/watts/yearstory.ts) and of the map on About you (src/watts/aboutpage.tsx), so the app's pictures are the same. The app gives it something that takes a browser
+// canvas's orders (lib/pen.ts). After changing one: npx tsx app/tools/drawn.mjs (test-app.mjs tells when it's behind).
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { KG_MAP_JS } from "../../src/watts/aboutpage.tsx";
 import { CARD_JS } from "../../src/watts/share.tsx";
 import { YEAR_DRAW_JS } from "../../src/watts/yearstory.ts";
 
@@ -20,6 +21,8 @@ var c = null, cv = null;
 ${YEAR_DRAW_JS}
 return { draw: draw, wait: function (on, ms) { cv = on; c = on.getContext("2d"); wait(ms); } };
 }
+/** The map of what the coach knows: draw(c, W, H, ry, rx, sel) turned that far, at(x, y) the node drawn there, say(node) two lines about it. */
+export ${KG_MAP_JS}
 `;
 export const upToDate = () => readFileSync(FILE, "utf8") === js;
 if (process.argv[1] === fileURLToPath(import.meta.url)) writeFileSync(FILE, js);

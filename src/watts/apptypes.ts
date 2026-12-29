@@ -160,6 +160,7 @@ export interface NoToday {
   text: string;
   /** Without a plan: the ways to start, as on the website's first page. */
   start?: { title: string; text: string; ways: { bold: string; text: string; button: string; open: string }[]; /** A new rider: what to set up first. */ card?: AppCard };
+  tabs?: BarTabs;
 }
 
 // ---------- what Today asks or tells beside the day itself ----------
@@ -311,7 +312,7 @@ export interface FormPage {
   other?: { button: string; send: Record<string, string> };
 }
 /** The form is taken: what was done, and the page that shows it. */
-export interface FormSent { state: "sent"; text: string; bad?: true; open: string }
+export interface FormSent { state: "sent"; text: string; bad?: true; open: string; tabs?: BarTabs }
 
 /** One line of a week. kind says how to draw it; "rest" and "off" are days with nothing in them. */
 export interface PlanLine {
@@ -493,7 +494,11 @@ export interface SettingsData {
   account?: Setting[];
   /** What came of a change, for the row with this id ("account": the account). */
   said?: { id: string; text: string; bad?: boolean };
+  tabs?: BarTabs;
 }
+/** The pages with a tab at the bottom, in order, and what More lists: as paths of the website, "/plan". An app leaves out what it doesn't know. */
+export interface BarTabs { bar: string[]; more: string[] }
+export interface TabsData { state: "plan"; tabs: BarTabs }
 /** After "delete": there's nothing left to show, and this phone is signed out. */
 export interface Left { state: "left"; text: string }
 
@@ -506,7 +511,7 @@ export interface Marked { text: string; bold?: string[]; links?: { text: string;
 export type Setting =
   | ({ kind: "note"; ink?: boolean; tone?: "good" | "bad" } & Marked)
   | { kind: "choice"; title?: string; options: { name: string; text?: string; on: boolean; off?: boolean; send: Send; /** Drawn as the athlete, "man". */ body?: "man" | "woman" }[]; /** Side by side. */ across?: boolean }
-  | { kind: "pick"; label: string; options: { name: string; on: boolean; off?: boolean; send: Send }[] }
+  | { kind: "pick"; label: string; /** The answer stands beside its label. */ beside?: boolean; options: { name: string; on: boolean; off?: boolean; send: Send }[] }
   /** note: between the fields and the foot. foot: beside the button; without it the button stands beside the fields. folded: opens with this button. */
   | { kind: "form"; fields: Field[]; note?: string; foot?: string; button: string; send: Send; folded?: string }
   | { kind: "zones"; heads: string[]; rows: { name: string; title: string; text?: string; of: { name: string; value: number; label: string }[] }[]; foot: string; button: string; send: Send }
@@ -516,6 +521,8 @@ export type Setting =
   | { kind: "garmin"; title: string; text: string; connect?: string }
   | { kind: "devices"; of: { name: string; /** An SVG drawing in the text's colour. */ icon?: string; when?: string; text: string }[] }
   | { kind: "steps"; of: Marked[] }
+  /** The tab bar in small, as it is now; the app adds More. */
+  | { kind: "tabs"; of: { page: string; name: string }[] }
   /** Opens a page; send: what the server should know about that. */
   | { kind: "button"; label: string; open: string; send?: Send }
   /** The device guide: a brand opens to its steps, one at a time. */
@@ -552,6 +559,25 @@ export interface HealthData {
   empty?: string;
   when: string;
   off: string;
+}
+
+/** GET /api/v1/about: what the coach knows about the rider. POST {do: "add", fact, branch} ("" lets the server pick one), or a fact's own `remove`. */
+export interface AboutData {
+  state: "plan";
+  title: string;
+  text: string;
+  /** Over the map. */
+  tip: string;
+  count: number;
+  /** The map's six branches, clockwise from the top left. tag: beside a fact, where it's from. */
+  branches: { id: string; name: string; hint: string; color: Paint; facts: { text: string; tag?: string; plan?: true; by?: "you" | "coach"; remove?: Send }[] }[];
+  heading: string;
+  /** The form: its label, an example, its longest answer, no branch picked, a note. */
+  ask: string;
+  hint: string;
+  most: number;
+  pick: string;
+  note: string;
 }
 
 /** GET /api/v1/exercise/goblet: what the app doesn't know by itself about an exercise. */

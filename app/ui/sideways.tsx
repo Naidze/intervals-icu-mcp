@@ -23,7 +23,7 @@ interface Props extends ViewProps {
   onDrop?: (x: number | null) => void;
   /** The finger is gone, whatever it did. */
   onGone?: () => void;
-  onTap?: (x: number) => void;
+  onTap?: (x: number, y: number) => void;
 }
 export function Sideways({ children, off = false, onDown, onHold, onDrag, onDrop, onGone, onTap, ...view }: Props) {
   const pan = usePanGesture({
@@ -38,7 +38,7 @@ export function Sideways({ children, off = false, onDown, onHold, onDrag, onDrop
     onDeactivate: (e) => onDrop?.(e.canceled ? null : e.x),
     onFinalize: () => onGone?.(),
   });
-  const tap = useTapGesture({ disableReanimated: true, enabled: !off && !!onTap, maxDistance: PAGE, maxDuration: 3000, onActivate: (e) => onTap?.(e.x) });
+  const tap = useTapGesture({ disableReanimated: true, enabled: !off && !!onTap, maxDistance: PAGE, maxDuration: 3000, onActivate: (e) => onTap?.(e.x, e.y) });
   return (
     <GestureDetector gesture={useCompetingGestures(pan, tap)}>
       <View collapsable={false} {...view}>{children}</View>

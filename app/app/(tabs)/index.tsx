@@ -150,7 +150,7 @@ function Day({ d, moment, go, send, busy, updating, trouble }: { trouble: string
           <View style={{ flex: 1, gap: 6 }}>
             <T style={{ fontSize: 16 }}>{d.note.text}</T>
             {d.note.stale ? <T kind="small">Your plan changed since this note. The coach is updating it.</T> : null}
-            <T kind="strong" color={t.accent} accessibilityRole="link" onPress={() => router.navigate("/coach")} style={{ fontSize: 14, alignSelf: "flex-start" }}>Ask your coach →</T>
+            <T kind="strong" color={t.accent} accessibilityRole="link" onPress={() => open("/coach")} style={{ fontSize: 14, alignSelf: "flex-start" }}>Ask your coach →</T>
           </View>
         </View>
       ) : null}
@@ -190,7 +190,7 @@ function Day({ d, moment, go, send, busy, updating, trouble }: { trouble: string
       ) : null}
 
       {d.week ? <Week of={d.week} onPick={(date) => router.push(`/day/${date}`)} /> : null}
-      <Pressable onPress={() => router.navigate("/plan")} accessibilityRole="link" style={({ pressed }) => ({ marginTop: 24, opacity: pressed ? 0.6 : 1 })}>
+      <Pressable onPress={() => open("/plan")} accessibilityRole="link" style={({ pressed }) => ({ marginTop: 24, opacity: pressed ? 0.6 : 1 })}>
         <Section style={{ flexDirection: "row", alignItems: "center", gap: 16 }}>
           <View style={{ flex: 1 }}><T kind="strong">{d.goal.name}</T><T kind="small">{d.goal.text}</T></View>
           <T kind="small">{d.goal.left} ›</T>

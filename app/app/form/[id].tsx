@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { FormPage } from "../../../src/watts/apptypes";
 import { useForm } from "../../lib/form";
 import { tell } from "../../lib/told";
+import { PAGES, placeOf } from "../../lib/tabs";
 import { useTheme } from "../../theme";
 import { Busy } from "../../ui/busy";
 import { holds, Parts, type Values } from "../../ui/form";
@@ -26,7 +27,7 @@ function Form({ id }: { id: string }) {
     if (!x) return;
     await new Promise((r) => setTimeout(r, 350)); // the iPhone doesn't like leaving a page while something over it is fading out
     tell({ text: x.text, bad: x.bad });
-    router.dismissTo(x.open as Href);
+    router.dismissTo(x.open in PAGES ? placeOf(x.open) : (x.open as Href));
   };
   return (
     <View style={{ flex: 1, backgroundColor: t.bg }}>

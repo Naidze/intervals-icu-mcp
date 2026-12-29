@@ -29,6 +29,9 @@
 //   POST /api/v1/learn     {do: "read", ids: "easy,zones", s} | {do: "on" | "off", s} → the same
 //   GET  /api/v1/push      the coach's notifications (pushdata.ts)
 //   POST /api/v1/push      {do: "on", platform: "ios", token} | {do: "off"} | {do: "kinds", on: "change,best", hour} | {do: "test"} → the same, as it is then
+//   GET  /api/v1/tabs      the pages with a tab at the bottom, and those under More (settingsapp.ts); picked in the settings
+//   GET  /api/v1/about     what the coach knows about the rider (aboutpage.tsx)
+//   POST /api/v1/about     {do: "add", fact, branch} | {do: "remove", id} → the same
 //   GET  /api/v1/exercise/goblet   your last times and the sessions with it (gymdata.ts)
 //   GET  /api/v1/library   ?s=ride | run | strength | mobility: the workout library (librarydata.ts)
 //   POST /api/v1/library   {do: "kit", s, kit: "dumbbells,bench"}: your equipment → that library, as it is then
@@ -53,6 +56,7 @@
 // can be months old: what v1 answers may grow, but what's there keeps its name and meaning.
 
 import { BadRequest } from "../form.js";
+import { aboutData, changeAbout } from "./aboutpage.js";
 import { usesGarmin } from "./account.js";
 import { hasCoachAI } from "./ai.js";
 import { report } from "./alerts.js";
@@ -96,7 +100,7 @@ import { pushData, pushTap } from "./pushdata.js";
 import { forgetApple, healthData, loadApple, saveNights } from "./apple.js";
 import { tellNight } from "./reminders.js";
 import { garminRoutes, linkFromApp } from "./garminroutes.js";
-import { formOf, settingsData } from "./settingsapp.js";
+import { barTabs, formOf, settingsData } from "./settingsapp.js";
 import { deleteMyData, endOthers, settingsRoutes } from "./settingsroutes.js";
 import { loadPlan } from "./sync.js";
 import { loadSuggest, prefsFromForm } from "./suggest.js";
@@ -110,7 +114,7 @@ import { DAILY, icuDue, snapDue, type Visit } from "./visit.js";
 import { openBuilder, openSession, putSession, saveBuilt, saveFollowed, sendWorkout, workoutFor, workoutRoutes } from "./workoutroutes.js";
 import { dayCard, MAX_STATS } from "./share.js";
 import { checkYears, loadYears, pastRows, readStory, yearsDue } from "./year.js";
-import type { DailyData, FormPage, NoToday, ShareData, YearData, YearsData } from "./apptypes.js";
+import type { DailyData, FormPage, NoToday, ShareData, TabsData, YearData, YearsData } from "./apptypes.js";
 import type { Env, Plan } from "../types.js";
 
 export const API = "/api/v1/";
@@ -145,12 +149,13 @@ export async function apiSession(request: Request, env: Env, path: string, base:
   return athleteId ? json({ token: await newSession(env, athleteId) }) : json({ error: "That sign-in took too long. Try again." }, 400);
 }
 
-const NO_PLAN = { state: "none", text: "This needs a training plan. Make one in the Plan tab." };
+const NO_PLAN = { state: "none", text: "This needs a training plan. Make one on Today." };
 /** Without a plan: the ways to start. A rider on daily suggestions has one of them already. */
 async function noPlan({ env, athlete }: Visit): Promise<NoToday> {
   const daily = !!(await loadSuggest(env)).prefs, name = String(athlete?.name || "").split(" ")[0];
   return {
     state: "none",
+    tabs: await barTabs(env), // without its Plan tab, in an app that still had one
     text: "Make a plan, or get one suggested workout a day.",
     start: {
       title: daily ? "No plan yet" : name ? `Hi, ${name}` : "Welcome",
@@ -270,7 +275,7 @@ async function sendForm(v: Visit, id: string) {
   const fields = formFields(await body(v.request)), wrong = wrongIn(id, fields, v.today);
   if (wrong) return json({ error: wrong }, 409);
   const { ok, to } = await post(v, FORM_PATH[id], fields), q = to.searchParams;
-  return ok || q.has("syncerr") ? json(sentOf(id, q, await loadPlan(v.env), v.today)) : json({ error: FAILED }, 502);
+  return ok || q.has("syncerr") ? json({ ...sentOf(id, q, await loadPlan(v.env), v.today), tabs: await barTabs(v.env) }) : json({ error: FAILED }, 502);
 }
 
 async function season(v: Visit, message = "") {
@@ -492,6 +497,7 @@ export async function apiRoutes(v: Visit): Promise<Response> {
   if (date && method === "POST") return changeDay(v, date);
   if (path === API + "settings" && method === "GET") return json(await settingsData({ ...v.ctx, today: v.today }, await sessionHash(request), v.url.searchParams, request.headers.get("x-app") === "ios"));
   if (path === API + "settings" && method === "POST") return changeSettings(v);
+  if (path === API + "tabs" && method === "GET") return json({ state: "plan", tabs: await barTabs(v.env) } satisfies TabsData);
   if (path === API + "setup" && method === "GET") return json(await setupData(v.ctx, v.url.searchParams, v.today));
   if (path === API + "setup" && method === "POST") return changeSetup(v);
   if (path === API + "learn" && method === "GET") return json(await learn(v, v.url.searchParams.get("s")));
@@ -500,6 +506,13 @@ export async function apiRoutes(v: Visit): Promise<Response> {
   if (path === API + "push" && method === "POST") {
     const now = await pushTap(v.env, await sessionHash(request), await body(request));
     return now === null ? json({ error: OLD_APP }, 400) : typeof now === "string" ? json({ error: now }, 409) : json(now);
+  }
+  if (path === API + "about" && method === "GET") return json(await aboutData(v, await loadPlan(v.env)));
+  if (path === API + "about" && method === "POST") {
+    const { do: what, id, fact, branch } = await body(request);
+    if (what !== "add" && what !== "remove") return json({ error: OLD_APP }, 400);
+    const error = await changeAbout(v.env, what === "add" ? { fact, branch } : { del: id || "-" });
+    return error ? json({ error }, 409) : json(await aboutData(v, await loadPlan(v.env)));
   }
   if (path === API + "health" && method === "GET") return json(await healthData(v.ctx, v.today));
   if (path === API + "health" && method === "POST") return changeHealth(v);

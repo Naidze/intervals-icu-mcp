@@ -6,6 +6,7 @@ import { fetchCode } from "./browser";
 import { forgetHealth } from "./health";
 import { forget } from "./kept";
 import { forgetAddress } from "./push";
+import { setTabs } from "./tabs";
 
 const KEY = "session";
 /** Stands in for a session while someone looks at the sample day. */
@@ -46,6 +47,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     forget();
     forgetAddress();
     forgetHealth();
+    setTabs(null);
     setToken(null);
   };
   return <Context value={{ token, signIn, leave, look: () => setToken(SAMPLE) }}>{children}</Context>;
