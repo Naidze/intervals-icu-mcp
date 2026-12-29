@@ -35,7 +35,7 @@ export default function Today() {
   const router = useRouter();
   const t = useTheme(), { day, setDay, busy, updating, trouble, clear, load, send, isSample } = useToday();
   const asked = useLocalSearchParams<{ moment?: Moment | "daily" }>().moment;
-  const [pulled, setPulled] = useState(false), scroll = useRef<ScrollViewInstance>(null), y = useRef(0);
+  const [pulled, setPulled] = useState(false), scroll = useRef<ScrollViewInstance>(null), y = useRef(0), above = useRef(0);
   // The rider's own pick holds until the day itself moves on (a ride came in, a new day).
   const plan = day?.state === "plan" ? day : null, key = plan ? plan.date + plan.moment : "";
   const [pick, setPick] = useState<{ key: string; to: Moment } | null>(null);
@@ -55,7 +55,10 @@ export default function Today() {
     if (!isSample) router.setParams({ moment: undefined });
   }, [isSample, asked, !!plan]);
   // Another moment starts at its top, not halfway down.
-  const toTop = (to: number) => { if (y.current > to) scroll.current?.scrollTo({ y: to, animated: false }); };
+  const turn = (to: Moment) => {
+    go(to);
+    if (y.current > above.current) scroll.current?.scrollTo({ y: above.current, animated: false });
+  };
   const pull = async () => {
     setPulled(true);
     await load();
@@ -67,7 +70,7 @@ export default function Today() {
       <Trouble text={trouble} onClose={clear} />
       <Told />
       <Scrolls>
-      <ScrollView ref={scroll} onScroll={(e) => { y.current = e.nativeEvent.contentOffset.y; }} scrollEventThrottle={32} contentContainerStyle={{ paddingBottom: UNDER_BAR }} refreshControl={<RefreshControl refreshing={pulled} onRefresh={pull} tintColor={t.muted} />}>
+      <ScrollView ref={scroll} stickyHeaderIndices={moment ? [1] : undefined} onScroll={(e) => { y.current = e.nativeEvent.contentOffset.y; }} scrollEventThrottle={32} contentContainerStyle={{ paddingBottom: UNDER_BAR }} refreshControl={<RefreshControl refreshing={pulled} onRefresh={pull} tintColor={t.muted} />}>
         {!day ? (
           busy ? <ActivityIndicator style={{ marginTop: 160 }} color={t.muted} /> : <Wait title="Today" text="Pull down to try again." />
         ) : day.state === "daily" ? (
@@ -79,7 +82,12 @@ export default function Today() {
             <Button main label="Open watts-next.cc" onPress={() => Linking.openURL(SITE)} />
           </Wait>
         ) : (
-          <Day d={day} moment={moment} go={go} toTop={toTop} send={send} busy={busy || updating} updating={updating || (busy && !pulled)} trouble={trouble} />
+          // The moments stay at the top while the page scrolls, so their row is a child of the list itself.
+          [
+            <Top key="top" d={day} send={send} busy={busy || updating} updating={updating || (busy && !pulled)} onHeight={(h) => { above.current = h; }} />,
+            day.workout ? <Moments key="moments" run={day.workout.sport === "run"} at={moment} onPick={turn} /> : null,
+            <Day key="day" d={day} moment={moment} go={turn} send={send} busy={busy || updating} trouble={trouble} />,
+          ]
         )}
       </ScrollView>
       </Scrolls>
@@ -87,14 +95,11 @@ export default function Today() {
   );
 }
 
-function Day({ d, moment, go, toTop, send, busy, updating, trouble }: { trouble: string; d: TodayData; moment: Moment | null; go: (m: Moment) => void; /** Back up to here, for who is further down. */ toTop: (to: number) => void; send: Send; busy: boolean; updating: boolean }) {
-  const t = useTheme(), router = useRouter(), open = useGo(), w = d.workout, noun = w?.sport === "run" ? "run" : "ride", act = { send, busy };
-  const tabs = useRef(0);
-  const morning = moment === "morning", before = moment === "before", after = moment === "after";
-  // Putting another workout in today's place stands apart from the rows that do something small.
-  const swaps = d.offers.filter((o) => o.send.do === "set"), rows = d.offers.filter((o) => o.send.do !== "set");
+/** What stands above the moments. */
+function Top({ d, updating, onHeight, ...act }: { d: TodayData; send: Send; busy: boolean; updating: boolean; onHeight: (h: number) => void }) {
+  const t = useTheme();
   return (
-    <View style={{ paddingHorizontal: PAD }}>
+    <View onLayout={(e) => onHeight(e.nativeEvent.layout.height)} style={{ paddingHorizontal: PAD }}>
       {/* Always there, so nothing jumps when it comes and goes. */}
       <View style={{ height: 24, flexDirection: "row", alignItems: "center", gap: 8 }} accessibilityLiveRegion="polite">
         {updating ? <><ActivityIndicator size="small" color={t.muted} /><T kind="small">Working out your day…</T></> : null}
@@ -102,17 +107,31 @@ function Day({ d, moment, go, toTop, send, busy, updating, trouble }: { trouble:
       {d.story ? <Story of={d.story} {...act} /> : null}
       <Ask of={d.asks?.top} {...act} />
       <Ask of={d.asks?.test} {...act} />
-      {w ? (
-        <View accessibilityRole="tablist" onLayout={(e) => { tabs.current = e.nativeEvent.layout.y; }} style={{ flexDirection: "row", gap: 24, marginBottom: 20 }}>
-          {MOMENTS.map((m) => [m, m === "morning" ? "Morning" : m === "before" ? `Before you ${noun}` : "After"] as const).map(([m, name]) => (
-            <Pressable key={m} onPress={() => go(m)} hitSlop={4} accessibilityRole="tab" accessibilityState={{ selected: m === moment }} style={{ minHeight: 40, justifyContent: "center", borderBottomWidth: 2, borderBottomColor: m === moment ? t.accent : "transparent" }}>
-              <T kind="strong" maxFontSizeMultiplier={1.2} color={m === moment ? t.ink : t.muted}>{name}</T>
-            </Pressable>
-          ))}
-        </View>
-      ) : null}
+    </View>
+  );
+}
 
-      <Swipe at={moment ? MOMENTS.indexOf(moment) : 0} of={w ? MOMENTS.length : 1} onTo={(i) => { go(MOMENTS[i]); toTop(tabs.current); }}>
+function Moments({ run, at, onPick }: { run: boolean; at: Moment | null; onPick: (m: Moment) => void }) {
+  const t = useTheme(), name = { morning: "Morning", before: `Before you ${run ? "run" : "ride"}`, after: "After" };
+  return (
+    <View accessibilityRole="tablist" style={{ flexDirection: "row", gap: 24, paddingHorizontal: PAD, paddingBottom: 8, backgroundColor: t.bg }}>
+      {MOMENTS.map((m) => (
+        <Pressable key={m} onPress={() => onPick(m)} hitSlop={4} accessibilityRole="tab" accessibilityState={{ selected: m === at }} style={{ minHeight: 40, justifyContent: "center", borderBottomWidth: 2, borderBottomColor: m === at ? t.accent : "transparent" }}>
+          <T kind="strong" maxFontSizeMultiplier={1.2} color={m === at ? t.ink : t.muted}>{name[m]}</T>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
+function Day({ d, moment, go, send, busy, trouble }: { trouble: string; d: TodayData; moment: Moment | null; go: (m: Moment) => void; send: Send; busy: boolean }) {
+  const t = useTheme(), router = useRouter(), open = useGo(), w = d.workout, noun = w?.sport === "run" ? "run" : "ride", act = { send, busy };
+  const morning = moment === "morning", before = moment === "before", after = moment === "after";
+  // Putting another workout in today's place stands apart from the rows that do something small.
+  const swaps = d.offers.filter((o) => o.send.do === "set"), rows = d.offers.filter((o) => o.send.do !== "set");
+  return (
+    <View style={{ paddingHorizontal: PAD, paddingTop: w ? 12 : 0 }}>
+      <Swipe at={moment ? MOMENTS.indexOf(moment) : 0} of={w ? MOMENTS.length : 1} onTo={(i) => go(MOMENTS[i])}>
       {!w && d.off ? <Head line={d.day} title={d.off.title} text={d.off.text} sign={d.off.sign} /> : null}
       {morning ? <Head line={d.day} title={d.ready.title} text={d.ready.text} credit={d.ready.credit} side={d.ready.score != null ? <Ring score={d.ready.score} step={d.ready.tier} /> : null} /> : null}
       {morning && w ? (
