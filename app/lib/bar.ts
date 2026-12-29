@@ -4,7 +4,7 @@ import { useSyncExternalStore } from "react";
 import type { NativeScrollEvent, NativeSyntheticEvent } from "react-native";
 
 /** The room a page leaves for the bar at its end. */
-export const UNDER_BAR = 140;
+export const UNDER_BAR = 110;
 /** From the screen's safe end up to right above the bar. */
 export const BAR_TOP = 82;
 

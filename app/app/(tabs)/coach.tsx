@@ -5,7 +5,6 @@ import { ActionSheetIOS, ActivityIndicator, Alert, Platform, Pressable, ScrollVi
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Circle, Path } from "react-native-svg";
 import { Trouble as Failure } from "../../lib/api";
-import { BAR_TOP } from "../../lib/bar";
 import { useCoach } from "../../lib/coach";
 import { useKeyboard } from "../../lib/keyboard";
 import { takePhoto } from "../../lib/photo";
@@ -18,8 +17,8 @@ import { Credit, Trouble, Wait } from "../../ui/workout";
 export default function CoachScreen() {
   const t = useTheme(), { data, d, messages, mine, typing, ask, again, canRetry, send, load, busy, trouble, say, clear } = useCoach();
   const frame = useRef<ViewInstance>(null), list = useRef<ScrollViewInstance>(null), over = useKeyboard(frame), insets = useSafeAreaInsets();
-  // The message box stands right above the tab bar, or on the keyboard.
-  const below = over || insets.bottom + BAR_TOP;
+  // The message box stands on the tab bar or on the keyboard. On Android the screen already ends above the bar.
+  const below = over || (Platform.OS === "ios" ? insets.bottom : 0);
   // The newest message stays in sight, unless the rider has scrolled up to read.
   const end = useRef(true), seen = useRef(false);
   const toEnd = () => {

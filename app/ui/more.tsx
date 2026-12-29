@@ -10,7 +10,7 @@ import { T } from "./parts";
 import { PageSign, SIGNED } from "./pagesign";
 
 /** The settings from the start, or at a part. */
-const settings = (at: string): Href => ({ pathname: "/settings-tab", params: { at, n: Date.now() } });
+const settings = (at: string): Href => placeOf("/settings", { at, n: String(Date.now()) });
 /** Pulled down this far, or this fast (points a millisecond), it closes. */
 const FAR = 80, FAST = 0.8;
 

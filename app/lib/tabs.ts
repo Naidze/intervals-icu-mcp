@@ -37,5 +37,6 @@ export function setTabs(to: BarTabs | null, keep = true) {
   told.forEach((f) => f());
 }
 export const useBar = () => useSyncExternalStore((f) => (told.add(f), () => void told.delete(f)), () => now, () => now);
-/** Where a page opens with the bar under it, whether it has a tab or is under More. */
-export const placeOf = (page: string): Href => PAGES[page].tab;
+/** Where a page opens with the bar under it: at its own tab, or in More's. */
+export const placeOf = (page: string, params: Record<string, string> = {}): Href =>
+  now.bar.includes(page) ? ({ pathname: PAGES[page].tab, params } as Href) : { pathname: "/more", params: { page, ...params } };
