@@ -9,6 +9,7 @@ import { fillApple, loadApple } from "./apple.js";
 import { fillActivities, fillWellness, garminActivities, garminDays, garminOnly, isStub, wellnessBlanked } from "./garminfill.js";
 import { dropOldSent } from "./garminplan.js";
 import { garminReadiness, garminSnapshot, putSnapshot } from "./garminready.js";
+import { HRV_DAYS, olderHrv } from "./hrv.js";
 import { icuSnapshot, putIcuSnap } from "./icuready.js";
 import { addDays } from "../util.js";
 import { activityIs, sportOf } from "./sport.js";
@@ -63,7 +64,7 @@ async function readToday(env: Env, owner: any, today: Day, timed: Timed = (p) =>
   // Intervals.icu leaves out (garminfill.js). HRV and activities are asked for only when they're missing.
   // The Garmin snapshot (garminready.js) feeds the Readiness page and, by default, Garmin-style readiness.
   const [wellness, acts0, gdays, checkin, snap, apple] = await Promise.all([
-    timed(intervals(owner.cred, `/athlete/0/wellness?oldest=${addDays(today, -28)}&newest=${today}`).catch(() => []), []),
+    timed(intervals(owner.cred, `/athlete/0/wellness?oldest=${addDays(today, -HRV_DAYS)}&newest=${today}`).catch(() => []), []),
     timed(intervals(owner.cred, `/athlete/0/activities?oldest=${addDays(today, -7)}&newest=${today}`).catch(() => null), null),
     timed(garminDays(env, owner, addDays(today, -28), today).catch(() => null), null),
     getCheckin(env, today),
@@ -71,7 +72,8 @@ async function readToday(env: Env, owner: any, today: Day, timed: Timed = (p) =>
     loadApple(env),
   ]);
   if (snap) await putSnapshot(env, today, snap).catch(() => null);
-  const days = (Array.isArray(wellness) ? wellness : []).filter((d) => d && d.id <= today).sort((a, b) => String(a.id).localeCompare(String(b.id)));
+  const from = addDays(today, -28), all = (Array.isArray(wellness) ? wellness : []).filter((d) => d && d.id <= today).sort((a, b) => String(a.id).localeCompare(String(b.id)));
+  const days = all.filter((d) => d.id >= from); // the ones before are only for the HRV range
   let acts = acts0;
   let fill = false;
   if (gdays) {
@@ -83,7 +85,7 @@ async function readToday(env: Env, owner: any, today: Day, timed: Timed = (p) =>
     if (gacts) acts = fillActivities(acts0, gacts);
   }
   if (plan) plan.garminFill = fill || undefined;
-  const used = fillApple(days, apple, today);
+  const used = fillApple(days, apple, today), older = used.includes("h") ? [] : olderHrv(all, from); // Apple's HRV can't be compared with the rest
   // Last night left out (the watch died or wasn't worn, night.ts): by the rider's or coach's choice, else when the
   // watch stopped recording. Its sleep, HRV, resting HR and Body Battery then don't count, good or bad.
   // Until the watch has synced the night, the hour or so before it doesn't count either, and that's all: nothing is
@@ -101,14 +103,14 @@ async function readToday(env: Env, owner: any, today: Day, timed: Timed = (p) =>
   if (skipNight) dropNight(days[days.length - 1]);
   morningForm(days, Array.isArray(acts) ? acts : [], today);
   // Without Garmin's numbers the Readiness page shows these.
-  const icu = snap ? null : icuSnapshot(days, today, null, used);
+  const icu = snap ? null : icuSnapshot(days, today, null, used, older);
   if (icu) await putIcuSnap(env, today, icu);
   // Strength sessions: the day's main session (the rider's pick, else the first gym-type one, see applyLifts).
   const lifted = (d: string) => (plan ? liftedOn(plan, Array.isArray(acts) ? acts : [], d) : (Array.isArray(acts) ? acts : []).some((a) => a.type === "WeightTraining" && String(a.start_date_local || "").startsWith(d)));
   const strength = lifted(addDays(today, -1)) ? "yesterday" : lifted(today) ? "today" : null;
   const ranYesterday = (Array.isArray(acts) ? acts : []).filter((a) => isRun(a) && String(a.start_date_local || "").startsWith(addDays(today, -1)));
   const run = ranYesterday.length ? { time: ranYesterday.reduce((t, a) => t + (a.moving_time || 0), 0), load: Math.round(ranYesterday.reduce((t, a) => t + (a.icu_training_load || 0), 0)) } : null;
-  const own = readiness(days, garmin, checkin, { strength, run });
+  const own = readiness(days, garmin, checkin, { strength, run, older });
   // Riders with Garmin connected get Garmin-style readiness unless they picked Watts Next's own in Settings.
   const gr = plan?.readinessSource !== "watts" ? garminReadiness(snap, checkin, { skipNight }) : null;
   const ready = gr ? { ...gr, form: own.form } : own;

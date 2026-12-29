@@ -261,29 +261,38 @@ assert(ftpPlan.weeks.slice(1).every((w) => w.sessions.some((s) => s.role === "qu
 
 
 // --- adaptation ---
-const base28 = Array.from({ length: 28 }, (_, i) => ({ id: `d${i}`, hrv: 60, restingHR: 48, ctl: 60, atl: 62 }));
-let rd = readiness([...base28, { id: "t", hrv: 61, restingHR: 48, sleepSecs: 8 * 3600, ctl: 60, atl: 62 }]);
+const addD28 = (n) => new Date(Date.parse("2026-11-30") + n * 864e5).toISOString().slice(0, 10);
+const base28 = Array.from({ length: 28 }, (_, i) => ({ id: addD28(i - 28), hrv: 60, restingHR: 48, ctl: 60, atl: 62 }));
+let rd = readiness([...base28, { id: "2026-11-30", hrv: 61, restingHR: 48, sleepSecs: 8 * 3600, ctl: 60, atl: 62 }]);
 assert(rd.band === "go" && rd.score >= 65, "normal numbers: ready to train");
-rd = readiness([...base28, { id: "t", hrv: 48, restingHR: 56, sleepSecs: 5 * 3600, ctl: 60, atl: 95 }]);
-assert(rd.band === "rest" && rd.reasons.some((r) => r.text.includes("HRV 48 ms, -20%")) && rd.reasons.some((r) => r.text.includes("resting HR 56")), "low HRV, high resting HR, short sleep, deep fatigue: recover");
-rd = readiness([...base28, { id: "t", hrv: 55, ctl: 60, atl: 62 }]);
-assert(rd.band === "ease" || rd.band === "go", "slightly low HRV: at most ease");
-assert(readiness([...base28, { id: "t", hrv: 54, ctl: 60, atl: 62 }], { bodyBattery: 30 }).band !== "go", "low Body Battery from Garmin counts");
-assert(readiness([...base28, { id: "t" }], null, { feel: 5, sick: true }).band === "rest", "sick or injured: rest whatever the numbers");
-assert(readiness([...base28, { id: "t" }], null, { feel: 1 }).band !== "go", "feeling wrecked lowers readiness");
+rd = readiness([...base28, { id: "2026-11-30", hrv: 48, restingHR: 56, sleepSecs: 5 * 3600, ctl: 60, atl: 95 }]);
+assert(rd.band === "rest" && rd.reasons.some((r) => r.text === "HRV 48 ms, below your baseline" && r.delta === -20) && rd.reasons.some((r) => r.text.includes("resting HR 56")), "low HRV, high resting HR, short sleep, deep fatigue: recover");
+rd = readiness([...base28, { id: "2026-11-30", hrv: 55, ctl: 60, atl: 62 }]);
+assert(rd.score === 63 && rd.reasons[0].delta === -12, "slightly low HRV: at most ease");
+{
+  // A rider whose nights vary a lot has a wide range (mean 60, spread about 15), whatever measured them.
+  const nights = [75, 62, 48, 80, 38, 66, 51], varied = Array.from({ length: 59 }, (_, i) => ({ id: addD28(i - 59), hrv: nights[(59 - i) % 7] })), days = varied.slice(-28), older = varied.slice(0, -28).map((d) => d.hrv);
+  const at = (hrv, more = days, o = older) => readiness([...more, { id: "2026-11-30", hrv }], null, null, { older: o }).reasons.filter((r) => /HRV/.test(r.text));
+  assert(!at(53).length && !at(75).length && at(45)[0].delta === -12 && at(25)[0].delta === -20, "HRV is held against how much the rider's own nights vary");
+  assert(at(60, days.map((d, i) => (i > 21 ? { ...d, hrv: 40 } : d)))[0].text === "HRV 60 ms, 7-day average below your baseline", "a good night doesn't hide a low week");
+  assert(!at(20, days.slice(-20), []).length && at(20, days.slice(-20))[0].delta === -20, "under three weeks of nights: no verdict, unless older nights make up for it");
+}
+assert(readiness([...base28, { id: "2026-11-30", hrv: 54, ctl: 60, atl: 62 }], { bodyBattery: 30 }).band !== "go", "low Body Battery from Garmin counts");
+assert(readiness([...base28, { id: "2026-11-30" }], null, { feel: 5, sick: true }).band === "rest", "sick or injured: rest whatever the numbers");
+assert(readiness([...base28, { id: "2026-11-30" }], null, { feel: 1 }).band !== "go", "feeling wrecked lowers readiness");
 assert(readiness([], null, null).band === "go", "no data: keep the plan");
 
 const ap = generatePlan(parseGoalForm(form({ type: "fitness", level: "intermediate", day2: "75", day3: "60", day4: "75", day6: "150", day7: "90" }), "2026-11-30"), "2026-11-30");
 const wk = ap.weeks[1];
 const q = wk.sessions.find((s) => s.role === "quality");
 const qName = workoutById(q.workoutId).id;
-let ch = adaptToday(ap, q.date, readiness([...base28, { id: "t", hrv: 45, restingHR: 57, ctl: 60, atl: 62 }]));
+let ch = adaptToday(ap, q.date, readiness([...base28, { id: "2026-11-30", hrv: 45, restingHR: 57, ctl: 60, atl: 62 }]));
 assert(q.status === "skipped" && q.workoutId === qName && q.adapted === "rest-day" && ch[0].kind === "rest" && ch[0].text.includes("rest day") && ch[0].text.includes("HRV 45"), "low readiness: today becomes a day off, with the reason");
 const moved = wk.sessions.find((s) => s.adapted === "moved");
 assert(moved && moved.workoutId === qName && moved.date > q.date && ch.some((c) => c.kind === "moved"), "the key session moves later in the week");
 const all2 = allSessions(ap);
 assert(!all2.some((s, i) => i && isHardId(s.workoutId) && isHardId(all2[i - 1].workoutId) && Date.parse(s.date) - Date.parse(all2[i - 1].date) === 864e5), "moving it doesn't put two hard days together");
-ch = adaptToday(ap, q.date, readiness([...base28, { id: "t", hrv: 45, ctl: 60, atl: 62 }]));
+ch = adaptToday(ap, q.date, readiness([...base28, { id: "2026-11-30", hrv: 45, ctl: 60, atl: 62 }]));
 assert(ch.length === 0, "adapting twice changes nothing");
 {
   const back = JSON.parse(JSON.stringify(ap));
@@ -292,7 +301,7 @@ assert(ch.length === 0, "adapting twice changes nothing");
   assert(bq.status === "planned" && !bq.adapted && !allSessions(back).some((s) => s.adapted === "moved") && ch2[0].kind === "restored", "feeling good again the same day: the ride is back and the moved key session goes back");
   const sick = generatePlan(parseGoalForm(form({ type: "fitness", level: "intermediate", day2: "75", day3: "60", day4: "75", day6: "150", day7: "90" }), "2026-11-30"), "2026-11-30");
   const e1 = sick.weeks[1].sessions.find((s) => s.role !== "quality");
-  adaptToday(sick, e1.date, readiness([...base28, { id: "t" }], null, { sick: true }));
+  adaptToday(sick, e1.date, readiness([...base28, { id: "2026-11-30" }], null, { sick: true }));
   assert(e1.status === "skipped" && e1.adapted === "rest-day", "sick or injured: an easy ride becomes a day off too");
 }
 const q2 = ap.weeks[2].sessions.find((s) => s.role === "quality");
@@ -369,7 +378,7 @@ const spS = allSessions(sp);
 assert(JSON.stringify(sp.strength) === "[1,4]", "strength days saved on the plan");
 assert(spS.filter((x) => isHardId(x.workoutId)).every((x) => ![1, 2, 4, 5].includes(dow(x.date)) || x.role === "openers"), "no key ride on a strength day or the day after");
 assert(spS.filter((x) => [1, 4].includes(dow(x.date))).every((x) => !isHardId(x.workoutId) && workoutById(x.workoutId).duration <= 3600), "rides on strength days are easy and at most an hour");
-assert(readiness([...base28, { id: "t", ctl: 60, atl: 62 }], null, null, { strength: "yesterday" }).reasons.some((r) => r.text.includes("strength session yesterday")), "yesterday's strength session counts in readiness");
+assert(readiness([...base28, { id: "2026-11-30", ctl: 60, atl: 62 }], null, null, { strength: "yesterday" }).reasons.some((r) => r.text.includes("strength session yesterday")), "yesterday's strength session counts in readiness");
 const sq = sp.weeks[2].sessions.find((x) => x.role === "quality");
 adaptToday(sp, sq.date, { band: "rest", reasons: [{ delta: -30, text: "x" }], score: 30 });
 const mv = sp.weeks[2].sessions.find((x) => x.adapted === "moved");
@@ -390,9 +399,9 @@ assert(applyRuns(rn, [{ type: "Run", start_date_local: runDay + "T07:00:00", icu
 const rn2 = rn.weeks[3].sessions.find((x) => !isHardId(x.workoutId));
 const rn2Next = allSessions(rn).find((x) => x.date === addDays0(rn2.date, 1));
 if (!rn2Next || !isHardId(rn2Next.workoutId)) assert(applyRuns(rn, [{ type: "Run", start_date_local: rn2.date + "T07:00:00", icu_training_load: 100, moving_time: 6000 }], addDays0(rn2.date, 1)).length === 0, "a run before an easy day changes nothing");
-rd = readiness([...base28, { id: "t", ctl: 60, atl: 62 }], null, null, { run: { time: 3600, load: 55 } });
+rd = readiness([...base28, { id: "2026-11-30", ctl: 60, atl: 62 }], null, null, { run: { time: 3600, load: 55 } });
 assert(rd.reasons.some((r) => r.text === "run yesterday (60 min, load 55)" && r.delta === -5), "yesterday's run counts in readiness");
-assert(!readiness([...base28, { id: "t", ctl: 60, atl: 62 }], null, null, { run: { time: 1500, load: 15 } }).reasons.some((r) => r.text.includes("run")), "a short easy run doesn't");
+assert(!readiness([...base28, { id: "2026-11-30", ctl: 60, atl: 62 }], null, null, { run: { time: 1500, load: 15 } }).reasons.some((r) => r.text.includes("run")), "a short easy run doesn't");
 // --- one-off strength day ---
 {
   const op = generatePlan(parseGoalForm(form({ type: "fitness", level: "intermediate", day2: "75", day3: "60", day4: "75", day5: "60", day6: "150", day7: "90" }), "2026-11-30"), "2026-11-30");
@@ -2582,18 +2591,21 @@ assert(r.status === 303 && JSON.parse(store.get("watts:checkin:" + tday)).feel =
   const bad = { id: tday, hrv: 45, restingHR: 56, sleepSecs: 7.2 * 3600, sleepScore: 74, ctl: 40, atl: 45 };
 
   let s = icuSnapshot([...month, bad], tday);
-  assert(s.hrv.now === 45 && s.hrv.norm === 60 && s.hrv.pct === -25 && s.rhr.norm === 50 && s.sleep.lastNight && s.form.now === -5 && s.hrv.days.at(-1)[2] === 57.9, "icu numbers: today against the 4 weeks before, with a 7-day average");
-  assert(icuSnapshot([...month, { id: tday, hrv: 56.1 }], tday).hrv.off === 0 && s.hrv.off === -1, "icu numbers: HRV is only off the norm when it moves the score");
+  assert(s.hrv.last === 45 && s.hrv.lo === 56 && s.hrv.hi === 64 && s.hrv.week === 58 && s.rhr.norm === 50 && s.sleep.lastNight && s.form.now === -5 && s.hrv.days.at(-1)[2] === 57.6, "icu numbers: today against the 4 weeks before, with a 7-day average");
+  {
+    const wide = icuSnapshot([...month, { id: tday, hrv: 60 }], tday, null, [], Array.from({ length: 32 }, (_, i) => (i % 2 ? 85 : 35)));
+    assert(wide.hrv.lo < 50 && wide.hrv.hi > 90 && wide.hrv.days.length === 29, "icu numbers: older nights count in the HRV range and aren't drawn");
+  }
   s = icuSnapshot([...month.slice(0, -1), { id: tday, ctl: 40, atl: 45 }], tday);
   assert(!s.sleep.lastNight && s.hrv.d === day(-2) && s.form.now === -5, "icu numbers: an old night isn't last night's");
-  assert(icuSnapshot([], tday) === null && icuSnapshot([{ id: tday, steps: 400 }], tday) === null && icuSnapshot([{ id: tday, hrv: 60 }], tday).hrv.norm === null, "icu numbers: nothing recorded is nothing, one day has no norm");
+  assert(icuSnapshot([], tday) === null && icuSnapshot([{ id: tday, steps: 400 }], tday) === null && icuSnapshot([{ id: tday, hrv: 60 }], tday).hrv.lo === null, "icu numbers: nothing recorded is nothing, one day has no norm");
 
   MOCKW = [...month, bad];
   store.delete(keyI);
   resetQuiet();
   await refreshReadiness(D1.wrap(env), { cred: "ownerkey" }, tday);
   let html = await page();
-  assert(["sleep", "hrv", "rhr", "form"].every((id) => html.includes(`id="${id}"`)) && html.includes("−25% on your 60") && html.includes("+6 on your 50") && html.includes("Slept okay, HRV below your norm.") && html.includes('class="ring') && !html.includes("/garmin/connect") && !html.includes("Body Battery, last 24"), "with a plan and no Garmin the page has the score, sleep, HRV, resting HR and form");
+  assert(["sleep", "hrv", "rhr", "form"].every((id) => html.includes(`id="${id}"`)) && html.includes("Below your baseline, average 58") && html.includes("+6 on your 50") && html.includes("Slept okay, HRV below your baseline.") && html.includes('class="ring') && !html.includes("/garmin/connect") && !html.includes("Body Battery, last 24"), "with a plan and no Garmin the page has the score, sleep, HRV, resting HR and form");
   html = await page("/watts-next/");
   assert(html.includes('class="rmini three"') && html.includes("All details"), "and Today the small numbers");
   MOCKW = month.map(({ sleepScore, ...x }) => x).concat({ id: tday, sleepSecs: 7 * 3600 });
@@ -3697,7 +3709,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   assert(wellnessBlanked([{ id: "2026-12-02", ctl: 50 }], gd) === true, "a day with none while Garmin has some is blanked");
   fillWellness(days, gd);
   assert(days[1].restingHR === 60 && days[1].hrv === 52 && days[1].sleepSecs === 19800 && days[0].hrv === 70 && days[1].ctl === 50, "missing values come from Garmin; Intervals.icu's are kept");
-  const r = readiness(days);
+  const r = readiness(days, null, null, { older: Array(30).fill(70) });
   assert(r.reasons.some((x) => /HRV 52/.test(x.text)) && r.reasons.some((x) => /sleep/.test(x.text)), "filled HRV and sleep count in readiness");
   assert(isStub({ id: "i1", start_date_local: "2026-12-01T07:00:00", _note: "not available via the API" }) && isStub({ id: "i2", start_date_local: "x" }) && !isStub({ id: "i3", moving_time: 3600 }), "stubs: a note, or no time and no load");
   const ga = await garminActivities(D1.wrap(env), rider, "2026-11-25", "2026-12-02");
@@ -3711,12 +3723,13 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   if (await loadPlan(D1.wrap(env))) {
     const today = "2026-12-02";
     const saveW = MOCKW, saveA = MOCKA;
-    MOCKW = [{ id: "2026-12-01", ctl: 50, atl: 55, hrv: 70 }, { id: today, ctl: 50, atl: 56 }];
+    // The nights from before the last four weeks are there for the HRV range.
+    MOCKW = [...Array.from({ length: 30 }, (_, i) => ({ id: addDays0("2026-10-04", i), hrv: 70 })), { id: "2026-12-01", ctl: 50, atl: 55, hrv: 70 }, { id: today, ctl: 50, atl: 56 }];
     MOCKA = [{ id: "i700", start_date_local: "2026-12-02T18:01:00", _note: "blocked" }];
     const pk = JSON.parse(store.get("watts:plan"));
     store.set("watts:plan", JSON.stringify({ ...pk, readinessSource: "watts" })); // Watts Next's own readiness here (Garmin-style below)
     const pl = await refreshReadiness(D1.wrap(env), { ...rider, cred: "ownerkey" }, today);
-    assert(pl.garminFill && pl.readiness.garmin && pl.readiness.reasons.some((x) => /HRV 52/.test(x.text)), "the daily read fills blanked recovery data and stub rides from Garmin");
+    assert(pl.garminFill && pl.readiness.garmin && pl.readiness.reasons.some((x) => x.text === "HRV 52 ms, below your baseline"), "the daily read fills blanked recovery data and stub rides from Garmin");
     MOCKW = [{ id: "2026-12-01", ctl: 50, atl: 55, hrv: 70, restingHR: 50 }, { id: today, ctl: 50, atl: 56, hrv: 65, restingHR: 51, sleepSecs: 27000 }];
     MOCKA = [];
     const pl2 = await refreshReadiness(D1.wrap(env), { ...rider, cred: "ownerkey" }, today);
@@ -3767,7 +3780,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   store.set("watts:icu:" + tday, JSON.stringify({ date: tday, at: old, hrv: { d: tday, now: 61, norm: 60, lo: 56, hi: 64, pct: 2, days: [[tday, 61, 61]] } }));
   setReady({ at: old });
   p = await open();
-  assert(p && p.html.includes("Normal, average 60") && p.html.includes("Garmin itself has nothing for today yet") && !p.html.includes("/setup#garmin") && p.html.includes("snap=1"), "with Garmin connected and nothing from it yet: Intervals.icu's numbers meanwhile");
+  assert(p && p.html.includes("Normal") && p.html.includes("Garmin itself has nothing for today yet") && !p.html.includes("/setup#garmin") && p.html.includes("snap=1"), "with Garmin connected and nothing from it yet: Intervals.icu's numbers meanwhile");
   store.delete("watts:icu:" + tday);
   setReady(null);
   p = await open();
@@ -4615,7 +4628,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
     globalThis.fetch = saveF;
   }
   {
-    const { hrvVerdict } = await import("./src/watts/garminready.js");
+    const { hrvVerdict } = await import("./src/watts/hrv.js");
     const v = (x) => hrvVerdict({ ...snap.hrv, ...x });
     assert(v({}).text === "normal" && v({}).tone === "good" && v({ last: 50 }).tone === "bad" && v({ week: 58 }).tone === "bad" && v({ last: 90 }).tone === "" && v({ lo: null, hi: null }) === null, "HRV against the usual range: the night, then the week; too few nights say nothing");
   }
@@ -4630,7 +4643,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   assert(at[0] < at[1] && at[1] < at[2] && at[2] < at[3] && !withForm(-10).reasons.some((x) => /form/.test(x.text)) && withForm(10).reasons.some((x) => x.text === "form +10: fresh" && x.delta > 0), "form counts, and is only named when it's far from ordinary: " + at.join());
   {
     // The owner's morning of 2026-12-28: HRV 28 against a 53-95 baseline, while Garmin's status (the 7-day average) stayed balanced.
-    const { hrvVerdict } = await import("./src/watts/garminready.js");
+    const { hrvVerdict } = await import("./src/watts/hrv.js");
     const D = "2026-12-28", hrv = { d: D, last: 28, week: 57, lo: 53, hi: 95, status: "BALANCED", nights: [["2026-12-27", 66, 64], [D, 28, 57]] };
     const sleep = { d: D, lastNight: true, score: 64, secs: 25620, deep: 56, light: 248, rem: 123, awake: 0, nights: [{ d: "2026-12-26", score: 74 }, { d: "2026-12-27", score: 83 }, { d: D, score: 64 }] };
     const full = { high: 32, now: 32, points: [] }, part = { high: null, now: 10, points: [] };
@@ -4676,7 +4689,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
     setNight(p, "2026-12-11", true);
     assert(nightChoice(p, "2026-12-11") === true && nightChoice(p, "2026-12-12") === null, "the choice is for that day only");
     // Left out: resting HR, HRV and sleep don't count, good or bad.
-    const norm = Array.from({ length: 10 }, (_, i) => ({ id: `2026-12-0${i}`, restingHR: 57, hrv: 60 }));
+    const norm = Array.from({ length: 24 }, (_, i) => ({ id: new Date(Date.parse("2026-11-17") + i * 864e5).toISOString().slice(0, 10), restingHR: 57, hrv: 60 }));
     const today = { id: "2026-12-11", restingHR: 68, hrv: 40, sleepSecs: 3600, ctl: 23, atl: 30 };
     const bad = readiness([...norm, { ...today }]);
     const left = readiness([...norm, dropNight({ ...today })]);
@@ -4710,7 +4723,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   }
   {
     // Missing nights stay gaps: a real date axis, lines broken across them, Garmin's "NONE" HRV status isn't a status.
-    const { hrvStatus } = await import("./src/watts/garminready.js");
+    const { hrvStatus } = await import("./src/watts/hrv.js");
     assert(hrvStatus({ status: "NONE" }) === "" && hrvStatus({ status: "BALANCED" }) === "balanced", "Garmin's NONE HRV status counts as no status");
     const d = (k) => addDays0(T, -k);
     const hrv = { d: T, last: 81, week: null, lo: 51, hi: 92, status: "NONE", nights: [[d(27), 70, 65], [d(26), 72, 66], [d(25), 69, 67], [d(2), 75, null], [d(1), 78, null], [T, 81, null]] };

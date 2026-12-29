@@ -2,12 +2,13 @@
 // garminActivities (garminfill.ts) and garminSnapshot (garminready.ts).
 //
 // Garmin sends only what's new, so nights and resting heart rates from before the connection come
-// from Intervals.icu. HRV comes without Garmin's baseline or status: the usual range is worked out here (hrvRange).
+// from Intervals.icu. HRV comes without Garmin's baseline or status: the usual range is worked out here (hrv.ts).
 // There's no training load, training effect, recovery time, FTP or heart rate zones; form (fitness minus fatigue) comes
 // from Intervals.icu.
 
 import { intervals } from "../intervals/api.js";
 import { addDays } from "../util.js";
+import { HRV_DAYS, hrvOf, olderHrv } from "./hrv.js";
 import { formOf } from "./icuready.js";
 import { nightGap } from "./night.js";
 import { typeOf } from "./activitytype.js";
@@ -17,7 +18,6 @@ export const dayKey = (d: Day) => "watts:gday:" + d;
 const WAKE_SLACK = 45 * 60; // the last reading can sit a little before the wake-up, in seconds
 const NORM_MIN = 3;
 const avg = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
-const geo = (xs: number[]) => Math.exp(avg(xs.map(Math.log)));
 const r1 = (v: number) => Math.round(v * 10) / 10;
 const mins = (s: any) => Math.round((s || 0) / 60);
 
@@ -88,27 +88,15 @@ function battery(recs: [Day, any][], today: Day, sleep: any) {
   };
 }
 
-const HRV_DAYS = 60; // the days the usual HRV range rests on
-const HRV_MIN = 21; // nights needed for one, as Garmin asks for about three weeks
-/** The usual HRV range from the nights before the last, or null with too few. It's as wide as the rider's own nights
- *  vary, and reaches further up than down, as Garmin's does: held against Garmin's baseline for one rider on 33 days
- *  (August to December 2026), it was 1 ms off on average and never more than about 3. At least 7% either way, for
- *  a rider whose nights are all alike. */
-export function hrvRange(nights: number[]): { lo: number; hi: number } | null {
-  if (nights.length < HRV_MIN) return null;
-  const m = avg(nights), sd = Math.sqrt(nights.reduce((t, v) => t + (v - m) ** 2, 0) / (nights.length - 1));
-  return { lo: Math.round(Math.min(m * 0.93, m - 0.7 * sd)), hi: Math.round(Math.max(m * 1.07, m + 1.95 * sd)) };
-}
-
-// Each day's value with its 7-day average (mean: how it's averaged), and the norm from the days before the last.
-function series(rows: [Day, number][], mean = avg) {
+// Each day's value with its 7-day average, and the norm from the days before the last.
+function series(rows: [Day, number][]) {
   if (!rows.length) return null;
   const last = rows.at(-1)!, prior = rows.slice(0, -1).map((x) => x[1]);
   return {
     d: last[0],
     now: Math.round(last[1]),
     norm: prior.length >= NORM_MIN ? avg(prior) : null,
-    days: rows.map((x, i): [Day, number, number] => [x[0], x[1], r1(mean(rows.slice(0, i + 1).filter((y) => y[0] > addDays(x[0], -7)).map((y) => y[1])))]),
+    days: rows.map((x, i): [Day, number, number] => [x[0], x[1], r1(avg(rows.slice(0, i + 1).filter((y) => y[0] > addDays(x[0], -7)).map((y) => y[1])))]),
   };
 }
 
@@ -141,13 +129,9 @@ export async function sentSnapshot(env: Env, rider: any, today: Day, timed = (p:
   const bb = battery(recs, today, garmin.get(today)?.sleep);
   if (bb) out.bb = bb;
 
-  // The range needs more nights than the four weeks shown: the older ones are Intervals.icu's. Garmin's own 7-day
-  // average is a geometric mean, so this one is too.
-  const hrv = series(values((g) => g?.hrv?.avg, "hrv"), geo);
-  if (hrv) {
-    const range = hrvRange([...all.filter((x) => x.id < from && x.hrv > 0).map((x) => x.hrv), ...hrv.days.slice(0, -1).map((x) => x[1])]);
-    out.hrv = { d: hrv.d, last: hrv.now, week: Math.round(hrv.days.at(-1)![2]), lo: range?.lo ?? null, hi: range?.hi ?? null, status: null, nights: hrv.days };
-  }
+  // The range needs more nights than the four weeks shown: the older ones are Intervals.icu's.
+  const hrv = hrvOf(values((g) => g?.hrv?.avg, "hrv"), olderHrv(all, from));
+  if (hrv) out.hrv = { d: hrv.d, last: hrv.last, week: hrv.week, lo: hrv.lo, hi: hrv.hi, status: null, nights: hrv.days };
 
   const rhr = series(values((g) => g?.daily?.restingHR, "restingHR"));
   if (rhr) out.rhr = { d: rhr.d, now: rhr.now, norm: rhr.norm && Math.round(rhr.norm), days: rhr.days };

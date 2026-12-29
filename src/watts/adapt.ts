@@ -2,6 +2,7 @@
 // Pure functions (no I/O). Each one mutates the plan and returns a list of human-readable changes.
 
 import { addDays } from "../util.js";
+import { hrvOf, hrvVerdict } from "./hrv.js";
 import { allSessions, minutesOn } from "./planweeks.js";
 import { pickWorkout } from "./plan.js";
 import { activityIs, sportOf } from "./sport.js";
@@ -12,7 +13,6 @@ import type { Day, Plan, Session } from "../types.js";
 
 const num = (v: number) => (typeof v === "number" && isFinite(v) ? v : null);
 const avg = (xs: any) => (xs.length ? xs.reduce((a: any, b: any) => a + b, 0) / xs.length : null);
-const pct = (v: number) => `${v > 0 ? "+" : ""}${Math.round(v * 100)}%`;
 export const isHard = (s: Session) => {
   const w = workoutById(s.workoutId);
   return !!w && !["endurance", "recovery", "easy", "long", "walkrun", "openers"].includes(w.cat);
@@ -34,10 +34,11 @@ export const FEELINGS: Record<string, string> = {
 // - wellness: Intervals.icu daily records, oldest first, today last (hrv, restingHR, sleepSecs, sleepScore, ctl, atl, soreness, fatigue)
 // - garmin: { bodyBattery, sleepScore } for today, if available
 // - checkin: { feel: 1-5, slept: 1-3, sick: bool } from the rider, if given
+// - older: HRV of the nights before those days, for its usual range (hrv.ts)
 // noBody: no sleep, HRV or resting HR in all those days (a rider without a watch). Then the check-in is all there is to say
 // how they are, so it counts for more, and so does how they say they slept.
 // Starts at 75 and moves with each signal; every signal that counts adds a reason.
-export function readiness(wellness: any, garmin: any = null, checkin: any = null, { strength = null, run = null }: any = {}) {
+export function readiness(wellness: any, garmin: any = null, checkin: any = null, { strength = null, run = null, older = [] }: any = {}) {
   const days = Array.isArray(wellness) ? wellness : [];
   const today = days[days.length - 1] || {};
   const prior = days.slice(-29, -1);
@@ -49,14 +50,10 @@ export function readiness(wellness: any, garmin: any = null, checkin: any = null
     reasons.push({ delta, text });
   };
 
+  // Last night and the 7-day average against the rider's usual range, whichever is worse, as in garminReadiness().
   const hrv = num(today.hrv);
-  const hrvBase = avg(prior.map((d) => num(d.hrv)).filter((v) => v != null));
-  if (hrv != null && hrvBase) {
-    const r = hrv / hrvBase - 1;
-    if (r <= -0.15) add(-20, `HRV ${Math.round(hrv)} ms, ${pct(r)} on your norm`);
-    else if (r <= -0.07) add(-12, `HRV ${Math.round(hrv)} ms, ${pct(r)} on your norm`);
-    else if (r >= 0.07) add(5, `HRV ${Math.round(hrv)} ms, ${pct(r)} on your norm`);
-  }
+  const h = hrv! > 0 ? hrvOf([...prior, today].filter((d) => num(d.hrv)! > 0).map((d) => [d.id, d.hrv]), older) : null;
+  if (h && hrvVerdict(h)?.tone === "bad") add(h.last < h.far! ? -20 : -12, `HRV ${h.last} ms, ${hrvVerdict(h)!.text}`);
   const rhr = num(today.restingHR);
   const rhrBase = avg(prior.map((d) => num(d.restingHR)).filter((v) => v != null));
   if (rhr != null && rhrBase) {

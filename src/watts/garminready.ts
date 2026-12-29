@@ -11,6 +11,7 @@ import { addDays } from "../util.js";
 import { FEELINGS, SLEEP_LOW } from "./adapt.js";
 import { bringGarminPast } from "./garminpast.js";
 import { sentSnapshot } from "./garminsent.js";
+import { hrvVerdict } from "./hrv.js";
 import { getQuiet, putQuiet, steady } from "./kvquiet.js";
 import type { Day, Env } from "../types.js";
 
@@ -55,27 +56,6 @@ export function teFor(list: any, { start = null, name = null, sport = null }: an
   }
   return null;
 }
-// Garmin's HRV status in lower case ("balanced", "unbalanced", "low", "poor"), or "" when it has none. Garmin sends
-// "NONE" when it has too few recent nights for a status (after days without the watch), which is no status at all.
-export const hrvStatus = (h: any) => {
-  const s = String(h?.status || "").toLowerCase().replace(/_/g, " ");
-  return s === "none" || s === "no status" ? "" : s;
-};
-
-// How last night's HRV reads today: { text, tone }, or null when there's nothing to judge it by. Garmin's status
-// describes the 7-day average, so it stays "balanced" through one very low night. The night itself comes first here:
-// outside the baseline it says so, and only a night inside it takes Garmin's status (a low week still counts then).
-// What Garmin sends to a connected app has no status: then the 7-day average is held against the baseline here.
-export const hrvVerdict = (h: any): { text: string; tone: "good" | "bad" | "" } | null => {
-  if (h?.last == null) return null;
-  if (h.lo && h.last < h.lo) return { text: "below your baseline", tone: "bad" };
-  const st = hrvStatus(h);
-  if (st && st !== "balanced") return { text: `7-day average ${st}`, tone: "bad" };
-  if (!st && h.lo && h.week && h.week < h.lo) return { text: "7-day average below your baseline", tone: "bad" };
-  if (h.hi && h.last > h.hi) return { text: "above your baseline", tone: "" };
-  return st || h.lo ? { text: st || "normal", tone: "good" } : null;
-};
-
 /** A 3-day stress average above this counts against readiness, and its dot says so. */
 export const STRESS_HIGH = 35;
 
