@@ -68,6 +68,7 @@ export interface ZonesData { hint: string; parts: { title: string; rows: { name:
 export interface Effect { title: string; text: string; rows: { name: string; value: string; word: string; share: number }[] }
 /** A finished ride looked back on: its moments (numbered like the graph's pins), the reps, the last ride like it, a tip. */
 export interface DebriefLines {
+  highlights?: string[];
   moments: { tone: Tone; title: string; text: string }[];
   /** mark: the target's place on the bars, 0 to 1 like `bar`. */
   reps: { target: string; hint: string; mark: number; rows: { name: string; bar: number; tone: Tone; power: string; more: string }[] } | null;
@@ -785,6 +786,7 @@ export type Block =
 
 /** A page of the rider's numbers: GET /api/v1/readiness, /progress and /profile?s=run, and the answers to a tap there. */
 export interface PageData {
+  transient?: boolean;
   state: "plan";
   message: string;
   head: { line: string; title: string; text: string; credit?: string; ring?: { score: number; tier: number }; score?: { value: string; name: string } };
