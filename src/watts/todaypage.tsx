@@ -35,7 +35,7 @@ import { ZonesFold } from "./zonescard.js";
 import { asksFirst, noNumbers } from "./wear.js";
 import { scoreClass, scoreText } from "./score.js";
 import { AI_FLASH, BUSY_DAILY } from "./planpages.js";
-import { roleSport } from "./roles.js";
+import { focusNote, roleSport } from "./roles.js";
 import type { Moment } from "./apptypes.js";
 import type { Day } from "../types.js";
 import { GARMIN_PART, GARMIN_READY, GarminBy } from "./garmincredit.js";
@@ -389,7 +389,7 @@ export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace 
       <div class="cnote">
         <i aria-hidden="true">C</i>
         <div>
-          <p>{plainDates(plan.note.text, today)}</p>
+          <p>{[plainDates(plan.note.text, today), done && focusNote(plan, s)].filter(Boolean).join(" ")}</p>
           {noteStale(plan, today) ? (
             <>
               <p class="note m-0" id="note-stale">

@@ -376,7 +376,7 @@ export function applyFocus(plan: Plan, from: Day, only: Week | null = null) {
     const to = pickWorkout(f.cat, mins + 5 <= minutesOn(plan, s.date) ? mins + 5 : mins, targetLevel(w.phase, nth, false, plan.level), short, near, [], sport, !!plan.goal?.hr);
     if (!to || short.includes(to.id)) continue;
     out.push({ date: s.date, from: was.id, to: to.id });
-    s.focus = { from: was.id, to: to.id };
+    s.focus = { id: f.id, from: was.id, to: to.id };
     s.workoutId = to.id;
     delete s.synced;
   }
@@ -387,7 +387,10 @@ export function applyFocus(plan: Plan, from: Day, only: Week | null = null) {
 export function dropFocus(plan: Plan, from: Day) {
   let n = 0;
   for (const s of allSessions(plan)) {
-    if (!s.focus || s.status !== "planned" || s.date < from) continue;
+    if (!s.focus) continue;
+    // Keep the original target on older sessions when the athlete changes focus.
+    if (!s.focus.id && plan.focus) s.focus.id = plan.focus.id;
+    if (s.status !== "planned" || s.date < from) continue;
     if (isFocused(s) && !s.adapted) {
       s.workoutId = s.focus.from;
       delete s.synced;

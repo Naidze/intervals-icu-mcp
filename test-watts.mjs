@@ -6279,6 +6279,20 @@ const testEnv = env;
   assert(!goalNeeds(fp.goal, "short") && fp.focus.every === 3 && focusFor(fp, "hard", T).every === 2, "focus: every third week when the goal hardly needs it, else every other week");
   applyFocus(fp, plus(T, 1));
   const mine = allSessions(fp).filter(isFocused);
+  {
+    const { focusPart } = await import("./src/watts/profilepage.js");
+    const { focusNote } = await import("./src/watts/roles.js");
+    const copy = structuredClone(fp);
+    const [first, second] = allSessions(copy).filter(isFocused);
+    delete first.focus.id; // existing plan
+    first.status = "done";
+    second.status = "missed";
+    const card = focusPart(copy, null, second.date, false);
+    assert(card.swaps[0].completion === "✓ Completed for short attacks" && card.swaps[0].path === "/day/" + first.date, "profile credits the finished suggestion and skips missed rides");
+    dropFocus(copy, second.date);
+    copy.focus = focusFor(copy, "hard", second.date);
+    assert(focusNote(copy, first).includes("completed the suggested workout for power over 30 seconds") && !focusPart(copy, null, second.date, false).swaps.some(x => x.completion), "changing focus preserves the workout note without crediting the new target");
+  }
   setWorkout(fp, mine[0].date, "th-3x10", T);
   const w1 = fp.weeks.find((w) => w.sessions.includes(mine[1]));
   rebuildWeek(fp, w1, { 2: 60, 3: 75, 6: 150, 7: 90 }, T);

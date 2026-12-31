@@ -8,16 +8,15 @@ import type { Child } from "./jsx.js";
 import { ActRow, OpenRow, wattsPage } from "./layout.js";
 import { alternatives, makeStrength, makeUp, makeUpDay, canSwitchSport, moveSession, moveTargets, sessionAt, sportInstead, setWorkout, skipSession, skipStrength, undoStrength, unskipStrength } from "./manage.js";
 import { placeOn, rideByOn, thrOn } from "./place.js";
-import { hrRidesOnly, isFocused } from "./plan.js";
+import { hrRidesOnly } from "./plan.js";
 import { weekOf } from "./planweeks.js";
 import { isRunGoal } from "./methods.js";
-import { roleSport } from "./roles.js";
+import { focusNote, roleSport } from "./roles.js";
 import { markStep } from "./firststeps.js";
 import { PlaceRow } from "./ridetargets.js";
 import { loadPlan, savePlan, syncPlan } from "./sync.js";
 import { SPORTS, fmtPace, sportOf, unitsOf } from "./sport.js";
 import { aboutFor, workoutById } from "./workouts.js";
-import { ABILITY } from "./profile.js";
 import { Debrief, Reps, askHref, debriefPins, repCount } from "./debriefcard.js";
 import { AlsoLine, LiftCards, rideTotal, RideLegend, ScoreLine, TeLine, TssTip, scoreVerdict } from "./cards.js";
 import { dropStrength, gymOn, loadKit, takeGymOff } from "./gym.js";
@@ -171,9 +170,10 @@ export function dayPage({ base, ftp, thr = ftp, url, trace = null, liftTrace = n
   const open = s.status === "planned" && !!editable;
 
   // A key ride put here for the rider's weak spot (Athlete profile) says so.
-  const weak = isFocused(s) && ABILITY[plan.focus?.id] ? (
+  const reason = focusNote(plan, s);
+  const weak = reason ? (
     <p class="note">
-      This one trains your weak spot, {ABILITY[plan.focus.id].about}. It took the place of {workoutById(s.focus.from)?.name || `another key ${w?.sport === "run" ? "run" : "ride"}`}. <a href={`${base}/profile`}>Athlete profile</a>
+      {reason} <a href={`${base}/profile`}>Athlete profile</a>
     </p>
   ) : null;
 
