@@ -21,9 +21,9 @@ import { PlaceRow } from "./ridetargets.js";
 import { SYNC_DAYS } from "./sync.js";
 import { workoutById } from "./workouts.js";
 import { debriefPins } from "./debriefcard.js";
-import { DoneWorkout, LiftCards, NightHint, NightRow, ReadyRing, rideTotal, RideLegend, ShareFoot, TssTip, UnmatchButton } from "./cards.js";
+import { DoneWorkout, FuelNote, LiftCards, NightHint, NightRow, ReadyRing, rideTotal, RideLegend, ShareFoot, TssTip, UnmatchButton } from "./cards.js";
 import { freshOffer, isStrengthDay, isWeeklyStrength, longerOption, sessionsOn } from "./adapt.js";
-import { AI_TRIES, noteStale, sleepMessage, waitingForSleep } from "./daily.js";
+import { AI_TRIES, noteStale, phaseNotes, sleepMessage, waitingForSleep } from "./daily.js";
 import { gymDone, gymOn } from "./gym.js";
 import { GymRows, GymTip, TipGone } from "./gympages.js";
 import { mobilityTip } from "./gymplan.js";
@@ -397,21 +397,25 @@ export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace 
     }
     setTimeout(check,delay);
   })();`;
-  const Note = () =>
-    waiting || stale || plan.note?.date === today ? (
+  const notes = phaseNotes(plan, today);
+  const Note = ({ phase }: { phase?: Moment }) => {
+    const note = phase ? notes[phase] : plan.note?.date === today ? { text: plainDates(plan.note.text, today), stale } : null;
+    const pending = waiting ? !phase || phase === "morning" : note?.stale;
+    return pending || (!waiting && note) ? (
       <div class="cnote">
         <i aria-hidden="true">C</i>
         <div>
-          {waiting ? <p role="status">{sleepMessage}</p> : stale ? (
+          {waiting ? <p role="status">{sleepMessage}</p> : pending ? (
             <>
               <p role="status" class="motion-safe:animate-pulse" id="note-stale">Coach is reviewing your updated plan…</p>
             </>
-          ) : <p>{plainDates(plan.note.text, today)}</p>}
-          {(waiting || stale) && !updating ? <script dangerouslySetInnerHTML={{ __html: followNote }} /> : null}
+          ) : <p>{note?.text}</p>}
+          {pending && !updating ? <script dangerouslySetInnerHTML={{ __html: followNote }} /> : null}
           <a href={`${base}/coach`}>Ask your coach →</a>
         </div>
       </div>
     ) : updating ? <Raw html={noteSkeleton} /> : null;
+  };
   const Lesson = () => (lesson ? <LessonCard base={base} lesson={lesson} run={isRunGoal(plan.goal)} /> : daily ? <DailyCard base={base} daily={daily} /> : null);
   const Tested = () => (tested ? <TestCard base={base} s={tested.s} trace={tested.trace} athlete={athlete} plan={plan} err={q("testerr")} /> : null);
   const extraTime = others.reduce((t, x) => t + (x.time || 0), 0);
@@ -527,7 +531,8 @@ export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace 
   const fuel = fuelFor(w);
   // A ride that didn't count for the open workout: show it, its card has "Add to plan".
   const openOthers = !done && others.some((x) => x.kind === "ride" && !x.commute);
-  const Tab = ({ v, children }: { v: Moment; children: Child }) => <label for={`v-${v}`}>{children}</label>;
+  const completed = { morning: !!(c?.feel || c?.sick), before: done, after: done && !unrated(plan, today).length };
+  const Tab = ({ v, children }: { v: Moment; children: Child }) => <label for={`v-${v}`}>{children}{completed[v] ? <span aria-label="completed"> ✓</span> : null}</label>;
   const a = s.actual;
   return wattsPage(
     base,
@@ -577,6 +582,7 @@ export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace 
           ]}
         />
         {snap && r && !ask ? <GarminBy text={GARMIN_READY} /> : null}
+        <FuelNote w={w} />
         {done || run || !plan.rideIn ? null : <PlaceRow plan={plan} s={s} base={base} fromToday />}
         {s.start && !done ? (
           <form method="post" action={`${base}/test`} class="cardfoot">
@@ -621,14 +627,16 @@ export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace 
         )}
       </section>
 
-      <Note />
+      {(["morning", "before", "after"] as Moment[]).map(phase => (
+        <section class={`v-${phase}`}><Note phase={phase} /></section>
+      ))}
       <Lesson />
 
       <section class="v-morning">
         <ReadyExtras />
       </section>
       <section class="v-before">
-        <WorkoutFolds w={w} units={u} />
+        <WorkoutFolds w={w} units={u} fuel={false} />
         {s.status === "planned" ? (
           // One button: the day page's "Change this ride" part (move, swap, shorter...).
           <div class="cardfoot">

@@ -19,7 +19,7 @@ import { goalName, PHASES, weekLoad, weekTime } from "./plan.js";
 import { isRunGoal } from "./methods.js";
 import { workoutById } from "./workouts.js";
 import { FEELINGS, freshOffer, isStrengthDay, isWeeklyStrength } from "./adapt.js";
-import { noteStale, sleepMessage, waitingForSleep } from "./daily.js";
+import { noteStale, phaseNotes, sleepMessage, waitingForSleep } from "./daily.js";
 import { gymDone, gymOn } from "./gym.js";
 import { fuelFor } from "./fuel.js";
 import { icuStats, miniStats } from "./readypage.js";
@@ -156,6 +156,7 @@ export function todayData({ thr, ftp, athlete, trace = null, liftTrace = null, d
     day: dayLabel(today, { weekday: "long", day: "numeric", month: "long" }),
     updating,
     check,
+    ...(workout && !waiting && plan.note?.date === today ? { notesByMoment: phaseNotes(plan, today) } : {}),
     moment: s ? momentOf(plan, s, today, hourIn(athlete?.timezone)) : null,
     ready,
     workout,

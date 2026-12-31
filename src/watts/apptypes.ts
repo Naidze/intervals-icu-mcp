@@ -111,6 +111,7 @@ export interface TodayData {
   /** New rides or sleep may have come in: ask /api/v1/check once. */
   check: boolean;
   moment: Moment | null;
+  notesByMoment?: Partial<Record<Moment, NonNullable<TodayData["note"]>>>;
   ready: {
     title: string;
     text: string;

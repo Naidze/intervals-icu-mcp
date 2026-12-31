@@ -1865,7 +1865,17 @@ assert(aip.readiness.aiTries === 1 && html.includes("It will try again in a few 
   // a change on a day page after today's note: the note is written again in the background
   let pn = JSON.parse(store.get("watts:plan"));
   const tdN = pn.readiness.date;
-  const { noteSig, noteStale } = await import("./src/watts/daily.js");
+  const { noteSig, noteStale, noteFor, phaseNotes } = await import("./src/watts/daily.js");
+  const session = { date: tdN, workoutId: "test", status: "planned" };
+  const phases = { weeks: [{ sessions: [session] }], readiness: { date: tdN } };
+  phases.note = noteFor(phases, tdN, "Morning advice");
+  phases.readiness.checkin = { feel: 4 };
+  phases.note = noteFor(phases, tdN, "Ride advice");
+  session.status = "done";
+  phases.note = noteFor(phases, tdN, "Recap");
+  const notes = phaseNotes(phases, tdN);
+  assert(notes.morning.text === "Morning advice" && notes.before.text === "Ride advice" && notes.after.text === "Recap", "each Today tab keeps its own coach note");
+  assert(!Object.keys(phaseNotes(phases, addDaysT(tdN, 1))).length, "yesterday's notes stay off Today");
   pn.note = { date: tdN, text: "Old note about the old plan.", v: 3, sig: noteSig(pn, tdN) };
   store.set("watts:plan", JSON.stringify(pn));
   const skipDay = allSessions(pn).find((x) => x.date > tdN && x.date < addDaysT(tdN, 7) && x.status === "planned");
@@ -5255,11 +5265,12 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
 }
 // Fueling line (fuel.ts) and the race countdown (planpages.tsx raceOutlook).
 {
-  assert(fuelFor({ duration: 45 * 60, if: 0.9 }) === null, "fuel: nothing for a short ride");
+  assert(fuelFor({ duration: 56 * 60, if: 0.9 }).before, "fuel: snack for short hard rides");
+  assert(/Water/.test(fuelFor({ duration: 25 * 60 }).text), "fuel: hydration for short easy rides");
   assert(/plenty/.test(fuelFor({ duration: 75 * 60, if: 0.65 }).text), "fuel: an easy hour and a bit: a bottle");
   assert(/30-60 g/.test(fuelFor({ duration: 75 * 60, if: 0.85 }).text) && fuelFor({ duration: 75 * 60, if: 0.85 }).before, "fuel: a hard 75 min: 30-60 g and a meal before");
   assert(/60-90 g/.test(fuelFor({ duration: 180 * 60, if: 0.66 }).text), "fuel: a 3 h ride: 60-90 g per hour");
-  assert(fuelFor({ duration: 60 * 60, if: 0.8, sport: "run" }) === null && /30-45 g/.test(fuelFor({ duration: 90 * 60, sport: "run" }).text), "fuel: runs from 75 min, less per hour");
+  assert(fuelFor({ duration: 60 * 60, if: 0.8, sport: "run" }).text.includes("water") && /30-45 g/.test(fuelFor({ duration: 90 * 60, sport: "run" }).text), "fuel: runs from 75 min, less per hour");
   const p = JSON.parse(JSON.stringify(plan));
   const day = p.weeks[1].start;
   p.readiness = { date: day, ctl: 40, atl: 45 };
