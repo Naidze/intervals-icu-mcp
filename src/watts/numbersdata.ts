@@ -33,25 +33,29 @@ const PAINT: Record<string, Paint> = {
   sleepband: "z2", actband: "z3", stressband: "z5", restband: "z1",
 };
 const paint = (cls: string): Paint | undefined => PAINT[cls] || (/^z[1-7]$/.test(cls) ? (cls as Paint) : undefined);
-interface Hov { x: number; t: string; r: (string | number)[][] }
-const points = (of: Hov[]): ChartData["points"] => of.map((p) => ({ x: r4(p.x), title: p.t, rows: p.r.map(([name, value, cls]) => ({ name: String(name), value: String(value), ...(paint(String(cls)) ? { paint: paint(String(cls)) } : {}) })) }));
+interface Hov { x: number; until?: number; t: string; r: (string | number)[][] }
+const points = (of: Hov[]): ChartData["points"] => of.map((p) => ({ x: r4(p.x), ...(p.until != null ? { until: r4(p.until) } : {}), title: p.t, rows: p.r.map(([name, value, cls]) => ({ name: String(name), value: String(value), ...(paint(String(cls)) ? { paint: paint(String(cls)) } : {}) })) }));
 const chart = (c: ChartData): Block => ({ kind: "chart", chart: c });
 const small = (text: string): Block => ({ kind: "small", text });
 const ends = (from: string, to: string): ChartData["under"] => [{ x: 0, text: from }, { x: 1, text: to }];
 
 // ---- readiness ----
 
-function bodyBattery(bb: any): Block {
+function bodyBattery(bb: any): Block[] {
   const f = bbFrame(bb);
   const TINT: Record<string, number> = { sleepband: 0.12, actband: 0.16, stressband: 0.16, restband: 0.18 };
-  return chart({
+  const graph = chart({
     label: BB_LABEL, height: 190, wide: true, head: { text: BB_LABEL },
     boxes: f.events.map((e) => ({ x0: r4(e.x0), x1: r4(e.x1), y0: 0, y1: 1, paint: PAINT[e.band], alpha: TINT[e.band] })),
     lines: [{ pieces: [smoothPoints(bb.points, (m) => m / BB_SPAN, (v) => v * 0.0084).map(([x, y]): [number, number] => [r4(x), r4(y)])], paint: "z2", width: 2.5, fill: 0.85 }],
     tags: f.events.flatMap((e) => (e.label ? [{ x: e.label.left / 100, y: 0.965, text: e.label.text, paint: PAINT[e.band], edge: "start" as const }] : [])),
     under: f.hours.map((h) => ({ x: r4(h.x), text: h.text })),
-    points: points([...f.points.map((p) => ({ x: p.x, t: p.time, r: [["Body Battery", p.v, "z2"]] })), ...f.events.map((e) => ({ x: (e.x0 + e.x1) / 2, t: e.time, r: [[e.name, e.change, e.swatch]] }))].sort((a, b) => a.x - b.x)),
+    points: points(f.hover),
   });
+  const blocks: Block[] = [graph, { kind: "stats", of: bbStats(bb).map(([value, name, up]) => ({ value, name, ...(up ? { tone: "up" } : {}) })), line: true }];
+  if (f.events.length) blocks.push({ kind: "lines", of: f.events.map((e) => ({ name: e.name, text: e.detail, big: e.change })) });
+  if (bb.high == null) blocks.push({ kind: "note", text: BB_LATE });
+  return blocks;
 }
 // The band as thin boxes side by side, so its slopes look smooth: a graph has no shape with a sloping top and bottom, and
 // boxes are drawn by every version of the app. Four a night: the app draws none narrower than 2 points, and boxes that
@@ -142,7 +146,7 @@ export function readinessData(ctx: { env: Env; owner?: any; athlete?: any }, pla
     blocks: [
       ...(reasons.length ? [{ kind: "reasons", of: reasons.map((x: any) => ({ text: x.text, good: !(x.delta < 0) })) } as Block] : []),
       ...(night ? [{ kind: "row", text: night.text, button: night.button, send: { do: "night", ignore: night.ignore ? 1 : 0, wait: BUSY_NIGHT.join("\n") } } as Block] : []),
-      ...(bb ? [bodyBattery(bb), { kind: "stats", of: bbStats(bb).map(([value, name, up]) => ({ value, name, ...(up ? { tone: "up" } : {}) })), line: true } as Block, ...(bb.high == null ? [{ kind: "note", text: BB_LATE } as Block] : [])] : []),
+      ...(bb ? bodyBattery(bb) : []),
       ...(rows ? [{ kind: "heading", title: "What it's made of" } as Block, ...rows.map((x) => readyRow(x, to))] : []),
       ...(snap
         ? [{ kind: "fold", name: "About these numbers", hint: "Estimates", inside: [...(bb ? [small(BB_NOTE.replace("Point at it", "Touch it") + (kinds.length ? ` Shaded: ${kinds.length > 1 ? `${kinds.slice(0, -1).join(", ")} and ${kinds[kinds.length - 1]}` : kinds[0]}${bbKeyEnd(kinds.length)}` : ""))] : []), small(SRC)] } as Block]

@@ -63,7 +63,7 @@ function One({ b, first, ...acts }: { b: Block; first: boolean } & Acts) {
       return (
         <>
           {b.of.map((x, i) => (
-            <View key={x.name} accessible style={{ flexDirection: "row", gap: 16, paddingTop: i ? 12 : 0, paddingBottom: i < b.of.length - 1 ? 12 : 0, borderTopWidth: i ? 1 : 0, borderTopColor: t.line }}>
+            <View key={i} accessible style={{ flexDirection: "row", gap: 16, paddingTop: i ? 12 : 0, paddingBottom: i < b.of.length - 1 ? 12 : 0, borderTopWidth: i ? 1 : 0, borderTopColor: t.line }}>
               <View style={{ flex: 1 }}>
                 <T kind="strong" style={{ fontSize: 16, fontWeight: "700" }}>{x.name}{x.beside ? <T kind="small" style={{ fontWeight: "400" }}>{"  "}{x.beside}</T> : null}</T>
                 <T kind="small" style={{ fontSize: 14, lineHeight: 21, marginTop: 2 }}>{x.text}</T>

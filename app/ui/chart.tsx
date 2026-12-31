@@ -30,7 +30,13 @@ export function Chart({ c }: { c: ChartData }) {
   const see = (px: number) => {
     const { w, points } = now.current;
     clearTimeout(gone.current);
-    if (w && points.length) setAt(points.reduce((best, p, i) => (Math.abs(p.x * w - px) < Math.abs(points[best].x * w - px) ? i : best), 0));
+    if (!w || !points.length) return;
+    if (points[0].until != null) {
+      const index = points.findIndex((p) => px < p.until! * w);
+      setAt(index < 0 ? points.length - 1 : index);
+      return;
+    }
+    setAt(points.reduce((best, p, i) => (Math.abs(p.x * w - px) < Math.abs(points[best].x * w - px) ? i : best), 0));
   };
   const leave = () => {
     clearTimeout(gone.current);
@@ -86,7 +92,7 @@ export function Chart({ c }: { c: ChartData }) {
               {read.rows.map((r) => (
                 <View key={r.name} style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
                   {r.paint ? <View style={{ width: 9, height: 9, borderRadius: 3, backgroundColor: color(r.paint) }} /> : null}
-                  <T kind="small">{r.name}</T>
+                  <T kind="small" style={{ flexShrink: 1 }}>{r.name}</T>
                   <T kind="small" color={t.ink} style={{ fontWeight: "700" }}>{r.value}</T>
                 </View>
               ))}

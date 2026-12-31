@@ -143,59 +143,105 @@ export function bbFrame(bb: any) {
   // only the sleep window and the activity list's rides.
   const list: any[] = (bb.ev || []).filter((e: any[]) => BB_EV[e[0]] && e[2] > 0 && e[1] < span);
   if (!list.some((e) => e[0] === "sleep") && bb.sleep && bb.sleep[1] > 0) list.push(["sleep", bb.sleep[0], bb.sleep[1], bb.overnight]);
-  for (const a of bb.acts || []) if (a[1] > 0 && a[0] < span && !list.some((e) => e[0] === "activity" && e[1] < a[1] && e[2] > a[0])) list.push(["activity", a[0], a[1], null]);
+  // Keep the activity details even when Garmin supplied a separate charge/drain event.
+  const activities = new Map<any[], string[]>();
+  for (const [from, to, type, title] of bb.acts || []) {
+    if (to <= 0 || from >= span || to <= from) continue;
+    let event = list.find((e) => e[0] === "activity" && e[1] < to && e[2] > from);
+    if (!event) {
+      event = ["activity", from, to, null];
+      list.push(event);
+    }
+    const sport = type?.trim().toLowerCase().replaceAll("_", " ").replace(/^./, (c: string) => c.toUpperCase());
+    if (!activities.has(event)) activities.set(event, [sport, title?.trim()]);
+  }
   list.sort((a, b) => a[1] - b[1]);
   // Labels over each band ("Sleep +65", "−13") in % of the width, pushed apart so close ones don't overlap.
   let lastEnd = -Infinity;
-  const events = list.map(([kind, from, to, change]) => {
-    const [band, name, swatch] = BB_EV[kind], x0 = at(from), x1 = at(to);
+  const events = list.map((event) => {
+    const [kind, from, to, change] = event;
+    const [sport, title] = activities.get(event) || [];
+    const [band, fallback, swatch] = BB_EV[kind], x0 = at(from), x1 = at(to);
+    const name = sport || title || fallback;
+    const duration = to - from < 60 ? `${to - from}m` : hm(to - from);
+    const time = `${clockAt(bb.start + from * 60e3)}–${clockAt(bb.start + to * 60e3)}`;
+    const detail = [title && title.toLowerCase() !== name.toLowerCase() ? title : "", time, duration].filter(Boolean).join(" · ");
     const txt = kind === "sleep" || kind === "nap" ? `${name}${change != null ? " " + signed(change) : ""}` : change ? signed(change) : "";
     const w = txt.length * 2;
     let l = Math.min(99 - w, Math.max(1, ((x0 + x1) / 2) * 100 - w / 2));
     if (l < lastEnd + 1) l = lastEnd + 1;
     const fits = !!txt && l + w <= 100;
     if (fits) lastEnd = l + w;
-    return { kind: kind as string, band, name, swatch, x0, x1, label: fits ? { text: txt, left: r1(l) } : null, time: `${clockAt(bb.start + from * 60e3)}–${clockAt(bb.start + to * 60e3)}`, change: change != null ? signed(change) : "–" };
+    return { kind: kind as string, band, name, swatch, x0, x1, label: fits ? { text: txt, left: r1(l) } : null, time, detail, duration, change: change != null ? signed(change) : "" };
   });
   // Hour labels every 6 h at whole local hours; one too close to an edge is left out.
   const hours: { x: number; text: string }[] = [];
   const firstH = Math.ceil(((bb.start / 60e3) % 1440) / 360) * 360 - ((bb.start / 60e3) % 1440);
   for (let m = firstH; m <= span; m += 360) if (m > 70 && m < span - 70) hours.push({ x: m / span, text: clockAt(bb.start + m * 60e3).slice(0, 2) + ":00" });
   const points = (bb.points as number[][]).map(([m, v]) => ({ x: m / span, v, time: clockAt(bb.start + m * 60e3) }));
-  return { events, hours, points };
+  // Split the nearest-reading regions at every band edge. Even a short event between
+  // two readings gets its full width, without assigning a made-up level to it.
+  const cuts = new Set([0, 1, ...events.flatMap((e) => [e.x0, e.x1])]);
+  for (let i = 1; i < points.length; i++) cuts.add((points[i - 1].x + points[i].x) / 2);
+  const edges = [...cuts].sort((a, b) => a - b);
+  let nearest = 0;
+  const hover = edges.slice(1).flatMap((until, i) => {
+    const left = edges[i], mid = (left + until) / 2;
+    while (nearest + 1 < points.length && (points[nearest].x + points[nearest + 1].x) / 2 < mid) nearest++;
+    const p = points[nearest], active = events.filter((e) => e.x0 <= mid && mid < e.x1);
+    const r = active.map((e) => [e.name, e.change || e.duration, e.swatch]);
+    if (p && active.every((e) => e.x0 <= p.x && p.x < e.x1)) {
+      r.unshift(["Body Battery", String(p.v), "z2"]);
+      return [{ x: Math.max(left, Math.min(until, p.x)), until, t: p.time, r }];
+    }
+    return active.length ? [{ x: mid, until, t: active[0].time, r }] : [];
+  });
+  return { events, hours, hover };
 }
 export const BB_LABEL = "Body Battery, last 24 hours";
 // The big graph at the top: Body Battery over the last 24 hours, edge to edge on a phone. The drawing stretches to the
 // width; its labels (events above, hours below) are HTML, so they keep their size.
 function BbGraph({ bb }: { bb: any }) {
-  const { events, hours, points } = bbFrame(bb), x = (m: number) => r1((m / BB_SPAN) * W);
+  const { events, hours, hover } = bbFrame(bb), x = (m: number) => r1((m / BB_SPAN) * W);
   const curve = smoothCurve(bb.points, x, (v) => 100 - v * 0.84);
   const area = `M${x(bb.points[0][0])},100 L${curve} L${x(bb.points[bb.points.length - 1][0])},100 Z`;
-  // Hover: each of Garmin's points, and each event with its time and charge or drain.
-  const hov = [...points.map((p) => ({ x: p.x, t: p.time, r: [["Body Battery", String(p.v), "z2"]] })), ...events.map((e) => ({ x: (e.x0 + e.x1) / 2, t: e.time, r: [[e.name, e.change, e.swatch]] }))].sort((a, b) => a.x - b.x);
   return (
-    <div class="bbgraph" id="bb">
-      <p class="note">{BB_LABEL}</p>
-      <Hover pts={hov}>
-        <svg viewBox={`0 0 ${W} 100`} preserveAspectRatio="none" role="img" aria-label="Body Battery over the last 24 hours">
-          <defs>
-            <linearGradient id="bbg" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0" class="bbg0" />
-              <stop offset="1" class="bbg1" />
-            </linearGradient>
-          </defs>
-          {events.map((e) => <rect x={r1(e.x0 * W)} y="0" width={Math.max(2, r1(r1(e.x1 * W) - r1(e.x0 * W)))} height="100" class={e.band} />)}
-          <path d={area} fill="url(#bbg)" />
-          <path d={`M${curve}`} class="bbline" />
-        </svg>
-        {events.map((e) => (e.label ? <b class={`ev-${e.kind}`} style={`left:${e.label.left}%`}>{e.label.text}</b> : null))}
-      </Hover>
-      <div class="bbx" aria-hidden="true">
-        {hours.map((h) => (
-          <span style={`left:${r1(h.x * 100)}%`}>{h.text}</span>
-        ))}
+    <>
+      <div class="bbgraph" id="bb">
+        <p class="note">{BB_LABEL}</p>
+        <Hover pts={hover}>
+          <svg viewBox={`0 0 ${W} 100`} preserveAspectRatio="none" role="img" aria-label="Body Battery over the last 24 hours">
+            <defs>
+              <linearGradient id="bbg" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" class="bbg0" />
+                <stop offset="1" class="bbg1" />
+              </linearGradient>
+            </defs>
+            {events.map((e) => <rect x={r1(e.x0 * W)} y="0" width={Math.max(2, r1(r1(e.x1 * W) - r1(e.x0 * W)))} height="100" class={e.band} />)}
+            <path d={area} fill="url(#bbg)" />
+            <path d={`M${curve}`} class="bbline" />
+          </svg>
+          {events.map((e) => (e.label ? <b class={`ev-${e.kind}`} style={`left:${e.label.left}%`}>{e.label.text}</b> : null))}
+        </Hover>
+        <div class="bbx" aria-hidden="true">
+          {hours.map((h) => (
+            <span style={`left:${r1(h.x * 100)}%`}>{h.text}</span>
+          ))}
+        </div>
       </div>
-    </div>
+      <HeroStats items={bbStats(bb).map(([v, k, up]) => [v, k, up ? "gpos" : ""])} />
+      {events.length ? (
+        <ul class="bbevents" aria-label="Body Battery events">
+          {events.map((e) => (
+            <li>
+              <i class={`ev-${e.kind}`} />
+              <div><strong>{e.name}</strong><small>{e.detail}</small></div>
+              {e.change && <strong>{e.change}</strong>}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </>
   );
 }
 /** The kinds of band the chart shows, for the note's key. */
@@ -623,7 +669,6 @@ export function readinessPage({ base, athlete, env, owner }: { base: string; ath
       {bb ? (
         <>
           <BbGraph bb={bb} />
-          <HeroStats items={bbStats(bb).map(([v, k, up]) => [v, k, up ? "gpos" : ""])} />
           {bb.high == null ? <p class="note">{BB_LATE}</p> : null}
         </>
       ) : null}

@@ -56,7 +56,8 @@ export const Hover = ({ pts, children }: { pts: unknown[]; children?: Child }) =
 export const HOVER_JS = `window.wnHover=function(){document.querySelectorAll('.hov').forEach(function(w){if(w.dataset.on)return;w.dataset.on='1';
 var pts=JSON.parse(w.dataset.pts||'[]'),line=w.querySelector('.hov-line'),tip=w.querySelector('.hov-tip'),svg=w.querySelector('svg,.plot');if(!pts.length||!svg)return;
 function show(e){var b=svg.getBoundingClientRect(),f=(e.clientX-b.left)/b.width,best=0;
-for(var i=1;i<pts.length;i++)if(Math.abs(pts[i].x-f)<Math.abs(pts[best].x-f))best=i;
+if(pts[0].until!=null){while(best+1<pts.length&&f>=pts[best].until)best++;}
+else for(var i=1;i<pts.length;i++)if(Math.abs(pts[i].x-f)<Math.abs(pts[best].x-f))best=i;
 var p=pts[best],px=p.x*b.width,wb=w.getBoundingClientRect();
 line.hidden=false;line.style.left=(b.left-wb.left+px)+'px';
 tip.innerHTML='';var h=document.createElement('b');h.textContent=p.t;tip.appendChild(h);
