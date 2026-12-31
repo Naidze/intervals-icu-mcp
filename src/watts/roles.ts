@@ -2,7 +2,18 @@
 
 import { isFocused } from "./plan.js";
 import { isCheck } from "./starttest.js";
-import type { Session } from "../types.js";
+import { ABILITY } from "./profile.js";
+import { workoutById } from "./workouts.js";
+import type { Plan, Session } from "../types.js";
+
+export function focusNote(plan: Plan, s: Session) {
+  if (!isFocused(s)) return "";
+  const target = ABILITY[s.focus.id ?? plan.focus?.id];
+  if (!target) return "";
+  if (s.status === "done") return `You completed the suggested workout for ${target.about}.`;
+  const noun = target.sport === "run" ? "run" : "ride";
+  return `This one trains your weak spot, ${target.about}. It took the place of ${workoutById(s.focus.from)?.name || `another key ${noun}`}.`;
+}
 
 const ROLE: Record<string, string> = { quality: "Key session", long: "Long ride", easy: "Easy", endurance: "Endurance", openers: "Openers", test: "FTP test" };
 const RUN_ROLE: Record<string, string> = { ...ROLE, long: "Long run", endurance: "Easy", openers: "Shakeout", test: "Threshold test" };

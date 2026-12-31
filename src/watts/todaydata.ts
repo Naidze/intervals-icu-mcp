@@ -26,7 +26,7 @@ import { icuStats, miniStats } from "./readypage.js";
 import { nightLeftOut, readyTier } from "./cards.js";
 import { GARMIN_PART, GARMIN_READY } from "./garmincredit.js";
 import { asksFirst, SLEPT } from "./wear.js";
-import { roleSport } from "./roles.js";
+import { focusNote, roleSport } from "./roles.js";
 import { barHeights, doneLine, tight, weekDays } from "./pageparts.js";
 import { BUSY_DAILY } from "./planpages.js";
 import { adaptedWhy, aiWhy, BAND, busyRefresh, dayOff, hourIn, longerToday, momentOf, timeIn, unrated } from "./todaypage.js";
@@ -161,7 +161,7 @@ export function todayData({ thr, ftp, athlete, trace = null, liftTrace = null, d
     day: dayLabel(today, { weekday: "long", day: "numeric", month: "long" }),
     updating,
     check,
-    ...(workout && !waiting && plan.note?.date === today ? { notesByMoment: phaseNotes(plan, today) } : {}),
+    ...(workout && !waiting && plan.note?.date === today ? { notesByMoment: phaseNotes(plan, today, done ? focusNote(plan, s) : "") } : {}),
     moment: s ? momentOf(plan, s, today, hourIn(athlete?.timezone)) : null,
     ready,
     workout,
@@ -170,7 +170,7 @@ export function todayData({ thr, ftp, athlete, trace = null, liftTrace = null, d
     rate: [...unrated(plan, today), ...unrated(plan, today, true)].map((x) => ({ text: `How hard was ${nameOf(x.workoutId)}?`, day: x.date === today ? "Today" : x.date === addDays(today, -1) ? "Yesterday" : dayLabel(x.date), send: { do: "rpe", date: x.date } })),
     note: waiting ? { text: sleepMessage, stale: false, waiting: true }
       : noteStale(plan, today) ? { text: "Coach is reviewing your updated plan…", stale: true }
-      : plan.note?.date === today ? { text: plainDates(plan.note.text, today), stale: false } : null,
+      : plan.note?.date === today ? { text: [plainDates(plan.note.text, today), done && focusNote(plan, s)].filter(Boolean).join(" "), stale: false } : null,
     others: othersOn({ thr, traces: liftTrace }, plan, today),
     // A ride that could count for the open workout is shown, and so is the session of a day without one; the rest stays folded.
     also: alsoRow(plan, today, (x) => (s ? !done && x.kind === "ride" && !x.commute : !x.commute)),

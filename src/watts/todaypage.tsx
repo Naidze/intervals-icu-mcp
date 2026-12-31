@@ -35,7 +35,7 @@ import { ZonesFold } from "./zonescard.js";
 import { asksFirst, noNumbers } from "./wear.js";
 import { scoreClass, scoreText } from "./score.js";
 import { AvailabilityPrompt, AI_FLASH, BUSY_DAILY } from "./planpages.js";
-import { roleSport } from "./roles.js";
+import { focusNote, roleSport } from "./roles.js";
 import type { Moment } from "./apptypes.js";
 import type { Day } from "../types.js";
 import { GARMIN_PART, GARMIN_READY, GarminBy } from "./garmincredit.js";
@@ -397,9 +397,10 @@ export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace 
     }
     setTimeout(check,delay);
   })();`;
-  const notes = phaseNotes(plan, today);
+  const completion = done ? focusNote(plan, s) : "";
+  const notes = phaseNotes(plan, today, completion);
   const Note = ({ phase }: { phase?: Moment }) => {
-    const note = phase ? notes[phase] : plan.note?.date === today ? { text: plainDates(plan.note.text, today), stale } : null;
+    const note = phase ? notes[phase] : plan.note?.date === today ? { text: [plainDates(plan.note.text, today), completion].filter(Boolean).join(" "), stale } : null;
     const pending = waiting ? !phase || phase === "morning" : note?.stale;
     return pending || (!waiting && note) ? (
       <div class="cnote">

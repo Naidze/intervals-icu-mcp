@@ -195,7 +195,7 @@ function Races({ list, ready }: { list: RaceTime[]; ready: boolean }) {
 
 const everyText = (n: number) => (n === 2 ? "Every two or three weeks" : "About once a month");
 
-interface Swap { day: string; name: string; was: string; path: string }
+interface Swap { day: string; name: string; was: string; completion?: string; path: string }
 /** The card about the plan: what trains the weak spot, or could. note: under the list. */
 export interface FocusPart { title: string; lead: string; swaps: Swap[]; note: string; forms: { id: string; text: string; button: string }[]; link: { text: string; button: string; path: string } | null }
 export function focusPart(plan: Plan | null, p: ProfileBase | null, today: Day, run: boolean): FocusPart | null {
@@ -205,12 +205,20 @@ export function focusPart(plan: Plan | null, p: ProfileBase | null, today: Day, 
   if (isRunGoal(plan.goal) !== run) return null; // a plan trains one sport
   const on = plan.focus && ABILITY[plan.focus.id];
   if (on) {
-    const next = allSessions(plan).filter((s) => isFocused(s) && s.status === "planned" && s.date >= today).slice(0, 3).map((s) => ({ date: s.date, from: s.focus.from, to: s.workoutId }));
+    const sessions = allSessions(plan).filter((s) => isFocused(s) && (!s.focus.id || s.focus.id === on.id));
+    const done = sessions.filter((s) => s.status === "done" && s.date <= today).sort((a, b) => b.date.localeCompare(a.date));
+    const next = sessions.filter((s) => s.status === "planned" && s.date >= today).slice(0, 3).map((s) => ({ date: s.date, from: s.focus.from, to: s.workoutId }));
+    const swaps = next.map(swap((c) => `/day/${c.date}`));
+    const latest = done[0];
+    if (latest) swaps.unshift({
+      day: dShort(latest.date), name: workoutById(latest.workoutId)?.name || "", path: `/day/${latest.date}`, was: "",
+      completion: done.length === 1 ? `✓ Completed for ${on.name.toLowerCase()}` : `✓ Latest of ${done.length} completed for ${on.name.toLowerCase()}`,
+    });
     return {
       ...none,
       title: "In your plan",
       lead: `${everyText(plan.focus!.every)} one key ${one} trains ${on.about}.`,
-      swaps: next.map(swap((c) => `/day/${c.date}`)),
+      swaps,
       note: next.length ? "" : `No more of these ${one}s are coming up in this plan.`,
       forms: [...(weak && weak.id !== on.id ? [{ id: weak.id, text: `Your weak spot is now ${weak.about}.`, button: "Switch to it" }] : []), { id: "", text: `The ${one}s from before come back.`, button: "Take them out" }],
     };
@@ -245,7 +253,7 @@ function PlanCard({ base, of }: { base: string; of: FocusPart | null }) {
                 <span>{c.day}</span>
                 <div>
                   <a href={base + c.path}>{c.name}</a>
-                  <small>instead of {c.was}</small>
+                  <small>{c.completion || `instead of ${c.was}`}</small>
                 </div>
               </li>
             ))}

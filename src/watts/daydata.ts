@@ -16,10 +16,8 @@ import { gymCards } from "./gymdata.js";
 import { alternatives, canSwitchSport, makeUpDay, moveTargets, sessionAt } from "./manage.js";
 import { isRunGoal } from "./methods.js";
 import { placeOn, rideByOn, thrOn } from "./place.js";
-import { isFocused } from "./plan.js";
-import { roleSport } from "./roles.js";
+import { focusNote, roleSport } from "./roles.js";
 import { weekOf } from "./planweeks.js";
-import { ABILITY } from "./profile.js";
 import { sportOf, unitsOf } from "./sport.js";
 import { aboutFor, workoutById } from "./workouts.js";
 import { alsoRow, othersOn, placeChoice, workoutData } from "./workoutdata.js";
@@ -97,7 +95,8 @@ export function dayData({ ftp, thr = ftp, trace = null, athlete = null, liftTrac
       ...(nth ? [{ value: `${nth} of ${rides.length}`, name: `${run ? "Runs" : "Rides"} ${week === weekOf(plan, today) ? "this" : "that"} week` }] : []),
     ],
   };
-  if (isFocused(s) && ABILITY[plan.focus?.id]) out.notes.push(`This one trains your weak spot, ${ABILITY[plan.focus.id].about}. It took the place of ${workoutById(s.focus.from)?.name || `another key ${noun}`}.`);
+  const reason = focusNote(plan, s);
+  if (reason) out.notes.push(reason);
   if (hasOriginal && !open) out.notes.push(`Originally ${original}.`);
   if (done) {
     if (debrief) go("Go deeper", "Your coach has these numbers.", "Ask", askHref("", date));

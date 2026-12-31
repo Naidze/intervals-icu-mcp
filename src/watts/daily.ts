@@ -390,14 +390,14 @@ function legacyPhase(plan: Plan, today: Day): Phase {
   return planned && notePhase(plan, today) === "after" ? "before" : notePhase(plan, today);
 }
 
-export function phaseNotes(plan: Plan, today: Day) {
+export function phaseNotes(plan: Plan, today: Day, completion = "") {
   const notes: Partial<Record<Phase, { text: string; stale: boolean }>> = {};
   const n = plan.note;
   if (n?.date !== today) return notes;
   const phase = n.phase ?? legacyPhase(plan, today);
   for (const key of ["morning", "before", "after"] as const) {
     const text = n.phases?.[key] ?? (key === phase ? n.text : undefined);
-    if (text) notes[key] = { text: plainDates(text, today), stale: false };
+    if (text) notes[key] = { text: [plainDates(text, today), key === "after" && completion].filter(Boolean).join(" "), stale: false };
   }
   if (noteStale(plan, today)) notes[notePhase(plan, today)] = { text: "Coach is reviewing your updated plan…", stale: true };
   return notes;

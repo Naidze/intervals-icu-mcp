@@ -287,7 +287,7 @@ const focusCard = (f: FocusPart): Block[] => [
     kind: "card",
     inside: [
       ...(f.lead ? [{ kind: "text", text: f.lead } as Block] : []),
-      ...(f.swaps.length ? [{ kind: "swaps", of: f.swaps.map((s) => ({ day: s.day, name: s.name, text: `instead of ${s.was}`, open: s.path })) } as Block] : []),
+      ...(f.swaps.length ? [{ kind: "swaps", of: f.swaps.map((s) => ({ day: s.day, name: s.name, text: s.completion || `instead of ${s.was}`, open: s.path })) } as Block] : []),
       ...(f.note ? [small(f.note)] : []),
       ...f.forms.map((x): Block => ({ kind: "row", text: x.text, button: x.button, ...(x.id ? { main: true } : {}), send: { do: "focus", id: x.id, wait: BUSY_FOCUS.join("\n") } })),
       ...(f.link ? [{ kind: "row", text: f.link.text, button: f.link.button, open: f.link.path } as Block] : []),
