@@ -224,6 +224,9 @@ for (const [id, sport, thr] of [["ss-2x20", "ride", { ftp: 250 }], ["ss-2x20", "
   assert(r.head.title === alt.name && r.message && words(r) && r.offers[0].send.workout === next[0].workoutId, "swapped, with a way back");
   r = await act(d1, r.offers[0].send);
   assert(r.head.title === name && !r.offers.length, "and back");
+  r = await act(d1, { do: "mobility" });
+  assert(at(d1).instead?.kind === "mobility" && r.actions[0].send.do === "unskip", "replace a planned workout with mobility from its day");
+  r = await act(d1, r.actions[0].send);
   r = await act(d1, { do: "skip" });
   assert(at(d1).status === "skipped" && r.actions[0].send.do === "unskip" && !r.swap.length, "skipped: only bringing it back is left");
   r = await act(d1, r.actions[0].send);

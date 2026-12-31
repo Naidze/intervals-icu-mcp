@@ -698,7 +698,7 @@ assert(allSessions(dp).find((x) => x.date === target.date).status === "skipped",
 {
   const sd = allSessions(dp).find((x) => x.date > tdy && x.status === "planned" && x.eventId != null);
   html = await (await req("/watts-next/day/" + sd.date)).text();
-  assert(html.includes('value="strength"') && html.includes("Make this a strength day"), "day page offers making it a strength day");
+  assert(html.includes('value="strength"') && html.includes("Strength instead") && html.includes("Mobility instead") && html.includes("Add mobility after this ride"), "day page offers making it a strength day");
   const nDel2 = calls.filter((c) => c.init.method === "DELETE").length;
   r = await post("/watts-next/day/" + sd.date, { action: "strength" });
   dp = JSON.parse(store.get("watts:plan"));
@@ -772,6 +772,8 @@ assert(allSessions(dp).find((x) => x.date === target.date).status === "skipped",
   r = await post("/watts-next/day/" + s.date, { action: "run", back: "today" });
   dp = JSON.parse(store.get("watts:plan"));
   assert(r.headers.get("location").endsWith("/watts-next/") && wk(allSessions(dp).find((x) => x.date === s.date)).sport === "run", "the button puts the run on the plan");
+  html = await (await req("/watts-next/day/" + s.date)).text();
+  assert(html.includes("Ride instead") && html.includes("Mobility instead") && html.includes("Add mobility after this run") && html.includes("s=mobility&amp;for=" + s.date), "a run offers both replacement and same-day mobility");
   store.set("watts:plan", keep);
   dp = JSON.parse(keep);
 }
