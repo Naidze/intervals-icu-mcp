@@ -6121,6 +6121,18 @@ const testEnv = env;
     assert(m1.tag === "today" && m1.body.includes("\nNew best: 5 min, 268 W (best since June)\n") && m1.body.includes("\nMilestone: 100 hours this year") && pushNow().day.n === 2, "done: the best and the milestone go in it: " + show(m1));
     assert(!(await rem.tellAfter(noAI, { cred: "k" }, T, after, tz, 20)) && sent.length === 2, "done: once, and nothing in it is sent again");
     assert(!(await rem.tellLater(noAI, { cred: "k" }, T, null, 20)) && sent.length === 2, "reminders: at most two a day");
+    {
+      const extras = planOf([]);
+      extras.extras = { [T]: [{ id: "g", kind: "gym", time: 1800 }, { id: "m", kind: "other", name: "Mobility" }, { id: "y", kind: "other", type: "Yoga" }] };
+      const upload = (...ids) => rem.tellAfter(noAI, { cred: "k" }, T, extras, tz, 20, new Set(ids));
+      setPush({ on: ["done"], off: ["best"] });
+      assert(await upload("g") && (await last()).title === "Strength is done" && (await last()).body === "30 min", "done: strength without a planned ride");
+      assert(await upload("m") && (await last()).title === "Mobility is done", "done: separate mobility session");
+      assert(!await upload("y"), "done: respects daily limit");
+      setPush({ on: ["done"], off: ["best"] });
+      assert(await upload("y") && (await last()).title === "Yoga is done", "done: other type");
+      assert(!await upload("y"), "done: repeated analysis is quiet");
+    }
     setPush({ on: ["mile"], off: ["best"] });
     assert((await rem.tellAfter(noAI, { cred: "k" }, T, after, tz, 20)) && (await last()).title === "100 hours this year", "milestone: alone when the others are off");
     setPush({ on: [] });

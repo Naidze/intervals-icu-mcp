@@ -41,7 +41,7 @@ export interface PushRecord {
   /** The hour of the reminder of today's workout (REMIND_AT unless picked). */
   hour?: number;
   /** How many reminders (reminders.ts) went out on a day, and whether the morning one did. */
-  day?: { date: string; n: number; morning?: true };
+  day?: { date: string; n: number; morning?: true; sessions?: string[] };
   /** What was last sent of each kind, so nothing is sent twice. */
   sent?: Partial<Record<Kind, string>>;
   /** A changed workout held back until the morning (notify.ts). */

@@ -65,7 +65,13 @@ export async function handleWebhook(request: Request, env: Env, today: (tz?: str
   // Whose activity is new or analysed again: the message about it, see reminders.ts. A new one may bring only
   // ACTIVITY_UPLOADED ("New activity uploaded"; ACTIVITY_ANALYZED is "Existing activity re-analyzed"), so either will
   // do. Nothing is sent twice.
-  const fresh = new Set<string>();
+  const fresh = new Map<string, Set<string>>();
+  function remember(key: string, event: any) {
+    if (event.type === "ACTIVITY_UPDATED") return;
+    if (!fresh.has(key)) fresh.set(key, new Set());
+    const id = event.activity?.id ?? event.activity_id;
+    if (id) fresh.get(key)!.add(String(id));
+  }
   const nights = new Map<string, any>(); // whose wellness data is new
   for (const e of body.events || []) {
     if (e?.type === "WELLNESS_UPDATED") {
@@ -82,14 +88,14 @@ export async function handleWebhook(request: Request, env: Env, today: (tz?: str
     const id = String(e.athlete_id);
     if (owner && (id === String(link?.athleteId) || id === String(owner.athleteId))) {
       jobs.set("", owner);
-      if (e.type !== "ACTIVITY_UPDATED") fresh.add("");
+      remember("", e);
     } else {
       const key = athleteKey(e.athlete_id);
       if (riders[key!]?.approved && !jobs.has(key)) {
         const rec = await riderRecord(env, key);
         if (rec && mayUseData(rec)) jobs.set(key, rec);
       }
-      if (jobs.has(key) && e.type !== "ACTIVITY_UPDATED") fresh.add(key!);
+      if (jobs.has(key)) remember(key!, e);
     }
   }
   const used = new Set([...jobs.keys(), ...nights.keys()]).size;
@@ -122,7 +128,7 @@ export async function handleWebhook(request: Request, env: Env, today: (tz?: str
           await new Promise((ok) => setTimeout(ok, AGAIN_MS));
           plan = await look();
         }
-        const sent = await tellAfter(renv, rec, day, plan, tz);
+        const sent = await tellAfter(renv, rec, day, plan, tz, undefined, fresh.get(riderId));
         console.log(`new activity: ${sent ? "message sent" : "no message to send"}`);
       } catch (e: any) {
         await report(env, "The message about a new activity", e);

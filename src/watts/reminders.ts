@@ -19,7 +19,7 @@
 
 import { intervals } from "../intervals/api.js";
 import { addDays } from "../util.js";
-import { isHard, isStrengthDay, notDue } from "./adapt.js";
+import { isHard, isStrengthDay, notDue, sessionsOn } from "./adapt.js";
 import { READY_STEPS, readyTier } from "./cards.js";
 import { checkRides, getRideTrace, nightIn, runDaily } from "./daily.js";
 import type { Moment } from "./debrief.js";
@@ -279,7 +279,7 @@ export function milestone(plan: Plan | null, acts: any[], today: Day): Part | nu
 
 // After an activity came in (the webhook): one message about the workout with everything it brought, or
 // about the best or the milestone alone when that's all there is (an extra ride, or "done" is off).
-export async function tellAfter(env: Env, owner: any, today: Day, plan: Plan | null, tz: string, hour = localHour(tz)) {
+export async function tellAfter(env: Env, owner: any, today: Day, plan: Plan | null, tz: string, hour = localHour(tz), activityIds?: Set<string>) {
   const rec = await loadPush(env);
   if (!rec.subs.length) return false;
   const s = plan && sessionAt(plan, today), key = s ? `${today}:${s.actual?.ids?.[0] || s.workoutId}` : "";
@@ -288,6 +288,20 @@ export async function tellAfter(env: Env, owner: any, today: Day, plan: Plan | n
     ? await intervals(owner.cred, `/athlete/0/activities?oldest=${addDays(today, -365)}&newest=${today}&fields=id,start_date_local,moving_time,icu_ctl`).then((acts: any) => milestone(plan, Array.isArray(acts) ? acts : [], today)).catch(() => null)
     : null;
   const newMile = mile && rec.sent?.mile !== mile.key ? mile : null;
+  // These sessions have their own activity IDs, even on a day with a scored workout.
+  let sentSession = false;
+  if (plan && wants(rec, "done") && hour >= 6 && hour < 23) {
+    const sessions = sessionsOn(plan, today);
+    // Without an event ID, only consider the latest activity to avoid replaying earlier sessions.
+    const candidates = activityIds?.size ? sessions.filter(x => activityIds.has(String(x.id))) : sessions.slice(-1);
+    for (const x of candidates) {
+      if (!x.id || (x.kind !== "gym" && x.kind !== "other")) continue;
+      const name = x.name || (x.kind === "gym" ? "Strength" : x.type || "Session");
+      const body = [x.time && mins(x.time), x.load && `${x.load} TSS`, x.hr && `${x.hr} bpm avg`].filter(Boolean).join(", ");
+      const msg = { title: `${name} is done`, body: body || "View your session", path: `/day/${today}`, tag: "session-" + x.id };
+      if (await deliver(env, "done", today + ":" + x.id, msg, { day: today, sessionId: String(x.id), ttl: 6 * 3600 })) sentSession = true;
+    }
+  }
   if (tell) {
     const [trace, best] = await Promise.all([getRideTrace(env, today) as Promise<any>, wants(rec, "best") ? findBest(owner, today, plan).catch(() => null) : null]);
     const mine = best && rec.sent?.best !== best.id && s.actual?.ids?.includes(best.id) ? best : null;
@@ -299,7 +313,7 @@ export async function tellAfter(env: Env, owner: any, today: Day, plan: Plan | n
   }
   const best = await tellBest(env, owner, today, plan).catch(() => false);
   const more = newMile ? await deliver(env, "mile", newMile.key, { title: newMile.title, body: newMile.body, path: newMile.path, tag: "mile" }, { day: today, ttl: 12 * 3600 }) : false;
-  return best || more;
+  return sentSession || best || more;
 }
 
 // ---------- the hourly run ----------

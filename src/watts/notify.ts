@@ -59,10 +59,10 @@ export const localHour = (tz: string, d = new Date()) => {
 //   day     a reminder (reminders.ts): counts towards the day's PER_DAY and isn't sent past it, unless it takes the
 //           place of an earlier one on the phone (`instead`)
 export const PER_DAY = 2;
-export interface Sending { ttl?: number; urgent?: boolean; also?: Partial<Record<Kind, string>>; day?: Day; instead?: boolean; morning?: boolean }
-export async function deliver(env: Env, kind: Kind, key: string, msg: Message, { also = {}, day, instead, morning, ...opts }: Sending = {}) {
+export interface Sending { ttl?: number; urgent?: boolean; also?: Partial<Record<Kind, string>>; day?: Day; instead?: boolean; morning?: boolean; sessionId?: string }
+export async function deliver(env: Env, kind: Kind, key: string, msg: Message, { also = {}, day, instead, morning, sessionId, ...opts }: Sending = {}) {
   const rec = await loadPush(env);
-  if (!wants(rec, kind) || rec.sent?.[kind] === key) return false;
+  if (!wants(rec, kind) || rec.sent?.[kind] === key || (sessionId && rec.day?.date === day && rec.day?.sessions?.includes(sessionId))) return false;
   if (day && !instead && rec.day?.date === day && rec.day.n >= PER_DAY) return false;
   const out = await sendAll(env, rec.subs, msg, opts);
   const ok = out.includes("ok");
@@ -72,9 +72,10 @@ export async function deliver(env: Env, kind: Kind, key: string, msg: Message, {
   await updatePush(env, (now) => {
     now.subs = now.subs.filter((s) => !gone.has(s.endpoint));
     if (ok) {
-      now.sent = { ...now.sent, [kind]: key, ...also };
+      now.sent = { ...now.sent, ...(sessionId ? {} : { [kind]: key }), ...also };
       if (day) {
         const was = now.day?.date === day ? now.day : { date: day, n: 0 };
+        if (sessionId) was.sessions = [...(was.sessions || []), sessionId];
         now.day = { ...was, n: was.n + (instead ? 0 : 1), ...(morning ? { morning: true as const } : {}) };
       }
     }
