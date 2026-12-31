@@ -5452,6 +5452,12 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   assert(debriefOf(reps.steps, null, even.hr, FTP) === null && debriefOf(reps.steps, even.watts, even.hr, null) === null && debriefOf(null, even.watts, even.hr, FTP) === null, "debrief: none without power, FTP or a workout");
   assert(debriefOf(reps.steps, even.watts, null, FTP).hr === null, "debrief: works without heart rate");
   // short reps: every second is needed, the 30 s trace can't say
+  const tabata = workoutById("an-tabata-3");
+  const micro = rideAlong(tabata, (rep) => rep % 4 === 0 ? 0.99 : 0.95, { late: 8 });
+  const efforts = debriefOf(tabata.steps, micro.watts, micro.hr, FTP).reps;
+  assert(efforts.length === 24, "20/10s: stronger later reps do not displace completed efforts or openers");
+  const partial = rideAlong(tabata, (rep) => rep > 19 ? 0.3 : 0.96);
+  assert(debriefOf(tabata.steps, partial.watts, partial.hr, FTP).reps.length === 16, "20/10s: an omitted final set stays missing");
   const sprints = WORKOUTS.find((w) => w.name === "Anaerobic 10×30s");
   const sp = rideAlong(sprints, () => 1, { climb: 1 });
   const dsp = debriefOf(sprints.steps, sp.watts, sp.hr, FTP);
