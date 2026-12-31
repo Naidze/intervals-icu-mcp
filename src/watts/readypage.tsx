@@ -138,11 +138,14 @@ export const signed = (v: number) => (v > 0 ? `+${v}` : v < 0 ? `−${-v}` : "0"
 export const BB_SPAN = 24 * 60;
 // Allow one Garmin sampling interval at each end, and never extrapolate a partial workout.
 function activityChange(points: number[][], from: number, to: number) {
-  if (!points.length || from < points[0][0] || to > points[points.length - 1][0]) return "";
-  const closest = (minute: number) => points.reduce((a, b) => Math.abs(b[0] - minute) < Math.abs(a[0] - minute) ? b : a);
-  const start = closest(from), end = closest(to);
-  if (start[0] >= end[0] || Math.abs(start[0] - from) > 15 || Math.abs(end[0] - to) > 15) return "";
-  return "≈" + signed(end[1] - start[1]);
+  let start: number[] | undefined;
+  for (const point of points) {
+    if (point[0] <= from) start = point;
+    if (point[0] < to) continue;
+    if (!start || from - start[0] > 15 || point[0] - to > 15) return "";
+    return signed(point[1] - start[1]);
+  }
+  return "";
 }
 
 /** What the Body Battery graph shows over its 24 hours; places across are from 0 to 1. */
@@ -261,7 +264,7 @@ export function bbKinds(bb: any) {
   if ((bb.acts || []).length) has.add("activity");
   return ([["sleep", "sleepk", "sleep"], ["activity", "actk", "activity"], ["stress", "stressk", "stress"], ["recovery", "restk", "rest"]] as const).filter((x) => has.has(x[0]));
 }
-export const BB_NOTE = "The Body Battery graph is drawn from Garmin's readings, one every quarter of an hour, smoothed a little. Point at it to see each reading. ≈ marks the estimated change between the readings closest to the start and end of an activity.";
+export const BB_NOTE = "The Body Battery graph is drawn from Garmin's readings, one every quarter of an hour, smoothed a little. Point at it to see each reading. When Garmin doesn't give an activity change, we compare the last reading at or before the start with the first at or after the finish. Each must be within 15 minutes, so the change can include time outside the activity.";
 export const bbKeyEnd = (kinds: number) => (kinds > 1 ? ", with what each charged or drained." : ", with what it charged or drained.");
 function BbKey({ bb }: { bb: any }) {
   const k = bbKinds(bb);
