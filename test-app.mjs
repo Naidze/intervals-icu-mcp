@@ -224,6 +224,9 @@ for (const [id, sport, thr] of [["ss-2x20", "ride", { ftp: 250 }], ["ss-2x20", "
   assert(r.head.title === alt.name && r.message && words(r) && r.offers[0].send.workout === next[0].workoutId, "swapped, with a way back");
   r = await act(d1, r.offers[0].send);
   assert(r.head.title === name && !r.offers.length, "and back");
+  r = await act(d1, { do: "mobility" });
+  assert(at(d1).instead?.kind === "mobility" && r.actions[0].send.do === "unskip", "replace a planned workout with mobility from its day");
+  r = await act(d1, r.actions[0].send);
   r = await act(d1, { do: "skip" });
   assert(at(d1).status === "skipped" && r.actions[0].send.do === "unskip" && !r.swap.length, "skipped: only bringing it back is left");
   r = await act(d1, r.actions[0].send);
@@ -693,6 +696,15 @@ assert(r.state === "plan" && r.steps.length >= 4 && r.progress.of === r.steps.le
     r = await me("learn?s=" + sport);
     const all = r.groups.flatMap((g) => g.lessons);
     assert(r.sport === sport && all.length === LESSONS.length && all.every((x) => !x.done && x.title && x.parts.some((p) => p.kind === "quiz") && x.parts.some((p) => !["text", "quiz"].includes(p.kind))) && r.practice.of.length === 4 && clean(r), sport + ": each lesson with something to try and questions");
+    const chart = (id) => all.find(x => x.id === id).parts.find(p => p.kind === "wellness");
+    for (const id of ["hrv", "rhr", "sleep", "form", "stress", "readiness"]) {
+      const c = chart(id);
+      assert(c.scenes.every(s => s.points[c.at] && s.layers.length && s.points.every(p => p.note && p.value)), id + " has selectable readings");
+    }
+    const sunday = chart("hrv").scenes.map(s => s.points[6]);
+    assert(sunday.every(p => p.value === "50 ms") && sunday[0].detail !== sunday[1].detail, "same reading, different personal ranges");
+    assert(chart("sleep").scenes.every(s => s.points.length === 8), "one column per hour");
+    assert(chart("readiness").scenes.map(s => s.points[0].value.split(" ")[0]).join() === "75,60,60,45,67,52,52,37", "check-in factors combine independently");
     for (const q of [...all, ...r.practice.of].flatMap((x) => x.parts).filter((p) => p.kind === "quiz").flatMap((p) => p.of)) assert(q.a.filter((a) => a.right).length >= 1 && q.a.every((a) => a.text && a.say), "a right answer, and why");
   }
   r = await me("learn", "POST", { do: "read", ids: "easy,zones", s: "run" });

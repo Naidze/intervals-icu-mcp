@@ -1,10 +1,10 @@
 // What a day holds besides its workout: sessions from the library with their pictures, and what was done without a plan.
 import { Image, Pressable, View } from "react-native";
 import Svg, { Line, Polyline } from "react-native-svg";
-import type { Extra, GymCard, Offer, PulseData, Send } from "../../src/watts/apptypes";
+import type { Extra, GymCard, Offer, PulseData, Send, TodayData } from "../../src/watts/apptypes";
 import { useGo } from "../lib/go";
 import { useTheme } from "../theme";
-import { Card, Fold, Row, T } from "./parts";
+import { Button, Card, Fold, Row, T } from "./parts";
 import { EffectBars } from "./score";
 import { SportSign } from "./sign";
 import { still } from "./stills";
@@ -12,6 +12,15 @@ import { Zones } from "./zones";
 import { useWidth } from "./width";
 
 type Act = { send: (s: Send) => void; busy: boolean };
+export function InsteadButtons({ options, send, busy }: Act & { options: NonNullable<TodayData["instead"]>["options"] }) {
+  const t = useTheme();
+  return (
+    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+      {options.map((o) => <Button key={o.name} label={o.name} name={`${o.name} instead`} icon={<SportSign s={o.sign} color={t.ink} size={18} />} onPress={() => send(o.send)} disabled={busy} />)}
+    </View>
+  );
+}
+
 /** A row that does something, or leads somewhere. */
 export function OfferRow({ o, send, busy }: { o: Offer } & Act) {
   const go = useGo();

@@ -1,7 +1,7 @@
 // A day in the plan (move, swap, shorten, skip).
 
 import { dayLabel, daysBetween } from "./days.js";
-import { SportIcon } from "./sporticon.js";
+import { InsteadRow, SportIcon } from "./sporticon.js";
 import { chooseMain, sessionsOn, isStrengthDay, isStrengthSkipped, isWeeklyStrength, logChanges, rematchRide, unmatchRide } from "./adapt.js";
 import { PowerGraph, longDur, summaryLine } from "./graph.js";
 import type { Child } from "./jsx.js";
@@ -109,7 +109,7 @@ export function dayPage({ base, ftp, thr = ftp, url, trace = null, liftTrace = n
         <ActRow title={`Take ${g.n} off`} sub={g.kind === "strength" ? "The day stays a strength day." : "Nothing else changes."} button="Remove" label={`Take ${g.n} off this day`} action={post} fields={{ action: "ungym", id: g.id }} />
       ))}
       {!lift && isStrengthDay(plan, date) ? <ActRow title="Want a session to follow?" sub="Pick one from the strength library. Your own coach's session needs nothing here." button="Browse" label="Browse strength sessions" href={`${base}/workouts?s=strength&for=${date}`} /> : null}
-      {!mobility ? <ActRow title="Add mobility" sub={`10 minutes to an hour. No load, your ${planNoun}s stay.`} button="Browse" label="Browse mobility sessions" href={`${base}/workouts?s=mobility&for=${date}`} /> : null}
+      {!s && !mobility ? <ActRow title="Add mobility" sub={`10 minutes to an hour. No load, your ${planNoun}s stay.`} button="Browse" label="Browse mobility sessions" href={`${base}/workouts?s=mobility&for=${date}`} /> : null}
     </>
   );
 
@@ -349,7 +349,9 @@ export function dayPage({ base, ftp, thr = ftp, url, trace = null, liftTrace = n
         <AltList base={base} date={date} title="Harder" list={alt.harder} thr={thr} />
         <AltList base={base} date={date} title={`Easy ${noun} instead`} list={alt.easy} thr={thr} />
       </OpenRow>
-      {canSwitchSport(s) ? <ActRow title={run ? "Ride instead" : "Run instead"} sub={`The same kind of session, as a ${run ? "ride" : "run"}.`} button={run ? "Ride" : "Run"} label={run ? "Ride instead" : "Run instead"} action={post} fields={{ action: run ? "ride" : "run" }} /> : null}
+      <InsteadRow action={post} name="action" text={`Replace this ${noun} with`}
+        signs={[...(canSwitchSport(s) ? [run ? "ride" : "run"] as const : []), ...(weekly || skippedLift ? [] : ["strength"] as const), "mobility"]} />
+      {!mobility ? <a class="btn ghost small w-full mb-3" href={`${base}/workouts?s=mobility&for=${date}`}>+ Add mobility after this {noun}</a> : null}
       <OpenRow title="Move it" sub="To another day." button="Move">
         <form class="row" method="post" action={post}>
           <input type="hidden" name="action" value="move" />
@@ -367,7 +369,7 @@ export function dayPage({ base, ftp, thr = ftp, url, trace = null, liftTrace = n
           <button type="submit">Move</button>
         </form>
       </OpenRow>
-      {strengthRow}
+      {weekly || skippedLift ? strengthRow : null}
       {gymRows}
       <ActRow title={`Skip this ${noun}`} sub="It's removed from your Intervals.icu calendar." button="Skip" label={`Skip this ${noun}`} action={post} fields={{ action: "skip" }} />
     </>

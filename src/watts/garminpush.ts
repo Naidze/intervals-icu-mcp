@@ -99,14 +99,15 @@ const activity = (x: any): Item | null => {
 
 const READ: Record<string, (x: any) => Item | null> = { dailies: daily, sleeps: sleep, hrv, stressDetails: stress, userMetrics: metrics, activities: activity, manuallyUpdatedActivities: activity };
 
-export async function handleGarminPush(request: Request, env: Env, secret: string): Promise<Response> {
+type SleepSaved = (space: string, day: Day) => void;
+export async function handleGarminPush(request: Request, env: Env, secret: string, onSleep?: SleepSaved): Promise<Response> {
   if (!env.GARMIN_PUSH_SECRET) return new Response("Not found", { status: 404 });
   const client = request.headers.get("garmin-client-id");
   if (!timingSafeEqual(secret, env.GARMIN_PUSH_SECRET) || (client && client !== env.GARMIN_CLIENT_ID)) return new Response("Forbidden", { status: 403 });
   const body = await request.json<any>().catch(() => null);
   if (!body || typeof body !== "object") return new Response("Bad request", { status: 400 });
   try {
-    return (await take(env, body)) ? Response.json({ ok: true }) : new Response("Send the rest again", { status: 503 });
+    return (await take(env, body, onSleep)) ? Response.json({ ok: true }) : new Response("Send the rest again", { status: 503 });
   } catch (e) {
     await report(env, "Saving what Garmin sent", e);
     return new Response("Not saved", { status: 500 });
@@ -114,7 +115,7 @@ export async function handleGarminPush(request: Request, env: Env, secret: strin
 }
 
 /** Save all of it; false when some is left for next time. */
-async function take(env: Env, body: any): Promise<boolean> {
+async function take(env: Env, body: any, onSleep?: SleepSaved): Promise<boolean> {
   const list = (name: string): any[] => (Array.isArray(body[name]) ? body[name].filter((x: any) => x && typeof x.userId === "string") : []);
   const kinds = Object.keys(READ).map((name) => [name, list(name)] as const);
   const gone = list("deregistrations"), changed = list("userPermissionsChange");
@@ -133,12 +134,14 @@ async function take(env: Env, body: any): Promise<boolean> {
   const accounts = await Promise.all([...riders].map(async ([user, id]) => [user, await readAccount(env, id)] as const));
   for (const [user, rec] of accounts) if (rec?.garminLink?.paused) riders.delete(user);
 
+  const sleeps = new Map<string, { space: string; day: Day }>();
   const todo = new Map<string, Merge[]>(); // key -> what to do with it, in order
   for (const [name, items] of kinds) {
     for (const x of items) {
       const id = riders.get(x.userId), item = id ? READ[name](x) : null;
       if (!id || !item) continue;
       const space = await spaceOf(env, id), key = riderPrefix(space) ? riderPrefix(space) + dayKey(item.day).slice("watts:".length) : dayKey(item.day);
+      if (name === "sleeps") sleeps.set(key, { space, day: item.day });
       todo.set(key, [...(todo.get(key) || []), item.merge]);
     }
   }
@@ -150,6 +153,10 @@ async function take(env: Env, body: any): Promise<boolean> {
   // Someone who disconnected while this was being saved: it goes too.
   if (news.length) {
     for (const [user, id] of riders) if ((await riderOfGarmin(env, user)) !== id) await dropGarminData(env, await spaceOf(env, id));
+  }
+  if (onSleep) for (const [key] of news.slice(0, MAX_CHANGES)) {
+    const sleep = sleeps.get(key);
+    if (sleep) onSleep(sleep.space, sleep.day);
   }
   return news.length <= MAX_CHANGES;
 }

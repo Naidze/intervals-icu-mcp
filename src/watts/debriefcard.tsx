@@ -5,7 +5,7 @@ import type { Day, Env, Plan } from "../types.js";
 import type { DebriefLines } from "./apptypes.js";
 import { compareRides, earlierLike, likeness, rideDebrief, type Compare, type Debrief as DebriefT, type Rep } from "./debrief.js";
 import { allSessions } from "./planweeks.js";
-import { findBest } from "./notify.js";
+import { powerBests, powerCurves } from "./powerbests.js";
 import { withTimeout } from "./timeout.js";
 
 export type DebriefData = { highlights?: string[]; d: DebriefT; cmp: Compare | null } | null;
@@ -31,7 +31,8 @@ async function rideHighlights(env: Env, owner: any, date: Day, id: string) {
   const key = `watts:best:${date}:${id}`;
   const cached = await env.USERS.get<string[]>(key, "json");
   if (cached) return cached;
-  const best = await withTimeout(findBest(owner, date, null, id), 1800, "data");
+  const data = await withTimeout(powerCurves(owner, date), 1800, "data");
+  const best = powerBests(data, date, id);
   const lines = best?.highlights || [];
   // A fresh upload may still be missing from the power curves.
   await env.USERS.put(key, JSON.stringify(lines), { expirationTtl: best ? 86400 * 30 : 60 }).catch(() => null);

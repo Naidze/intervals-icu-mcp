@@ -10,7 +10,8 @@
 
 import { report } from "./alerts.js";
 import { intervals } from "../intervals/api.js";
-import { addDays, hm, plainDates } from "../util.js";
+import { powerBests, powerCurves } from "./powerbests.js";
+import { addDays, daysApart, hm, plainDates } from "../util.js";
 import { isCommute, notDue } from "./adapt.js";
 import { checkRides, runDaily } from "./daily.js";
 import { allSessions, weekOf } from "./planweeks.js";
@@ -29,8 +30,7 @@ export const mins = (secs: number) => (secs >= 5400 ? hm(secs) : `${Math.round(s
 // A workout by name and length, once when the name has the length in it ("Endurance 2h30 with sweet spot finish").
 export const named = (w: { name: string; duration: number }) => (w.name.includes(String(mins(w.duration))) ? w.name : `${w.name}, ${mins(w.duration)}`);
 export const dayName = (d: Day) => new Date(d + "T12:00:00Z").toLocaleDateString("en-GB", { weekday: "long", timeZone: "UTC" });
-const monthName = (d: Day) => new Date(d + "T12:00:00Z").toLocaleDateString("en-GB", { month: "long", timeZone: "UTC" });
-export const daysApart = (a: Day, b: Day) => Math.round((Date.parse(b) - Date.parse(a)) / 86400e3);
+export { daysApart };
 // Whole sentences up to about what a phone shows of a notification.
 export function short(text: string, max = 170) {
   if (text.length <= max) return text;
@@ -59,10 +59,10 @@ export const localHour = (tz: string, d = new Date()) => {
 //   day     a reminder (reminders.ts): counts towards the day's PER_DAY and isn't sent past it, unless it takes the
 //           place of an earlier one on the phone (`instead`)
 export const PER_DAY = 2;
-export interface Sending { ttl?: number; urgent?: boolean; also?: Partial<Record<Kind, string>>; day?: Day; instead?: boolean; morning?: boolean }
-export async function deliver(env: Env, kind: Kind, key: string, msg: Message, { also = {}, day, instead, morning, ...opts }: Sending = {}) {
+export interface Sending { ttl?: number; urgent?: boolean; also?: Partial<Record<Kind, string>>; day?: Day; instead?: boolean; morning?: boolean; sessionId?: string }
+export async function deliver(env: Env, kind: Kind, key: string, msg: Message, { also = {}, day, instead, morning, sessionId, ...opts }: Sending = {}) {
   const rec = await loadPush(env);
-  if (!wants(rec, kind) || rec.sent?.[kind] === key) return false;
+  if (!wants(rec, kind) || rec.sent?.[kind] === key || (sessionId && rec.day?.date === day && rec.day?.sessions?.includes(sessionId))) return false;
   if (day && !instead && rec.day?.date === day && rec.day.n >= PER_DAY) return false;
   const out = await sendAll(env, rec.subs, msg, opts);
   const ok = out.includes("ok");
@@ -72,9 +72,10 @@ export async function deliver(env: Env, kind: Kind, key: string, msg: Message, {
   await updatePush(env, (now) => {
     now.subs = now.subs.filter((s) => !gone.has(s.endpoint));
     if (ok) {
-      now.sent = { ...now.sent, [kind]: key, ...also };
+      now.sent = { ...now.sent, ...(sessionId ? {} : { [kind]: key }), ...also };
       if (day) {
         const was = now.day?.date === day ? now.day : { date: day, n: 0 };
+        if (sessionId) was.sessions = [...(was.sessions || []), sessionId];
         now.day = { ...was, n: was.n + (instead ? 0 : 1), ...(morning ? { morning: true as const } : {}) };
       }
     }
@@ -161,51 +162,23 @@ export async function tellPending(env: Env, today: Day, tz: string, hour = local
 
 // ---------- a new best ----------
 
-const BESTS: [secs: number, name: string, inText: string][] = [
-  [1200, "20 minutes", "20 min"],
-  [300, "5 minutes", "5 min"],
-  [60, "minute", "1 min"],
-  [3600, "hour", "1 h"],
-  [15, "15-second sprint", "15 s"],
-];
-const BEST_DAYS = 56; // nothing better for at least this long
-const BEST_RIDES = 10; // and enough rides to compare with
-
-// curves: Intervals.icu's best power per ride ({ id, start_date_local, watts: [one per `secs`] }), for BESTS' durations.
-export function bestMessage(data: any, today: Day, names: Record<string, string> = {}, onDayPage = true, rideId?: string): { id: string; highlights: string[]; line: string; msg: Message } | null {
-  const secs: number[] = data?.secs || [];
-  const rides = (data?.curves || []).map((c: any) => ({ id: String(c.id), day: String(c.start_date_local || "").slice(0, 10), w: c.watts || [] })).filter((c: any) => c.day);
-  const fresh = rides.filter((c: any) => c.day >= addDays(today, -1) && c.day <= today).sort((a: any, b: any) => b.day.localeCompare(a.day));
-  for (const ride of fresh) {
-    if (rideId && (ride.id !== rideId || ride.day !== today)) continue;
-    const found = BESTS.flatMap(([s, name, inText], order) => {
-      const i = secs.indexOf(s);
-      const watts = Number(ride.w[i]) || 0;
-      const older = rides.filter((c: any) => c.id !== ride.id && c.day <= ride.day && Number(c.w[i]) > 0);
-      if (i < 0 || !watts || older.length < BEST_RIDES) return [];
-      const better = older.filter((c: any) => Number(c.w[i]) >= watts).map((c: any) => c.day).sort().pop() || null;
-      const first = older.map((c: any) => c.day).sort()[0];
-      const span = daysApart(better || first, ride.day);
-      if (span < BEST_DAYS) return [];
-      const since = span >= 330 ? "in a year" : better ? `since ${monthName(better)}` : `in ${Math.floor(span / 30)} months`;
-      return [{ watts, name, inText, since, span, order }];
-    }).sort((a, b) => b.span - a.span || a.order - b.order);
-    if (!found.length) continue;
-    const [top, next] = found;
-    const name = names[ride.id];
-    return {
-      id: ride.id,
-      highlights: found.slice(0, 2).map((b) => `Best ${b.name} ${b.since} · ${Math.round(b.watts)} W`),
-      line: rows(["New best", `${top.inText}, ${Math.round(top.watts)} W (best ${top.since})`]), // inside the message about the workout
-      msg: {
-        title: `Best ${top.name} ${top.since}`,
-        body: rows(["Power", `${Math.round(top.watts)} W for ${top.inText}`], ["Workout", name], next && ["Also a best", `${Math.round(next.watts)} W for ${next.inText}`], "Strong work!"),
-        path: onDayPage ? `/day/${ride.day}` : "/",
-        tag: "best-" + ride.id,
-      },
-    };
-  }
-  return null;
+export function bestMessage(data: any, today: Day, names: Record<string, string> = {}, onDayPage = true): { id: string; highlights: string[]; line: string; msg: Message } | null {
+  const best = powerBests(data, today);
+  if (!best) return null;
+  const { ride, found, highlights } = best;
+  const [top, next] = found;
+  const name = names[ride.id];
+  return {
+    id: ride.id,
+    highlights,
+    line: rows(["New best", `${top.inText}, ${Math.round(top.watts)} W (best ${top.since})`]), // inside the message about the workout
+    msg: {
+      title: `Best ${top.name} ${top.since}`,
+      body: rows(["Power", `${Math.round(top.watts)} W for ${top.inText}`], ["Workout", name], next && ["Also a best", `${Math.round(next.watts)} W for ${next.inText}`], "Strong work!"),
+      path: onDayPage ? `/day/${ride.day}` : "/",
+      tag: "best-" + ride.id,
+    },
+  };
 }
 
 // After an uploaded ride has been analysed (the webhook): one request for the best powers of the last 400 days.
@@ -214,15 +187,14 @@ export async function tellBest(env: Env, owner: any, today: Day, plan: Plan | nu
   const best = await findBest(owner, today, plan);
   return best ? deliver(env, "best", best.id, best.msg, { ttl: 24 * 3600 }) : false;
 }
-export async function findBest(owner: any, today: Day, plan: Plan | null, rideId?: string) {
-  const secs = BESTS.map(([s]) => s).sort((a, b) => a - b).join(",");
-  const data = await intervals(owner.cred, `/athlete/0/activity-power-curves?oldest=${addDays(today, -400)}&newest=${today}&type=Ride&secs=${secs}`);
+export async function findBest(owner: any, today: Day, plan: Plan | null) {
+  const data = await powerCurves(owner, today);
   const names: Record<string, string> = {};
   if (plan) {
     for (const s of allSessions(plan)) if (s.actual?.ride?.id) names[s.actual.ride.id] = s.actual.ride.name || "";
     for (const list of Object.values(plan.extras || {})) for (const x of list) if (x.id) names[x.id] = x.name || "";
   }
-  return bestMessage(data, today, names, !!plan, rideId);
+  return bestMessage(data, today, names, !!plan);
 }
 
 // ---------- the week ----------

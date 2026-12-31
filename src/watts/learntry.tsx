@@ -1,6 +1,8 @@
+import { wellnessChart } from "./wellnessCharts.js";
 // The Learn page's chapters: something to try in each lesson and a few questions at its end (learn.tsx has the lessons).
 // Everything here runs on the page; nothing the rider tries or answers is sent or kept.
 
+import { wellness } from "./wellnessLessons.js";
 import type { Child } from "./jsx.js";
 import { bpmRange, fmtPace, paceAt, zonesFor } from "./sport.js";
 import { modelById, modelZones } from "./hrmodels.js";
@@ -389,7 +391,32 @@ function RestTry() {
     </Try>
   );
 }
-export const TRY: Record<string, (p: TryProps) => Child> = { easy: EasyTry, zones: ZonesTry, test: TestTry, threshold: ThresholdTry, load: LoadTry, rest: RestTry };
+function WellnessTry({id}:{id:string}) {
+  const {title,at,scenes,toggles}=wellnessChart(id);
+  const buttons=toggles||scenes.map(s=>s.name);
+  return <Try kind="wellness" title={title} data={{at,multi:!!toggles,scenes:scenes.map(({points})=>({points}))}}>
+    <div class="wc-controls">
+      {buttons.map((name,i)=><button type="button" aria-pressed={!toggles&&!i?"true":"false"}>{name}</button>)}
+    </div>
+    {scenes.map(({legend,layers,points,ticks},index)=><div class="wc-scene" hidden={index!==0}>
+      <div class="wc-read"><strong>{points[at].value}</strong><span>{points[at].detail}</span></div>
+      <div class="note">Example · {legend}</div>
+      <div class={ticks?"wc-plot wc-axis":"wc-plot"}>
+        {ticks?<div class="wc-ticks">{ticks.map(n=><span>{n}</span>)}</div>:null}
+        <svg viewBox="0 0 308 140" aria-hidden="true">
+          {toggles?null:<path d="M0 10H308 M0 70H308 M0 130H308" stroke="var(--line)" fill="none"/>}
+          {layers.map(l=><path d={l.d} opacity={l.opacity??1} stroke-width="3" stroke-linejoin="round" stroke-linecap="round" fill={l.fill?"var(--"+l.color+")":"none"} stroke={l.fill?"none":"var(--"+l.color+")"}/>)}
+          {points.map((p,i)=>p.y==null?null:<circle cx={22+44*i} cy={p.y} r="4" fill="var(--card)" stroke={id==="form"?"var(--warm)":"var(--accent)"} stroke-width="2"/>)}
+        </svg>
+        {toggles?null:<div class="wc-days">{points.map((p,i)=><button type="button" aria-label={p.label+", "+p.value+", "+p.detail} aria-pressed={i===at?"true":"false"}>{p.label}</button>)}</div>}
+      </div>
+      <p class="wc-note" role="status">{points[at].note}</p>
+    </div>)}
+  </Try>;
+}
+export const TRY: Record<string, (p: TryProps) => Child> = {
+  ...Object.fromEntries(wellness.map(({id})=>[id,()=> <WellnessTry id={id}/>])),
+  easy: EasyTry, zones: ZonesTry, test: TestTry, threshold: ThresholdTry, load: LoadTry, rest: RestTry };
 
 // ---------- the questions at the end ----------
 
@@ -403,6 +430,8 @@ export interface Question {
 }
 /** The questions of a lesson, asked one after another. count: how many zones the rider has. */
 export function questionsFor(id: string, sport: Sport, by: By, count: number): Question[] {
+  const topic = wellness.find((x) => x.id === id);
+  if (topic) return topic.questions;
   const run = sport === "run", ride = run ? "run" : "ride", num = run ? "threshold pace" : "FTP";
   const all: Record<string, Question[]> = {
     easy: [
@@ -576,7 +605,23 @@ function pick(t,k){all(t,"[data-k]").forEach(function(b){b.setAttribute("aria-pr
 function fill(r){r.style.setProperty("--at",(r.value-r.min)/(r.max-r.min))}
 function pace(s){s=Math.round(s);return Math.floor(s/60)+":"+("0"+s%60).slice(-2)}
 var run={
-talk:function(t){var r=t.querySelector("input");r.oninput=function(){pick(t,+r.value);r.setAttribute("aria-valuetext",t.querySelector('[data-i="'+r.value+'"] .tryout b').textContent)}},
+wellness:function(t,d){
+ var mode=0,at=d.at,scenes=all(t,".wc-scene"),controls=all(t,".wc-controls button");
+ function draw(){
+  controls.forEach(function(b,i){b.setAttribute("aria-pressed",String(d.multi?!!(mode&(1<<i)):mode===i))});
+  scenes.forEach(function(s,i){s.hidden=i!==mode});
+  var s=scenes[mode],p=d.scenes[mode].points[at];
+  s.querySelector("strong").textContent=p.value;
+  s.querySelector(".wc-read span").textContent=p.detail;
+  s.querySelector(".wc-note").textContent=p.note;
+  all(s,".wc-days button").forEach(function(b,i){b.setAttribute("aria-pressed",String(at===i))});
+  all(s,"circle").forEach(function(c,i){c.setAttribute("r",at===i?7:4);c.setAttribute("stroke-width",at===i?4:2)})
+ }
+ controls.forEach(function(b,i){b.onclick=function(){mode=d.multi?mode^(1<<i):i;draw()}});
+ scenes.forEach(function(s){all(s,".wc-days button").forEach(function(b,i){b.onclick=function(){at=i;draw()}})});
+ draw()
+},
+talk:function(t){var r=t.querySelector("input");r.oninput=function(){fill(r);pick(t,+r.value);r.setAttribute("aria-valuetext",t.querySelector('[data-i="'+r.value+'"] .tryout b').textContent)}},
 zones:function(t){all(t,".zset").forEach(function(s){all(s,"[data-k]").forEach(function(b){b.onclick=function(){pick(s,+b.dataset.k)}})});
 all(t,".sw").forEach(function(w){var kids=Array.prototype.slice.call(w.children),ps=kids.slice(1),bs=all(kids[0],"button");
 bs.forEach(function(b,i){b.onclick=function(){bs.forEach(function(x,j){x.setAttribute("aria-pressed",String(j===i));ps[j].hidden=j!==i})}})})},

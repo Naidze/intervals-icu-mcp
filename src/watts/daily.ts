@@ -1,6 +1,6 @@
 // The daily adaptation run: read recovery data and recent rides, adjust the plan, and roll the sync window on.
 // Runs when last night's data comes in (the webhook, or the hourly check), when the Today page opens on a new day, after
-// a check-in, and at 10 in the morning at the latest (cron).
+// a check-in, and on the scheduled morning check.
 
 import { intervals } from "../intervals/api.js";
 import { usesGarmin } from "./account.js";
@@ -11,7 +11,7 @@ import { dropOldSent } from "./garminplan.js";
 import { garminReadiness, garminSnapshot, putSnapshot } from "./garminready.js";
 import { HRV_DAYS, olderHrv } from "./hrv.js";
 import { icuSnapshot, putIcuSnap } from "./icuready.js";
-import { addDays } from "../util.js";
+import { addDays, plainDates } from "../util.js";
 import { activityIs, sportOf } from "./sport.js";
 import { dropNight, nightChoice, nightIgnored } from "./night.js";
 import { adaptToday, applyLifts, applyRpe, applyRuns, greatRestore, isCommute, isRun, liftedOn, logChanges, markCompletion, readiness, sessionsOn, strainOf } from "./adapt.js";
@@ -30,6 +30,8 @@ import { debriefLine, debriefOf } from "./debrief.js";
 import { FIRST_HR_TEST, FIRST_RUN_TEST, RAMP_FTP, RAMP_TEST, workoutById } from "./workouts.js";
 import { applyZones, backfillZones, zonesOf } from "./zones.js";
 import type { Day, Env, Plan, Session } from "../types.js";
+import { loadWears } from "./owner.js";
+import { noNights } from "./wear.js";
 import { getCheckin } from "./checkin.js";
 
 // Intervals.icu's record for today already counts today's planned workouts as if they were ridden (it projects
@@ -58,13 +60,17 @@ export const waitBudget = (env: Env) => (env.say ? LIVE_BUDGET_MS : RUN_BUDGET_M
 // v2: notes written with the TODAY line (earlier ones could describe yesterday's ride on a strength day).
 const NOTE_V = 5; // 5: warmer notes (praise for a done ride, what the session is good for); 3: notes that called a done ride's day a rest day are written again; 4: notes that got tomorrow's ride wrong
 
+const hasSleep = (d: any) => d?.sleepSecs > 0 || d?.sleepScore > 0;
+export const waitingForSleep = (plan: Plan, today: Day) => plan.readiness?.waitingOn === today;
+export const sleepMessage = "Waiting for last night’s sleep to sync. Your workout stays as planned until then.";
+
 // Recovery data and recent rides for today, and the readiness from them. `timed` wraps each call in a timeout.
 async function readToday(env: Env, owner: any, today: Day, timed: Timed = (p) => p, plan: any = null) {
   // Garmin (when the rider connected it): Body Battery and sleep score for readiness, and a backup for whatever
   // Intervals.icu leaves out (garminfill.js). HRV and activities are asked for only when they're missing.
   // The Garmin snapshot (garminready.js) feeds the Readiness page and, by default, Garmin-style readiness.
   const [wellness, acts0, gdays, checkin, snap, apple] = await Promise.all([
-    timed(intervals(owner.cred, `/athlete/0/wellness?oldest=${addDays(today, -HRV_DAYS)}&newest=${today}`).catch(() => []), []),
+    timed(intervals(owner.cred, `/athlete/0/wellness?oldest=${addDays(today, -HRV_DAYS)}&newest=${today}`).catch(() => null), null),
     timed(intervals(owner.cred, `/athlete/0/activities?oldest=${addDays(today, -7)}&newest=${today}`).catch(() => null), null),
     timed(garminDays(env, owner, addDays(today, -28), today).catch(() => null), null),
     getCheckin(env, today),
@@ -90,7 +96,7 @@ async function readToday(env: Env, owner: any, today: Day, timed: Timed = (p) =>
   // watch stopped recording. Its sleep, HRV, resting HR and Body Battery then don't count, good or bad.
   // Until the watch has synced the night, the hour or so before it doesn't count either, and that's all: nothing is
   // shown as left out, and the morning message waits.
-  const seen = snap?.date === today ? snap.night || null : null, inAlready = days.some((d) => d.id === today && (d.hrv > 0 || d.sleepSecs > 0));
+  const seen = snap?.date === today ? snap.night || null : null, inAlready = days.some((d) => d.id === today && hasSleep(d));
   const autoNight = seen?.kind === "waiting" ? null : seen;
   const choice = nightChoice(plan, today);
   const leftOut = nightIgnored(choice, autoNight), waiting = choice == null && seen?.kind === "waiting" && !inAlready;
@@ -116,21 +122,24 @@ async function readToday(env: Env, owner: any, today: Day, timed: Timed = (p) =>
   const ready = gr ? { ...gr, form: own.form } : own;
   // night: what the card shows (left out or not, why, and whether it was the rider's choice or auto-detect).
   const night = leftOut || autoNight || choice === false ? { ignored: leftOut, auto: autoNight, choice } : undefined;
-  // slept: last night's sleep or HRV has come in (or was left out), so the morning message can go (reminders.ts).
-  const last = days[days.length - 1], slept = leftOut || last.hrv > 0 || last.sleepSecs > 0 || undefined;
-  const record = { date: today, slept, strain: strainOf(days), at: new Date().toISOString(), score: ready.score, band: ready.band, reasons: ready.reasons, form: ready.form, ctl: num1(days[days.length - 1]?.ctl), atl: num1(days[days.length - 1]?.atl), garmin: !!garmin, source: gr ? "garmin" : undefined, sent: (owner.garminLink && !!(snap || gdays)) || undefined, checkin: checkin || null, night, ...(!gr && own.noBody ? { noBody: true } : {}) };
+  // slept: last night's sleep has come in (or was left out), so the morning message can go (reminders.ts).
+  const last = days[days.length - 1], slept = leftOut || hasSleep(last) || (snap?.sleep?.lastNight && snap.sleep.score != null) || undefined;
+  const wears = !slept && !checkin ? await loadWears(env) : null;
+  const expectsSleep = wears === "night" || usesGarmin(owner) ||
+    plan?.readiness?.waitingOn || days.some(hasSleep) || last.hrv > 0 || (!Array.isArray(wellness) && plan?.sleptRun);
+  const waitForSleep = !slept && !checkin && !noNights({ wears }) && !!expectsSleep;
+  const record = { date: today, waiting: waitForSleep || undefined, slept, strain: strainOf(days), at: new Date().toISOString(), score: ready.score, band: ready.band, reasons: ready.reasons, form: ready.form, ctl: num1(days[days.length - 1]?.ctl), atl: num1(days[days.length - 1]?.atl), garmin: !!garmin, source: gr ? "garmin" : undefined, sent: (owner.garminLink && !!(snap || gdays)) || undefined, checkin: checkin || null, night, ...(!gr && own.noBody ? { noBody: true } : {}) };
   return { ready, record, acts, checkin, snap };
 }
 
-/** Is last night's sleep or HRV in (or left out by the rider)? A quick look, before a whole daily run is worth it. */
+/** Is last night's sleep in (or left out by the rider)? A quick look, before a whole daily run is worth it. */
 export async function nightIn(env: Env, owner: any, today: Day, plan: Plan | null) {
   if (nightChoice(plan, today)) return true;
-  const has = (d: any) => d?.hrv > 0 || d?.sleepSecs > 0;
   const days = await withTimeout(intervals(owner.cred, `/athlete/0/wellness?oldest=${today}&newest=${today}`), 6000, "data").catch(() => null);
-  if (Array.isArray(days) && days.some((d) => d?.id === today && has(d))) return true;
+  if (Array.isArray(days) && days.some((d) => d?.id === today && hasSleep(d))) return true;
   const apple = (await loadApple(env))?.nights[today];
-  if (apple?.s || apple?.h) return true;
-  return has((await withTimeout(garminDays(env, owner, today, today), 6000, "data").catch(() => null))?.[today]);
+  if (apple?.s) return true;
+  return hasSleep((await withTimeout(garminDays(env, owner, today, today), 6000, "data").catch(() => null))?.[today]);
 }
 const num1 = (v: any) => (v == null || !Number.isFinite(Number(v)) ? undefined : Math.round(Number(v) * 10) / 10);
 type Timed = <T>(p: Promise<T>, fallback?: T) => Promise<T>;
@@ -150,6 +159,7 @@ export async function checkReadiness(env: Env, owner: any, today: Day): Promise<
   const plan = await loadPlan(env);
   if (!plan || !owner || !readyCheckDue(plan, today, owner)) return { changed: false, snap: null };
   const { record, snap } = await readToday(env, owner, today, timer(6000), plan);
+  if (record.waiting) return { changed: false, snap };
   const changed = readySig(record) !== readySig(plan.readiness) || garminLeft(plan, owner);
   const keep = { by: plan.readiness.by, aiError: plan.readiness.aiError, aiTries: plan.readiness.aiTries };
   plan.readiness = changed ? { ...record, ...keep, checkedAt: record.at } : { ...plan.readiness, checkedAt: new Date().toISOString() };
@@ -163,7 +173,7 @@ export async function refreshReadiness(env: Env, owner: any, today: Day) {
   const plan = await loadPlan(env);
   if (!plan || !owner) return plan;
   const { record } = await readToday(env, owner, today, timer(8000), plan);
-  plan.readiness = { ...record, by: plan.readiness?.date === today ? plan.readiness.by : undefined, pending: true };
+  plan.readiness = record.waiting ? { waitingOn: today, at: record.at, pending: true } : { ...record, by: plan.readiness?.date === today ? plan.readiness.by : undefined, pending: true };
   await savePlan(env, plan, { background: true });
   return plan;
 }
@@ -172,7 +182,8 @@ export async function refreshReadiness(env: Env, owner: any, today: Day) {
 // stream call time-limited; a ride whose stream can't be read is tried again on later runs, then scored
 // from duration and load only.
 // v2 also keeps the ride's own numbers (s.actual.ride) and its power trace (KV watts:ride:<date>); v3 adds heart rate; v4 scores only the matched ride (not commutes); v5 judges cut-short efforts on the part ridden; v6 adds the ride debrief; v7 scores steady rides by time in zones.
-const SCORE_V = 7;
+// v8 re-matches short intervals that fell just below the old search threshold.
+const SCORE_V = 8;
 // A run scored before its pace was kept (s.actual.paced) is read once more, for the pace line on its graph.
 const needsScore = (s: Session, today: Day) => s.status === "done" && s.actual && (s.actual.score == null || s.actual.v !== SCORE_V || (s.actual.ride?.run && !s.actual.paced)) && !s.actual.noscore && s.date >= addDays(today, -3) && s.date <= today;
 const rideKey = (date: Day) => "watts:ride:" + date;
@@ -353,7 +364,44 @@ export function noteSig(plan: Plan, today: Day) {
 }
 export const noteStale = (plan: Plan, today: Day) => !!(plan?.note && plan.note.date === today && plan.note.sig != null && plan.note.sig !== noteSig(plan, today));
 // plain: written from the plan because no AI answered; the AI is asked again on a later visit (PLAIN_RETRY_MS).
-const noteFor = (plan: Plan, today: Day, text: string, plain = false) => ({ date: today, text, v: NOTE_V, sig: noteSig(plan, today), at: new Date().toISOString(), ...(plain ? { plain: true } : {}) });
+type Phase = "morning" | "before" | "after";
+
+function notePhase(plan: Plan, today: Day): Phase {
+  const session = allSessions(plan).find(s => s.date === today && s.status !== "skipped");
+  if (session?.status === "done") return "after";
+  const c = plan.readiness?.date === today && plan.readiness.checkin;
+  return c?.feel || c?.sick ? "before" : "morning";
+}
+
+// Store only the text for each phase, never a chain of previous notes.
+export function noteFor(plan: Plan, today: Day, text: string, plain = false) {
+  const phase = notePhase(plan, today);
+  const old = plan.note;
+  const previous = old?.date === today ? old.phases ?? { [legacyPhase(plan, today)]: old.text } : undefined;
+  const phases = { ...previous, [phase]: text };
+  if (phase !== "after") delete phases.after;
+  return { date: today, text, phases, phase, v: NOTE_V, sig: noteSig(plan, today), at: new Date().toISOString(), ...(plain ? { plain: true } : {}) };
+}
+
+// Older notes have only the plan signature. A planned session in that
+// signature keeps an earlier note out of After while the recap is pending.
+function legacyPhase(plan: Plan, today: Day): Phase {
+  const planned = plan.note.sig?.split("|").some((part: string) => part.startsWith(today + ":") && part.endsWith(":planned"));
+  return planned && notePhase(plan, today) === "after" ? "before" : notePhase(plan, today);
+}
+
+export function phaseNotes(plan: Plan, today: Day) {
+  const notes: Partial<Record<Phase, { text: string; stale: boolean }>> = {};
+  const n = plan.note;
+  if (n?.date !== today) return notes;
+  const phase = n.phase ?? legacyPhase(plan, today);
+  for (const key of ["morning", "before", "after"] as const) {
+    const text = n.phases?.[key] ?? (key === phase ? n.text : undefined);
+    if (text) notes[key] = { text: plainDates(text, today), stale: false };
+  }
+  if (noteStale(plan, today)) notes[notePhase(plan, today)] = { text: "Coach is reviewing your updated plan…", stale: true };
+  return notes;
+}
 // 20 min after the plain note, then 40, 80 and 160 min after each try that got no answer, then not again that day
 // (each try writes the plan, and an AI that's down for the day shouldn't use up KV writes every 20 min).
 const PLAIN_RETRY_MS = 20 * 60 * 1000;
@@ -372,7 +420,14 @@ export const noteDue = (plan: Plan, today: Day) => noteStale(plan, today) || pla
 const RENEW_MS = 2 * 60 * 1000;
 export async function renewNote(env: Env, today: Day, athlete: any) {
   const plan = await loadPlan(env);
-  if (!plan || !hasCoachAI(env) || !noteDue(plan, today)) return;
+  if (!plan || waitingForSleep(plan, today) || !noteDue(plan, today)) return;
+  if (!hasCoachAI(env)) {
+    if (noteStale(plan, today)) {
+      plan.note = noteFor(plan, today, plainNote(plan, today), true);
+      await savePlan(env, plan, { background: true });
+    }
+    return;
+  }
   if (plan.note.renewAt && Date.now() - Date.parse(plan.note.renewAt) < RENEW_MS) return;
   const stale = noteStale(plan, today);
   plan.note.renewAt = new Date().toISOString();
@@ -397,7 +452,9 @@ export async function renewNote(env: Env, today: Day, athlete: any) {
 }
 
 // The day's first run is still to do (a new day, or a note from before NOTE_V).
-export const dailyDue = (plan: Plan, today: Day, env: Env) => !!plan && !(plan.adaptedOn === today && (plan.note?.v === NOTE_V || !hasCoachAI(env)));
+export const dailyDue = (plan: Plan, today: Day, env: Env) => !!plan && (waitingForSleep(plan, today)
+  ? Date.now() - Date.parse(plan.readiness.at) >= READY_CHECK_MS
+  : !(plan.adaptedOn === today && (plan.note?.v === NOTE_V || !hasCoachAI(env))));
 
 export async function runDaily(env: Env, owner: any, today: string, { force = false, fresh = false, athlete = null, budgetMs = 0 }: any = {}) {
   const plan = await loadPlan(env);
@@ -406,6 +463,13 @@ export async function runDaily(env: Env, owner: any, today: string, { force = fa
   const end = budgetMs ? Date.now() + budgetMs : 0;
   const left = () => (end ? end - Date.now() : Infinity);
   const { ready: ready0, record, acts, checkin } = await readToday(env, owner, today, end ? timer(Math.min(8000, left())) : undefined, plan);
+  if (record.waiting) {
+    // Don't publish a provisional score or mark the day reviewed. Keep ride imports independent.
+    plan.readiness = { waitingOn: today, at: record.at };
+    await savePlan(env, plan, { background: true });
+    return checkRides(env, owner, today, plan, athlete?.ftp);
+  }
+  if (waitingForSleep(plan, today)) fresh = true;
   // AI retries after a failed review today carry over (see aiRetryDue).
   const prev = plan.readiness?.date === today ? plan.readiness : null;
   plan.readiness = { ...record, ...(prev?.aiTries ? { aiTries: prev.aiTries } : {}) };

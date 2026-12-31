@@ -209,7 +209,7 @@ async function post(v: Visit, path: string, fields: Record<string, unknown> | [s
 const OLD_APP = "This version of the app can't do that. Update it and try again.", FAILED = "That didn't work. Try again in a moment.", UNSYNCED = "Saved, but Intervals.icu couldn't be reached. It's tried again later.";
 
 // What the day page's forms can do (dayAction). `to`, `id` and so on are checked there.
-const CHANGES = new Set(["set", "move", "makeup", "skip", "unskip", "run", "ride", "place", "strength", "unstrength", "skipstrength", "unskipstrength", "ungym", "mainlift", "rematch", "unmatch"]);
+const CHANGES = new Set(["set", "move", "makeup", "skip", "unskip", "run", "ride", "place", "strength", "mobility", "unstrength", "skipstrength", "unskipstrength", "ungym", "mainlift", "rematch", "unmatch"]);
 async function day(v: Visit, date: string, message = "") {
   const plan = await loadPlan(v.env);
   if (!plan) return NO_PLAN;

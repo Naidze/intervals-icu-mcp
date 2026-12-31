@@ -10,6 +10,7 @@ import { dailySample, samples, useToday } from "../../lib/today";
 import { UNDER_BAR } from "../../lib/bar";
 import { useTheme } from "../../theme";
 import { SampleBar } from "../../ui/back";
+import { TypingDots } from "../../ui/chat";
 import { CheckIn } from "../../ui/checkin";
 import { Daily } from "../../ui/daily";
 import { useGo } from "../../lib/go";
@@ -19,11 +20,11 @@ import { Button, Card, Flash, Fold, PAD, Row, Section, T } from "../../ui/parts"
 import { Ring } from "../../ui/ring";
 import { Week } from "../../ui/week";
 import { Debrief, Result } from "../../ui/score";
-import { Besides, OfferRow, Tip } from "../../ui/session";
+import { Besides, InsteadButtons, OfferRow, Tip } from "../../ui/session";
 import { SportSign } from "../../ui/sign";
 import { Ask, Question } from "../../ui/ask";
 import { Story } from "../../ui/story";
-import { Credit, Head, Numbers, Score, Stats, Trouble, Wait, WorkoutFolds } from "../../ui/workout";
+import { Credit, Fuel, Head, Numbers, Score, Stats, Trouble, Wait, WorkoutFolds } from "../../ui/workout";
 import { Choice } from "../../ui/choice";
 import { Told, Without } from "../../ui/without";
 import { Swipe } from "../../ui/swipe";
@@ -91,7 +92,7 @@ export default function Today() {
           // The moments stay at the top while the page scrolls, so their row is a child of the list itself.
           [
             <Top key="top" d={day} send={send} busy={busy || updating} updating={updating || (busy && !pulled)} onHeight={(h) => { above.current = h; }} />,
-            day.workout ? <Moments key="moments" run={day.workout.sport === "run"} at={moment} onPick={turn} /> : null,
+            day.workout ? <Moments d={day} key="moments" run={day.workout.sport === "run"} at={moment} onPick={turn} /> : null,
             <Day key="day" d={day} moment={moment} go={turn} send={send} busy={busy || updating} trouble={trouble} />,
           ]
         )}
@@ -117,13 +118,15 @@ function Top({ d, updating, onHeight, ...act }: { d: TodayData; send: Send; busy
   );
 }
 
-function Moments({ run, at, onPick }: { run: boolean; at: Moment | null; onPick: (m: Moment) => void }) {
+function Moments({ d, run, at, onPick }: { d: TodayData; run: boolean; at: Moment | null; onPick: (m: Moment) => void }) {
+  const c = d.ready.checkin;
+  const completed = { morning: !!(c.feel || c.sick), before: !!d.workout?.done, after: !!d.workout?.done && !d.rate.some(r => r.send.date === d.date) };
   const t = useTheme(), name = { morning: "Morning", before: `Before you ${run ? "run" : "ride"}`, after: "After" };
   return (
-    <View accessibilityRole="tablist" style={{ flexDirection: "row", gap: 24, paddingHorizontal: PAD, paddingBottom: 8, backgroundColor: t.bg }}>
+    <View accessibilityRole="tablist" style={{ flexDirection: "row", gap: 14, paddingHorizontal: PAD, paddingBottom: 8, backgroundColor: t.bg }}>
       {MOMENTS.map((m) => (
-        <Pressable key={m} onPress={() => onPick(m)} hitSlop={4} accessibilityRole="tab" accessibilityState={{ selected: m === at }} style={{ minHeight: 40, justifyContent: "center", borderBottomWidth: 2, borderBottomColor: m === at ? t.accent : "transparent" }}>
-          <T kind="strong" maxFontSizeMultiplier={1.2} color={m === at ? t.ink : t.muted}>{name[m]}</T>
+        <Pressable key={m} onPress={() => onPick(m)} hitSlop={4} accessibilityRole="tab" accessibilityLabel={name[m] + (completed[m] ? ", completed" : "")} accessibilityState={{ selected: m === at }} style={{ flexShrink: 1, minHeight: 40, justifyContent: "center", borderBottomWidth: 2, borderBottomColor: m === at ? t.accent : "transparent" }}>
+          <T kind="strong" maxFontSizeMultiplier={1.2} color={m === at ? t.ink : t.muted}>{name[m]}{completed[m] ? <T color={t.accent}> ✓</T> : null}</T>
         </Pressable>
       ))}
     </View>
@@ -132,6 +135,7 @@ function Moments({ run, at, onPick }: { run: boolean; at: Moment | null; onPick:
 
 function Day({ d, moment, go, send, busy, trouble }: { trouble: string; d: TodayData; moment: Moment | null; go: (m: Moment) => void; send: Send; busy: boolean }) {
   const t = useTheme(), router = useRouter(), open = useGo(), w = d.workout, noun = w?.sport === "run" ? "run" : "ride", act = { send, busy };
+  const note = moment && d.notesByMoment ? d.notesByMoment[moment] : d.note;
   const morning = moment === "morning", before = moment === "before", after = moment === "after";
   // Putting another workout in today's place stands apart from the rows that do something small.
   const swaps = d.offers.filter((o) => o.send.do === "set"), rows = d.offers.filter((o) => o.send.do !== "set");
@@ -157,8 +161,9 @@ function Day({ d, moment, go, send, busy, trouble }: { trouble: string; d: Today
           <Head line={[d.day, w.line].filter(Boolean).join(" · ")} title={w.name} text={w.text} sign={w.sport} />
           {w.feel ? <T kind="note" style={{ marginTop: 8 }}>{w.feel}</T> : null}
           <HeroGraph g={w.graph} ride={false} label={`${w.name}: ${w.summary}`} />
-          <Stats of={w.stats} line={!!d.note && !w.credit} />
+          <Stats of={w.stats} line={!!note && !w.credit} />
           {w.credit ? <Credit style={{ marginTop: -8, marginBottom: 12 }}>{w.credit}</Credit> : null}
+          {w.fuel.length ? <Fuel>{w.fuel.join(" ")}</Fuel> : null}
           {d.choices?.map((c) => <Section key={c.title} style={{ flexDirection: "row", alignItems: "center", gap: 16 }}><T kind="small" style={{ flex: 1 }}>{c.text}</T><Choice options={c.options.map((o, i) => [i, o.name] as const)} value={c.options.findIndex((o) => o.on)} disabled={busy} onPick={(i) => { if (!c.options[i].on) send(c.options[i].send); }} /></Section>)}
         </>
       ) : null}
@@ -179,12 +184,16 @@ function Day({ d, moment, go, send, busy, trouble }: { trouble: string; d: Today
       {!w ? <Besides title="Also today" gym={d.gym} others={[]} {...act} /> : null}
       {morning ? <CheckIn d={d} send={send} busy={busy} trouble={trouble} /> : null}
 
-      {d.note ? (
+      {note ? (
         <View style={{ flexDirection: "row", gap: 12, marginVertical: 20 }}>
           <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: t.accent, alignItems: "center", justifyContent: "center" }}><T kind="small" maxFontSizeMultiplier={1} color={t.accentInk} style={{ fontWeight: "700" }}>C</T></View>
           <View style={{ flex: 1, gap: 6 }}>
-            <T style={{ fontSize: 16 }}>{d.note.text}</T>
-            {d.note.stale ? <T kind="small">Your plan changed since this note. The coach is updating it.</T> : null}
+            {note.stale ? (
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }} accessibilityLiveRegion="polite">
+                <TypingDots />
+                <T style={{ flex: 1 }}>Coach is reviewing your updated plan…</T>
+              </View>
+            ) : <T style={{ fontSize: 16 }}>{note.text}</T>}
             <T kind="strong" color={t.accent} accessibilityRole="link" onPress={() => open("/coach")} style={{ fontSize: 14, alignSelf: "flex-start" }}>Ask your coach →</T>
           </View>
         </View>
@@ -196,14 +205,12 @@ function Day({ d, moment, go, send, busy, trouble }: { trouble: string; d: Today
       {morning ? <Extras d={d} send={send} busy={busy} /> : null}
       {before && w ? (
         <>
-          <WorkoutFolds w={w} />
+          <WorkoutFolds w={w} fuel={false} />
           {d.change ? <Row button="Change" onPress={() => router.push(`/day/${d.date}`)}>{d.change}</Row> : null}
           {d.instead ? (
             <Section style={{ paddingVertical: 12, gap: 8 }}>
               <T kind="small">{d.instead.text}</T>
-              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-                {d.instead.options.map((o) => <Button key={o.name} label={o.name} name={`${o.name} instead`} icon={<SportSign s={o.sign} color={t.ink} size={18} />} onPress={() => send(o.send)} disabled={busy} />)}
-              </View>
+              <InsteadButtons options={d.instead.options} send={send} busy={busy} />
             </Section>
           ) : null}
         </>

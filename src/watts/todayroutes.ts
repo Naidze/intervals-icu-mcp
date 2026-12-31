@@ -3,7 +3,7 @@
 
 import { WARM_HEADER } from "./pagecache.js";
 import { loadPlan, savePlan } from "./sync.js";
-import { RUN_BUDGET_MS, aiRetryDue, checkReadiness, checkRides, dailyDue, getLiftTraces, getRideTrace, noteDue, readyCheckDue, recordRpe, refreshReadiness, renewNote, ridesCheckDue, ridesSig, runDaily, waitBudget } from "./daily.js";
+import { RUN_BUDGET_MS, aiRetryDue, checkReadiness, checkRides, dailyDue, getLiftTraces, getRideTrace, noteDue, noteStale, waitingForSleep, readyCheckDue, recordRpe, refreshReadiness, renewNote, ridesCheckDue, ridesSig, runDaily, waitBudget } from "./daily.js";
 import { report } from "./alerts.js";
 import { DAILY, icuDue, readSnapshot, ridesCheck, snapDue } from "./visit.js";
 import { allSessions } from "./planweeks.js";
@@ -178,6 +178,10 @@ export async function todayRoutes({ request, env, base, path, exec, url, method,
   }
   if (path === "/refresh/status" && method === "GET") {
     const plan = await loadPlan(env);
+    if (url.searchParams.has("note")) {
+      const done = !plan || (!waitingForSleep(plan, today) && !noteStale(plan, today) && !plan.readiness?.pending);
+      return Response.json({ done }, { headers: { "cache-control": "no-store" } });
+    }
     const since = Number(url.searchParams.get("since") || 0);
     const at = Date.parse(plan?.readiness?.at || "") || 0;
     return Response.json({ done: at >= since && !plan?.readiness?.pending }, { headers: { "cache-control": "no-store" } });

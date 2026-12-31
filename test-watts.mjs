@@ -37,6 +37,7 @@ import { dayGraph, recapYear, yearStats } from "./src/watts/yearstats.js";
 import { cardText, yearCards } from "./src/watts/yearcards.js";
 import { yearType } from "./src/watts/yeartype.js";
 import { YEAR_JS } from "./src/watts/yearstory.js";
+import { powerBests } from "./src/watts/powerbests.js";
 import { loadDebrief } from "./src/watts/debriefcard.js";
 import { shareBars, shareCard, sharePage } from "./src/watts/share.js";
 import { putQuiet, getQuiet, resetQuiet } from "./src/watts/kvquiet.js";
@@ -698,7 +699,7 @@ assert(allSessions(dp).find((x) => x.date === target.date).status === "skipped",
 {
   const sd = allSessions(dp).find((x) => x.date > tdy && x.status === "planned" && x.eventId != null);
   html = await (await req("/watts-next/day/" + sd.date)).text();
-  assert(html.includes('value="strength"') && html.includes("Make this a strength day"), "day page offers making it a strength day");
+  assert(html.includes('value="strength"') && html.includes("Strength instead") && html.includes("Mobility instead") && html.includes("Add mobility after this ride"), "day page offers making it a strength day");
   const nDel2 = calls.filter((c) => c.init.method === "DELETE").length;
   r = await post("/watts-next/day/" + sd.date, { action: "strength" });
   dp = JSON.parse(store.get("watts:plan"));
@@ -772,6 +773,8 @@ assert(allSessions(dp).find((x) => x.date === target.date).status === "skipped",
   r = await post("/watts-next/day/" + s.date, { action: "run", back: "today" });
   dp = JSON.parse(store.get("watts:plan"));
   assert(r.headers.get("location").endsWith("/watts-next/") && wk(allSessions(dp).find((x) => x.date === s.date)).sport === "run", "the button puts the run on the plan");
+  html = await (await req("/watts-next/day/" + s.date)).text();
+  assert(html.includes("Ride instead") && html.includes("Mobility instead") && html.includes("Add mobility after this run") && html.includes("s=mobility&amp;for=" + s.date), "a run offers both replacement and same-day mobility");
   store.set("watts:plan", keep);
   dp = JSON.parse(keep);
 }
@@ -1863,7 +1866,17 @@ assert(aip.readiness.aiTries === 1 && html.includes("It will try again in a few 
   // a change on a day page after today's note: the note is written again in the background
   let pn = JSON.parse(store.get("watts:plan"));
   const tdN = pn.readiness.date;
-  const { noteSig, noteStale } = await import("./src/watts/daily.js");
+  const { noteSig, noteStale, noteFor, phaseNotes } = await import("./src/watts/daily.js");
+  const session = { date: tdN, workoutId: "test", status: "planned" };
+  const phases = { weeks: [{ sessions: [session] }], readiness: { date: tdN } };
+  phases.note = noteFor(phases, tdN, "Morning advice");
+  phases.readiness.checkin = { feel: 4 };
+  phases.note = noteFor(phases, tdN, "Ride advice");
+  session.status = "done";
+  phases.note = noteFor(phases, tdN, "Recap");
+  const notes = phaseNotes(phases, tdN);
+  assert(notes.morning.text === "Morning advice" && notes.before.text === "Ride advice" && notes.after.text === "Recap", "each Today tab keeps its own coach note");
+  assert(!Object.keys(phaseNotes(phases, addDaysT(tdN, 1))).length, "yesterday's notes stay off Today");
   pn.note = { date: tdN, text: "Old note about the old plan.", v: 3, sig: noteSig(pn, tdN) };
   store.set("watts:plan", JSON.stringify(pn));
   const skipDay = allSessions(pn).find((x) => x.date > tdN && x.date < addDaysT(tdN, 7) && x.status === "planned");
@@ -1876,10 +1889,10 @@ assert(aip.readiness.aiTries === 1 && html.includes("It will try again in a few 
   pn = JSON.parse(store.get("watts:plan"));
   assert(pn.note.text !== "Old note about the old plan." && !noteStale(pn, tdN), "the note is written again for the changed plan");
   // until it's rewritten, Today says so
-  pn.note = { ...pn.note, sig: "something else" };
+  pn.note = { ...pn.note, text: "Obsolete workout advice", sig: "something else" };
   store.set("watts:plan", JSON.stringify(pn));
   const htmlN = await (await req("/watts-next/")).text();
-  assert(htmlN.includes("The coach is updating it"), "Today says the note is being updated");
+  assert(htmlN.includes("Coach is reviewing your updated plan") && !htmlN.includes("Obsolete workout advice"), "Today says the note is being updated");
 }
 // switch it off
 const nD = G.calls.length;
@@ -5253,11 +5266,12 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
 }
 // Fueling line (fuel.ts) and the race countdown (planpages.tsx raceOutlook).
 {
-  assert(fuelFor({ duration: 45 * 60, if: 0.9 }) === null, "fuel: nothing for a short ride");
+  assert(fuelFor({ duration: 56 * 60, if: 0.9 }).before, "fuel: snack for short hard rides");
+  assert(/Water/.test(fuelFor({ duration: 25 * 60 }).text), "fuel: hydration for short easy rides");
   assert(/plenty/.test(fuelFor({ duration: 75 * 60, if: 0.65 }).text), "fuel: an easy hour and a bit: a bottle");
   assert(/30-60 g/.test(fuelFor({ duration: 75 * 60, if: 0.85 }).text) && fuelFor({ duration: 75 * 60, if: 0.85 }).before, "fuel: a hard 75 min: 30-60 g and a meal before");
   assert(/60-90 g/.test(fuelFor({ duration: 180 * 60, if: 0.66 }).text), "fuel: a 3 h ride: 60-90 g per hour");
-  assert(fuelFor({ duration: 60 * 60, if: 0.8, sport: "run" }) === null && /30-45 g/.test(fuelFor({ duration: 90 * 60, sport: "run" }).text), "fuel: runs from 75 min, less per hour");
+  assert(fuelFor({ duration: 60 * 60, if: 0.8, sport: "run" }).text.includes("water") && /30-45 g/.test(fuelFor({ duration: 90 * 60, sport: "run" }).text), "fuel: runs from 75 min, less per hour");
   const p = JSON.parse(JSON.stringify(plan));
   const day = p.weeks[1].start;
   p.readiness = { date: day, ctl: 40, atl: 45 };
@@ -5452,6 +5466,12 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   assert(debriefOf(reps.steps, null, even.hr, FTP) === null && debriefOf(reps.steps, even.watts, even.hr, null) === null && debriefOf(null, even.watts, even.hr, FTP) === null, "debrief: none without power, FTP or a workout");
   assert(debriefOf(reps.steps, even.watts, null, FTP).hr === null, "debrief: works without heart rate");
   // short reps: every second is needed, the 30 s trace can't say
+  const tabata = workoutById("an-tabata-3");
+  const micro = rideAlong(tabata, (rep) => rep % 4 === 0 ? 0.99 : 0.95, { late: 8 });
+  const efforts = debriefOf(tabata.steps, micro.watts, micro.hr, FTP).reps;
+  assert(efforts.length === 24, "20/10s: stronger later reps do not displace completed efforts or openers");
+  const partial = rideAlong(tabata, (rep) => rep > 19 ? 0.3 : 0.96);
+  assert(debriefOf(tabata.steps, partial.watts, partial.hr, FTP).reps.length === 16, "20/10s: an omitted final set stays missing");
   const sprints = WORKOUTS.find((w) => w.name === "Anaerobic 10×30s");
   const sp = rideAlong(sprints, () => 1, { climb: 1 });
   const dsp = debriefOf(sprints.steps, sp.watts, sp.hr, FTP);
@@ -5867,7 +5887,7 @@ const testEnv = env;
   let best = tell.bestMessage(curve([300, 200, 268, 170]), T, { new: "Evening climb" });
   assert(best.msg.title === "Best 5 minutes since June" && best.msg.body === "Power: 268 W for 5 min\nWorkout: Evening climb\nStrong work!" && best.msg.path === "/day/2026-12-21", "best: since the month that was better: " + best.msg.title);
   assert(best.highlights[0] === "Best 5 minutes since June · 268 W", "debrief: duration, comparison and watts");
-  assert(!tell.bestMessage(curve([300, 200, 268, 170]), T, {}, true, "other"), "debrief: never borrow another ride's best");
+  assert(!powerBests(curve([300, 200, 268, 170]), T, "other"), "debrief: never borrow another ride's best");
   best = tell.bestMessage(curve([300, 310, 280, 170]), T);
   assert(best.msg.title === "Best 5 minutes in 6 months" && best.msg.body.includes("\nAlso a best: 310 W for 1 min\n"), "best: nothing better in all the rides there are, and a second one");
   assert(tell.bestMessage(curve([300, 200, 190, 170]), T) === null && tell.bestMessage(curve([999, 999, 999, 999], past.slice(0, 5)), T) === null, "best: nothing for an ordinary ride, or with few rides to compare");
@@ -6074,7 +6094,14 @@ const testEnv = env;
       MOCKW = [{ id: T, restingHR: 58, steps: 40 }];
       asleep(); setPush({ on: ["ready", "missed"] }); sent.length = 0;
       assert(!(await rem.tellMorning(noAI, { cred: "k" }, T, tz, {}, 7)) && !(await night(7)) && sent.length === 0 && planNow().adaptedOn === Y, "night: no sleep data yet, so nothing goes and the plan waits");
+      MOCKW = [{ id: T, restingHR: 75, hrv: 15 }];
+      const { runDaily } = await import("./src/watts/daily.js");
+      await runDaily(noAI, { cred: "k" }, T, { force: true });
+      assert(planNow().readiness.waitingOn === T && planNow().adaptedOn === Y && !planNow().sleptRun && !(await night(8)), "HRV before sleep leaves the review pending");
       MOCKW = [{ id: T, restingHR: 50, hrv: 60, sleepSecs: 27000 }];
+      const pendingNight = planNow();
+      assert((await night(15)) && planNow().sleptRun === T && !sent.length, "late sleep finishes a waiting review without a morning message");
+      put(pendingNight);
       assert(!(await night(3)) && planNow().adaptedOn === Y, "night: sleep in the middle of the night isn't the whole night");
       assert((await night(11)) && sent.length === 1 && (await last()).title.startsWith("Readiness ") && planNow().sleptRun === T, "night: its data coming in updates the plan and sends the message, also after 10");
       assert(!(await night(11)) && !(await rem.tellMorning(noAI, { cred: "k" }, T, tz, {}, 10)) && sent.length === 1, "night: once a day");
@@ -6124,6 +6151,18 @@ const testEnv = env;
     assert(m1.tag === "today" && m1.body.includes("\nNew best: 5 min, 268 W (best since June)\n") && m1.body.includes("\nMilestone: 100 hours this year") && pushNow().day.n === 2, "done: the best and the milestone go in it: " + show(m1));
     assert(!(await rem.tellAfter(noAI, { cred: "k" }, T, after, tz, 20)) && sent.length === 2, "done: once, and nothing in it is sent again");
     assert(!(await rem.tellLater(noAI, { cred: "k" }, T, null, 20)) && sent.length === 2, "reminders: at most two a day");
+    {
+      const extras = planOf([]);
+      extras.extras = { [T]: [{ id: "g", kind: "gym", time: 1800 }, { id: "m", kind: "other", name: "Mobility" }, { id: "y", kind: "other", type: "Yoga" }] };
+      const upload = (...ids) => rem.tellAfter(noAI, { cred: "k" }, T, extras, tz, 20, new Set(ids));
+      setPush({ on: ["done"], off: ["best"] });
+      assert(await upload("g") && (await last()).title === "Strength is done" && (await last()).body === "30 min", "done: strength without a planned ride");
+      assert(await upload("m") && (await last()).title === "Mobility is done", "done: separate mobility session");
+      assert(!await upload("y"), "done: respects daily limit");
+      setPush({ on: ["done"], off: ["best"] });
+      assert(await upload("y") && (await last()).title === "Yoga is done", "done: other type");
+      assert(!await upload("y"), "done: repeated analysis is quiet");
+    }
     setPush({ on: ["mile"], off: ["best"] });
     assert((await rem.tellAfter(noAI, { cred: "k" }, T, after, tz, 20)) && (await last()).title === "100 hours this year", "milestone: alone when the others are off");
     setPush({ on: [] });

@@ -1,6 +1,6 @@
 // Intervals.icu webhooks: a ride or strength session is picked up within a minute or two of uploading (marked done, the RPE
 // question appears on Today, and the plan adapts) instead of at the next morning run.
-// Wellness data does the same for the night: once sleep or HRV is in, the plan is updated and the morning message goes.
+// Wellness data does the same for the night: once sleep is in, the plan is updated and the morning message goes.
 //
 // Setup (once): create an app at intervals.icu/oauth/apply, then under Settings → Manage App set the webhook
 // URL to <base>/webhook and turn on activity events (ACTIVITY_UPLOADED, ACTIVITY_ANALYZED) and WELLNESS_UPDATED. For the webhook
@@ -65,7 +65,13 @@ export async function handleWebhook(request: Request, env: Env, today: (tz?: str
   // Whose activity is new or analysed again: the message about it, see reminders.ts. A new one may bring only
   // ACTIVITY_UPLOADED ("New activity uploaded"; ACTIVITY_ANALYZED is "Existing activity re-analyzed"), so either will
   // do. Nothing is sent twice.
-  const fresh = new Set<string>();
+  const fresh = new Map<string, Set<string>>();
+  function remember(key: string, event: any) {
+    if (event.type === "ACTIVITY_UPDATED") return;
+    if (!fresh.has(key)) fresh.set(key, new Set());
+    const id = event.activity?.id ?? event.activity_id;
+    if (id) fresh.get(key)!.add(String(id));
+  }
   const nights = new Map<string, any>(); // whose wellness data is new
   for (const e of body.events || []) {
     if (e?.type === "WELLNESS_UPDATED") {
@@ -82,14 +88,14 @@ export async function handleWebhook(request: Request, env: Env, today: (tz?: str
     const id = String(e.athlete_id);
     if (owner && (id === String(link?.athleteId) || id === String(owner.athleteId))) {
       jobs.set("", owner);
-      if (e.type !== "ACTIVITY_UPDATED") fresh.add("");
+      remember("", e);
     } else {
       const key = athleteKey(e.athlete_id);
       if (riders[key!]?.approved && !jobs.has(key)) {
         const rec = await riderRecord(env, key);
         if (rec && mayUseData(rec)) jobs.set(key, rec);
       }
-      if (jobs.has(key) && e.type !== "ACTIVITY_UPDATED") fresh.add(key!);
+      if (jobs.has(key)) remember(key!, e);
     }
   }
   const used = new Set([...jobs.keys(), ...nights.keys()]).size;
@@ -122,7 +128,7 @@ export async function handleWebhook(request: Request, env: Env, today: (tz?: str
           await new Promise((ok) => setTimeout(ok, AGAIN_MS));
           plan = await look();
         }
-        const sent = await tellAfter(renv, rec, day, plan, tz);
+        const sent = await tellAfter(renv, rec, day, plan, tz, undefined, fresh.get(riderId));
         console.log(`new activity: ${sent ? "message sent" : "no message to send"}`);
       } catch (e: any) {
         await report(env, "The message about a new activity", e);
@@ -132,10 +138,7 @@ export async function handleWebhook(request: Request, env: Env, today: (tz?: str
       const budgetMs = Math.min(NIGHT_BUDGET_MS, end - Date.now() - 4000);
       if (budgetMs < MIN_RUN_MS) break;
       try {
-        const renv = riderEnv(env, riderId);
-        const athlete = await athleteInfo(renv, rec).catch(() => null);
-        const { env: kenv } = await withClaudeKey(env, renv, riderId, rec);
-        if (await tellNight(kenv, rec, today(athlete?.timezone), athlete?.timezone, { athlete, budgetMs })) console.log("last night's data is in: plan updated");
+        await reviewNight(env, riderId, rec, today, budgetMs);
       } catch (e: any) {
         await report(env, "Updating a plan after the night", e);
       }
@@ -162,4 +165,20 @@ export async function connectCallback(env: Env, request: Request): Promise<{ err
   await env.USERS.put(LINK_KEY, JSON.stringify({ athleteId: done.athleteId, at: new Date().toISOString() }));
   await tokenRenewed(env, done.athleteId!, done.accessToken, done.scope || "");
   return {};
+}
+
+async function reviewNight(env: Env, riderId: string, rec: any, today: (tz?: string) => Day, budgetMs: number, sleepDay?: Day) {
+  const renv = riderEnv(env, riderId);
+  const athlete = await athleteInfo(renv, rec).catch(() => null);
+  const day = today(athlete?.timezone);
+  if (sleepDay && day !== sleepDay) return;
+  const { env: kenv } = await withClaudeKey(env, renv, riderId, rec);
+  await tellNight(kenv, rec, day, athlete?.timezone, { athlete, budgetMs });
+}
+
+export async function garminNight(env: Env, riderId: string, sleepDay: Day, today: (tz?: string) => Day) {
+  if (riderId && !(await listRiders(env))[riderId]?.approved) return;
+  const rec = riderId ? await riderRecord(env, riderId) : await getOwner(env);
+  if (!rec?.garminLink || rec.garminLink.paused || (riderId && !mayUseData(rec))) return;
+  await reviewNight(env, riderId, rec, today, NIGHT_BUDGET_MS, sleepDay);
 }
