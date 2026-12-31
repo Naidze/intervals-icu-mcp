@@ -746,8 +746,8 @@ export interface ChartData {
   /** Under it. strong and more: a line above and below the text. */
   under?: { x: number; text: string; strong?: string; more?: string }[];
   legend?: { text: string; paint: Paint; hollow?: boolean }[];
-  /** What a finger on it reads. */
-  points?: { x: number; title: string; rows: { name: string; value: string; paint?: Paint }[] }[];
+  /** With until, each tooltip covers the interval from the preceding end to this one. */
+  points?: { x: number; until?: number; title: string; rows: { name: string; value: string; paint?: Paint }[] }[];
 }
 /** One of the rider's numbers; it opens to `inside`. */
 export interface MetricData {

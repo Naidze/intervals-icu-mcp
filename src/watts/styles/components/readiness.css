@@ -647,3 +647,36 @@ svg.spark {
   -webkit-mask: radial-gradient(circle, transparent 5.5px, #000 6px);
   mask: radial-gradient(circle, transparent 5.5px, #000 6px);
 }
+
+.bbevents {
+  margin: 0;
+  padding: 0;
+}
+.bbevents li {
+  display: grid;
+  grid-template-columns: 9px 1fr auto;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.bbevents i {
+  height: 9px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.bbevents small {
+  display: block;
+  margin-top: 3px;
+  color: var(--muted);
+}
+.bbgraph .hov-tip {
+  max-width: 85%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.bbgraph .hov-tip div b {
+  white-space: nowrap;
+}

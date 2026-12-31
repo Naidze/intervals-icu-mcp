@@ -84,7 +84,7 @@ function battery(recs: [Day, any][], today: Day, sleep: any) {
     overnight: whole && night && night[0] >= start ? level(night[1]) - level(night[0]) : null,
     sleep: night && night[1] > start ? [at(night[0]), at(night[1])] : null,
     ev: [],
-    acts: actsOf(recs).filter((a) => a.start + (a.secs || 0) > start && a.start < end).map((a) => [at(a.start), at(a.start + (a.secs || 0))]),
+    acts: actsOf(recs).filter((a) => a.start + (a.secs || 0) > start && a.start < end).map((a) => [at(a.start), at(a.start + (a.secs || 0)), a.type, a.name]),
   };
 }
 
