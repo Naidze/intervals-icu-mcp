@@ -13,7 +13,7 @@ import { intervals } from "../intervals/api.js";
 import { addDays, hm, plainDates } from "../util.js";
 import { isCommute, notDue } from "./adapt.js";
 import { checkRides, runDaily } from "./daily.js";
-import { allSessions, weekOf } from "./planweeks.js";
+import { allSessions, availabilityDue, weekOf } from "./planweeks.js";
 import { weekTime } from "./plan.js";
 import { type Kind, type Message, type PushRecord, loadPush, sendAll, updatePush, wants } from "./push.js";
 import { sportOf } from "./sport.js";
@@ -285,5 +285,9 @@ export async function tellWeek(env: Env, owner: any, today: Day, athlete: any) {
   if (plan) plan = await checkRides(env, owner, today, plan, athlete?.ftp).catch(() => plan); // today's ride, if it just came in
   const acts = await intervals(owner.cred, `/athlete/0/activities?oldest=${addDays(today, -62)}&newest=${today}`);
   const msg = weekMessage(plan, Array.isArray(acts) ? acts : [], today);
+  if (msg && plan && availabilityDue(plan, today)) {
+    msg.body = rows("Has your availability changed for next week?", msg.body);
+    msg.path = "/plan/nextweek";
+  }
   return msg ? deliver(env, "week", today, msg, { ttl: 24 * 3600 }) : false;
 }

@@ -55,7 +55,7 @@ export const getDay = (token: string, date: string) => ask<DayData | NoToday>("d
 export const getSeason = (token: string, asked: Record<string, string>) => ask<SeasonData | NoToday>("season?" + new URLSearchParams(asked).toString(), token);
 export const getForm = (token: string, id: string) => ask<FormPage | NoToday>("form/" + id, token);
 /** The AI coach takes up to a minute to build a plan. */
-export const sendForm = (token: string, id: string, values: Record<string, string>) => ask<FormSent | NoToday>("form/" + id, token, "POST", values, 100000);
+export const sendForm = (token: string, id: string, values: Record<string, string>) => ask<FormSent | FormPage | NoToday>("form/" + id, token, "POST", values, 100000);
 export const getSettings = (token: string) => ask<SettingsData | NoToday>("settings", token);
 export const getTabs = (token: string) => ask<TabsData | NoToday>("tabs", token);
 export const getSetup = (token: string) => ask<SetupData | NoToday>("setup", token);

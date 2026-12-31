@@ -6,7 +6,7 @@ import { checkRides, getLiftTraces, getRideTrace, ridesCheckDue } from "./daily.
 import { historyPrev, loadSuggest, prefsFromForm, saveSuggest } from "./suggest.js";
 import { progressPage } from "./progresspage.js";
 import { ridesCheck } from "./visit.js";
-import { changeThisWeek, changeWeek, createPlan, endPlan, newPlanPage, planPage, setAiDaily, syncNow, thisWeekPage, weekPage } from "./planpages.js";
+import { nextWeekPage, changeThisWeek, changeWeek, createPlan, endPlan, newPlanPage, planPage, setAiDaily, syncNow, thisWeekPage, weekPage } from "./planpages.js";
 import { loadStart } from "./firststeps.js";
 import { history, suggestAction } from "./suggestsend.js";
 import { saveWear, wearQuestion } from "./wear.js";
@@ -78,6 +78,7 @@ export async function planRoutes({ request, env, base, path, exec, url, method, 
     return plan ? gymPlanPage(base, plan, kit, today) : redirect(base + "/plan/new");
   }
   if (path === "/plan/strength" && method === "POST") return saveGymPlan(ctx, await readForm(request), today);
+  if (path === "/plan/nextweek" && (method === "GET" || method === "POST")) return nextWeekPage(ctx, today, method === "POST" ? await readForm(request) : null);
   if (path === "/plan/thisweek" && method === "GET") {
     const plan = await loadPlan(env);
     return plan && weekOf(plan, today) ? thisWeekPage(base, plan, today) : redirect(base + (plan ? "/plan" : "/plan/new"));
