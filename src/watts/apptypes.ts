@@ -227,6 +227,11 @@ export interface LearnZone { name: string; feel: string; trains: string; range: 
 /** A part of a lesson: a sentence, something to try, questions. An app that doesn't know a kind leaves it out. */
 export type LearnPart =
   | ({ kind: "text" } & Marked)
+  | { kind: "wellness"; title: string; at: number; toggles?: string[]; scenes: {
+      name: string; legend: string; ticks?: number[];
+      layers: {d:string; color:"accent"|"warm"|"muted"|"ink"; fill?:boolean; opacity?:number}[];
+      points: {label:string; value:string; detail:string; note:string; y?:number}[];
+    }[] }
   | { kind: "talk"; label?: string; title: string; steps: { say: string; name: string; text: string; ok: boolean }[]; at: number }
   | { kind: "zones"; title: string; tabs: { name: string; sets: { name: string; zones: LearnZone[] }[]; at: number; notes: Marked[] }[] }
   | { kind: "test"; title: string; parts: { name: string; text: string; bars: { secs: number; high: number }[] }[] }

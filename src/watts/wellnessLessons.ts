@@ -1,13 +1,10 @@
 import type { Question } from "./learntry.js";
 
-type Step = [reading: string, label: string, explanation: string];
 interface Topic {
   id: string;
   title: string;
   intro: string;
   more: string[];
-  prompt: string;
-  steps: [Step, Step, Step];
   questions: [Question, Question, Question];
 }
 
@@ -21,12 +18,6 @@ export const wellness: Topic[] = [
   {
     id: "hrv", title: "Why your HRV is personal",
     intro: "Heart rate variability (HRV) describes how much the gaps between heartbeats change. At 60 beats a minute, two gaps might be 970 and 1,030 milliseconds. They average one second, even though they differ.",
-    prompt: "Keep last night at 50 ms. Slide between three athletes’ usual ranges.",
-    steps: [
-      ["50 ms · usual range 42–56 ms", "In range", "This fits the athlete’s recent nights."],
-      ["50 ms · usual range 54–68 ms", "Just below", "Check the seven-day average. Was this a single dip?"],
-      ["50 ms · usual range 70–90 ms", "Well below", "A bigger change for this athlete. Check sleep and how they feel too."],
-    ],
     more: [
       "Your nervous system adjusts the timing as you breathe, rest and respond to strain. Age, genetics and training all shape your usual pattern. Two people can be equally fit with very different HRV.",
       "Watts Next needs at least 21 previous nights within the past 60 days to build your range. It compares both last night and your seven-day average with that range. A low night can matter even when the average looks fine.",
@@ -41,12 +32,6 @@ export const wellness: Topic[] = [
   {
     id: "rhr", title: "Resting heart rate (RHR)",
     intro: "RHR counts how many times your heart beats per minute while you’re at rest. A familiar number can be a useful clue. If your usual 52 rises to 59, your body may be working harder than usual.",
-    prompt: "Your usual rate is 52 bpm. Change this morning’s reading.",
-    steps: [
-      ["52 bpm · no change", "52 bpm", "Right on your usual rate."],
-      ["56 bpm · up 4", "56 bpm", "This rise starts to lower readiness."],
-      ["59 bpm · up 7", "59 bpm", "A bigger rise. Look for other changes before a hard session."],
-    ],
     more: ["Heat, dehydration, illness and a tough session can all raise RHR. Compare similar mornings, before coffee or activity. One reading can’t tell you the cause.", "Look back over several days. If RHR stays up while HRV falls and you feel drained, take the pattern seriously."],
     questions: [
       ask("Which reading is 4 bpm above a usual 58?", "62 bpm", "That rise can lower readiness.", "54 bpm", "That’s four below.", "58 bpm", "That matches the baseline.", 2),
@@ -57,12 +42,6 @@ export const wellness: Topic[] = [
   {
     id: "sleep", title: "Sleep time, stages and score",
     intro: "Time asleep is the part of the night you actually slept. A sleep score combines several clues into a device’s estimate of sleep quality. The same eight hours in bed can produce very different nights.",
-    prompt: "Stay in bed from 11 pm to 7 am. Change the total time awake.",
-    steps: [
-      ["15 minutes awake", "7 h 45 asleep", "Most of the eight hours went to sleep."],
-      ["1 hour awake", "7 h asleep", "Time falling asleep and overnight waking both count as awake."],
-      ["2 hours awake", "6 h asleep", "Under 6 h 30 lowers readiness in Watts Next, even with a good score."],
-    ],
     more: ["You cycle through lighter sleep, deep sleep and REM (rapid eye movement) sleep. Watches estimate stages from signals like movement and pulse. Treat the minutes in each stage as approximate.", "A low sleep score can also lower readiness. Check the last seven nights for a run of short nights. The app’s cutoff is a scoring rule, and your own sleep needs may be higher."],
     questions: [
       ask("Nine hours in bed with two awake. How much sleep?", "Seven hours", "Subtract the time awake.", "Nine hours", "That’s time in bed.", "Eleven hours", "Awake time is already included.", 0),
@@ -73,12 +52,6 @@ export const wellness: Topic[] = [
   {
     id: "stress", title: "Stress and Body Battery",
     intro: "Garmin uses changes in beat timing at rest to estimate physical stress. A busy mind, illness or recovery from exercise can all show up. Body Battery estimates energy reserves as rest recharges you and activity and stress draw them down.",
-    prompt: "Start the night at 25. Change how much Body Battery recharges.",
-    steps: [
-      ["Gain 65 overnight", "Peak 90", "A strong recharge can lift readiness."],
-      ["Gain 30 overnight", "Peak 55", "A partial recharge can lower readiness a little."],
-      ["Gain 10 overnight", "Peak 35", "A low peak can lower readiness more. Check how you feel."],
-    ],
     more: ["Watts Next looks at the overnight peak. By lunchtime the live value may be much lower. These are estimates on a 100-point scale, so a reading of 50 doesn’t mean you can do exactly half a workout.", "For stress, the app looks at a rolling three-day average. A demanding afternoon matters less than several days of high stress. These Garmin signals only appear when available."],
     questions: [
       ask("You feel calm but stress is high. How could that happen?", "Your body may still be recovering", "Physical strain can show up when you feel calm.", "The watch knows your thoughts", "It uses physical signals.", "Stress measures workout minutes", "Activity duration is a different measure.", 1),
@@ -89,12 +62,6 @@ export const wellness: Topic[] = [
   {
     id: "form", title: "Fitness, fatigue and form",
     intro: "Fitness tracks training load over several weeks. Fatigue responds faster to recent work. Subtract fatigue from fitness to get form, a clue to how fresh you might be.",
-    prompt: "Keep fitness at 50. Add more recent training load.",
-    steps: [
-      ["50 fitness − 40 fatigue", "Form +10", "After lighter days you may feel fresh."],
-      ["50 fitness − 55 fatigue", "Form −5", "Recent work is a little above your longer trend."],
-      ["50 fitness − 75 fatigue", "Form −25", "Below −20, the load starts to lower readiness."],
-    ],
     more: ["During a build, fatigue can climb faster than fitness. A negative number is common. On lighter days fatigue can fall quickly while fitness changes slowly.", "These numbers come from recorded training. Missing workouts can make you look fresher than you feel. Soreness and fatigue you report help fill in the picture."],
     questions: [
       ask("Fitness 60 and fatigue 72. What’s form?", "−12", "60 minus 72 is −12.", "+12", "Subtract fatigue from fitness.", "132", "That adds the two loads.", 2),
@@ -105,12 +72,6 @@ export const wellness: Topic[] = [
   {
     id: "readiness", title: "What readiness means today",
     intro: "Readiness is Watts Next’s estimate of how much training makes sense today. It combines available recovery signals, recent work and your check-in. You can be very fit and still need an easy day.",
-    prompt: "Start at 75 with sleep data and no other adjustments. Change your check-in.",
-    steps: [
-      ["Feeling average · no change", "75 · Ready", "The planned effort may fit. Check again as you warm up."],
-      ["Feeling tired · minus 15", "60 · Easier", "Keep it conversational instead of pushing hard."],
-      ["Sick or injured · minus 60", "15 · Rest", "Skip the session. Reporting illness or injury always puts the day in Rest."],
-    ],
     more: ["In this example, 65 and up means ready, 45 to 64 suggests easing off, and below 45 suggests rest. Look at the reasons behind the score. Yesterday’s long run or strength work can still be in your legs.", "Tell the app how you feel, including soreness or fatigue. Without watch data, your own sleep report can help. Missing readings leave gaps, and a high score can’t rule out illness or injury."],
     questions: [
       ask("Readiness is 58. How could you adjust intervals?", "Swap them for easy movement", "58 falls in the easier band.", "Add another hard set", "The score suggests less strain.", "Double tomorrow’s work", "You don’t need to make up missed intensity.", 0),
