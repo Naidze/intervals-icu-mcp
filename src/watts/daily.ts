@@ -172,7 +172,8 @@ export async function refreshReadiness(env: Env, owner: any, today: Day) {
 // stream call time-limited; a ride whose stream can't be read is tried again on later runs, then scored
 // from duration and load only.
 // v2 also keeps the ride's own numbers (s.actual.ride) and its power trace (KV watts:ride:<date>); v3 adds heart rate; v4 scores only the matched ride (not commutes); v5 judges cut-short efforts on the part ridden; v6 adds the ride debrief; v7 scores steady rides by time in zones.
-const SCORE_V = 7;
+// v8 re-matches short intervals that fell just below the old search threshold.
+const SCORE_V = 8;
 // A run scored before its pace was kept (s.actual.paced) is read once more, for the pace line on its graph.
 const needsScore = (s: Session, today: Day) => s.status === "done" && s.actual && (s.actual.score == null || s.actual.v !== SCORE_V || (s.actual.ride?.run && !s.actual.paced)) && !s.actual.noscore && s.date >= addDays(today, -3) && s.date <= today;
 const rideKey = (date: Day) => "watts:ride:" + date;
