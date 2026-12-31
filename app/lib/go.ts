@@ -7,7 +7,7 @@ import { SITE } from "./api";
 import { PAGES, placeOf } from "./tabs";
 
 /** The website's forms the app draws itself (app/form/[id].tsx). */
-const FORMS: Record<string, string> = { "/plan/new": "plan", "/plan/week": "week", "/plan/thisweek": "thisweek", "/plan/strength": "strength", "/suggest/setup": "daily" };
+const FORMS: Record<string, string> = { "/plan/new": "plan", "/plan/week": "week", "/plan/nextweek": "nextweek", "/plan/thisweek": "thisweek", "/plan/strength": "strength", "/suggest/setup": "daily" };
 
 export function useGo() {
   const router = useRouter();

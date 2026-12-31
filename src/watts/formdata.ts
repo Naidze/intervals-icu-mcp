@@ -259,7 +259,7 @@ export function dailyForm(athlete: any, state: SuggestState, hist: History | nul
 
 // ---- what comes back ----
 /** Where each form goes on the website. */
-export const FORM_PATH: Record<string, string> = { plan: "/plan", week: "/plan/week", thisweek: "/plan/thisweek", strength: "/plan/strength", daily: "/suggest/setup" };
+export const FORM_PATH: Record<string, string> = { nextweek: "/plan/nextweek", plan: "/plan", week: "/plan/week", thisweek: "/plan/thisweek", strength: "/plan/strength", daily: "/suggest/setup" };
 /** The app's answers as the page's fields: what can have several values comes with commas between. */
 export const formFields = (o: Record<string, unknown>): [string, string][] =>
   Object.entries(o).flatMap(([k, x]) => (typeof x !== "string" ? [] : k === "kit" || (k === "strength" && x.includes(",")) ? x.split(",").filter(Boolean).map((v): [string, string] => [k, v]) : [[k, x]]));
@@ -272,6 +272,7 @@ export function sentOf(id: string, q: URLSearchParams, plan: Plan | null, today:
   if (id === "plan") return q.has("syncerr") ? sent("/", `Your plan is ready, but ${LATE}${how}`, true) : sent("/", `Your plan is ready. The next ${SYNC_DAYS} days are on your Intervals.icu calendar.${how}`, ai === "none" || ai === "limit");
   if (id === "strength") return q.has("gymlate") ? sent("/plan", `Saved, but ${LATE}`, true) : sent("/plan", "Strength and mobility saved. You'll find the sessions in the weeks below.");
   if (q.has("syncerr")) return sent("/plan", `Plan updated, but ${LATE}`, true);
+  if (id === "nextweek") return sent("/plan", q.has("nextweek") ? "Next week updated." : "Next week left unchanged.");
   if (id === "week") return sent("/plan", `Plan updated for your new week.${how}`);
   return sent("/plan", (plan && weekOf(plan, today)?.days ? "This week now uses the time you set for it. Your usual week stays the same." : "This week is back to your usual days.") + how);
 }

@@ -34,7 +34,7 @@ import { feelLine, isNew } from "./starttest.js";
 import { ZonesFold } from "./zonescard.js";
 import { asksFirst, noNumbers } from "./wear.js";
 import { scoreClass, scoreText } from "./score.js";
-import { AI_FLASH, BUSY_DAILY } from "./planpages.js";
+import { AvailabilityPrompt, AI_FLASH, BUSY_DAILY } from "./planpages.js";
 import { roleSport } from "./roles.js";
 import type { Moment } from "./apptypes.js";
 import type { Day } from "../types.js";
@@ -451,6 +451,7 @@ export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace 
       <div class="tday">
         {flash}
         {guide}
+      <AvailabilityPrompt base={base} plan={plan} today={today} />
         <Tested />
         <Hero eyebrow={<><SportIcon s={sign} />{date}</>} title={title}>
           <p class="lead">{lead}</p>
@@ -540,6 +541,7 @@ export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace 
     <div class="tday" data-day={today} data-moment={moment}>
       {flash}
       {guide}
+      <AvailabilityPrompt base={base} plan={plan} today={today} />
       <Tested />
       {(["morning", "before", "after"] as Moment[]).map((v) => (
         <input type="radio" name="moment" class="mradio" id={`v-${v}`} value={v} checked={v === moment} autocomplete="off" />

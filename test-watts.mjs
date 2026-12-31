@@ -1980,6 +1980,24 @@ assert(r.headers.get("location").includes("ai=none") && aip.weeks.every((w) => w
   await post("/watts-next/plan/thisweek", none);
   await post("/watts-next/plan/week", { day1: "60", day2: "60", day3: "60", day4: "60", day6: "120", day7: "90", strength: "4" });
   assert(!JSON.parse(store.get("watts:plan")).weeks.some((w) => w.days), "changing the usual week replaces a this-week change");
+  const nextPath = "/watts-next/plan/nextweek";
+  const start = addDaysT(curW.start, 7);
+  const fields = Object.fromEntries(Array.from({ length: 7 }, (_, i) => ["day" + (i + 1), "0"]));
+  const currentPlan = () => JSON.parse(store.get("watts:plan"));
+  html = await (await req(nextPath)).text();
+  assert(html.includes("Review next week") && html.includes("Leave unchanged"), "next week availability editor");
+  await post(nextPath, { start, keep: "1" });
+  assert(currentPlan().availabilityChecked === start && !currentPlan().availabilityDraft, "quick keep skips planning");
+  const original = JSON.stringify(currentPlan().weeks);
+  const usualBeforeReview = JSON.stringify(currentPlan().days);
+  html = await (await post(nextPath, { start, ...fields })).text();
+  const draft = currentPlan().availabilityDraft;
+  assert(html.includes("Confirm next week") && draft && original === JSON.stringify(currentPlan().weeks), "preview keeps active weeks intact");
+  r = await post(nextPath, { start, confirm: "expired" });
+  assert(r.status === 400 && original === JSON.stringify(currentPlan().weeks), "reject stale confirmation");
+  r = await post(nextPath, { start, confirm: draft.id });
+  assert(r.headers.get("location")?.includes("nextweek=1") && !currentPlan().availabilityDraft && !currentPlan().weeks.find(w => w.start === start).sessions.length && JSON.stringify(currentPlan().days) === usualBeforeReview, "confirmed week off preserves usual days");
+
 }
 // a skipped ride today (from the day page or the coach): Today, the week strip and the Plan page show a rest day
 {

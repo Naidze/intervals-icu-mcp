@@ -85,6 +85,8 @@ import { setupData } from "./setupdata.js";
 import { asksData, todayAsks } from "./todayasks.js";
 import { dayLabel } from "./days.js";
 import { buildData, libraryData, sessionData, sessionsData, workoutPageData } from "./librarydata.js";
+import { nextMonday } from "./planweeks.js";
+import { nextWeekPage } from "./planpages.js";
 import { dailyForm, FORM_PATH, formFields, planForm, sentOf, strengthForm, thisWeekForm, weekForm } from "./formdata.js";
 import { sessionAt } from "./manage.js";
 import { seasonData } from "./seasondata.js";
@@ -190,6 +192,7 @@ function formFor(o: Record<string, unknown>): { path: string; fields: Record<str
   if (what === "skiptest") return { path: "/test", fields: { do: "skip" } };
   if (what === "thresholds") return { path: "/thresholds", fields: { ftp: rest.ftp, lthr: rest.lthr } };
   if (what === "hidetip") return { path: "/tip", fields: {} };
+  if (what === "keepweek") return { path: "/plan/nextweek", fields: { start: day, keep: "1" } };
   if (what === "nostory") return { path: "/news", fields: { year: "no" } };
   if (!DATE_RE.test(day)) return null;
   if (what === "record") return recordForm(rest.id, day);
@@ -259,6 +262,13 @@ async function form(v: Visit, id: string): Promise<FormPage | NoToday> {
     return planForm(athlete, p, hist, wear, { ai: hasCoachAI(env), starting }, day);
   }
   if (!p) return noPlan(v);
+  if (id === "nextweek") {
+    const start = nextMonday(day), editor = thisWeekForm(p, start);
+    if (!editor) return { state: "none", text: "There is no upcoming week in this plan." };
+    const heading = editor.parts[0];
+    if (heading.kind === "card") heading.of[0] = { kind: "title", text: "Your time next week" };
+    return { ...editor, id, title: "Next week only", text: "Set your availability for the week of " + start + ". Review the coach’s proposal before confirming.", values: { ...editor.values, start }, button: "Review next week", busy: ["Preparing next week"], other: { button: "Leave unchanged", send: { start, keep: "1" } } };
+  }
   if (id === "week") return weekForm(p);
   if (id === "strength") return strengthForm(p, await loadKit(env), day);
   return thisWeekForm(p, day) || { state: "none", text: "This plan has no week to change now." };
@@ -274,6 +284,19 @@ async function sendForm(v: Visit, id: string) {
   if (!["plan", "daily"].includes(id) && !(await loadPlan(v.env))) return json(await noPlan(v));
   const fields = formFields(await body(v.request)), wrong = wrongIn(id, fields, v.today);
   if (wrong) return json({ error: wrong }, 409);
+  if (id === "nextweek") {
+    const data = new FormData(), start = nextMonday(v.today);
+    for (const [k, x] of fields) data.set(k, x);
+    if (data.get("start") !== start) return json({ error: "This week has passed." }, 409);
+    const response = await nextWeekPage(v.ctx, v.today, data, (confirm, lines) => json({
+      state: "plan", id, title: "Review next week", text: "Week of " + start + ". Your plan stays as it is until you confirm.",
+      values: { start, confirm }, parts: lines.map(text => ({ kind: "note", text })), button: "Confirm next week", busy: ["Updating next week"],
+      other: { button: "Leave unchanged", send: { start, keep: "1" } }
+    } satisfies FormPage));
+    if (response.status === 200) return response;
+    if (response.status !== 303) return json({ error: "Reopen next week to review the latest schedule." }, 409);
+    return json(sentOf(id, new URL(response.headers.get("location")!, v.url).searchParams, null, v.today));
+  }
   const { ok, to } = await post(v, FORM_PATH[id], fields), q = to.searchParams;
   return ok || q.has("syncerr") ? json({ ...sentOf(id, q, await loadPlan(v.env), v.today), tabs: await barTabs(v.env) }) : json({ error: FAILED }, 502);
 }
