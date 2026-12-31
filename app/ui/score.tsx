@@ -21,6 +21,7 @@ export function Debrief({ d, reps = false }: { d: DebriefLines; /** With the rep
   return (
     <View style={{ marginTop: 18, marginBottom: 16 }}>
       <View style={{ gap: 12 }}>
+        {d.highlights?.map((line) => <T key={line} kind="strong" color={t.accent}>{line}</T>)}
         {d.moments.map((m, i) => (
           <View key={i} style={{ flexDirection: "row", gap: 12 }}>
             <Pin n={i + 1} of={m.tone} />

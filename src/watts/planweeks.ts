@@ -35,3 +35,9 @@ export const weekOf = (plan: Plan, date: Day) => plan.weeks.find((w) => date >= 
 // Riding time for a week: its own days when you changed them for that week only, else your usual week.
 export const daysOfWeek = (plan: Plan, week: Week) => week?.days || plan.days || {};
 export const minutesOn = (plan: Plan, date: Day) => Number(daysOfWeek(plan, weekOf(plan, date)!)[weekday(date)] || 0);
+export const nextMonday = (today: Day) => addDays(today, 8 - weekday(today));
+
+export function availabilityDue(plan: Plan, today: Day) {
+  const start = nextMonday(today);
+  return weekday(today) >= 5 && plan.availabilityChecked !== start && !!weekOf(plan, start);
+}

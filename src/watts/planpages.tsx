@@ -18,7 +18,7 @@ import { SetupCard, setupMissing, type Seen } from "./firststeps.js";
 import { historyLine, type History } from "./suggest.js";
 import { NeedOwner } from "./workoutpages.js";
 import { LEVELS, PHASES, WEEKDAYS, goalName, phaseAbout, parseDaysForm, rebuildWeek, replanFuture, generatePlan, MAX_WEEKS, TOO_FAR, firstEventDay, lastEventDay, maxPlanNote, parseGoalForm, weekLoad, weekTime } from "./plan.js";
-import { allSessions, daysOfWeek, weekOf } from "./planweeks.js";
+import { allSessions, availabilityDue, daysOfWeek, nextMonday, weekOf } from "./planweeks.js";
 import { type PlanRow, weekRows } from "./planrows.js";
 import { FOCUS, GOAL_HINTS, GOAL_TYPES, RUN_FOCUS, RUN_GOAL_HINTS, RUN_GOAL_TYPES, isRunGoal } from "./methods.js";
 import { report } from "./alerts.js";
@@ -33,7 +33,8 @@ import { aiFillPlan } from "./aiplan.js";
 import { runDaily, waitBudget } from "./daily.js";
 import { hasCoachAI } from "./ai.js";
 import { UNDO_DAYS, canUndo, keepTimeOff, projectFitness } from "./season.js";
-import type { Day } from "../types.js";
+import { workoutById } from "./workouts.js";
+import type { Plan, Week, Day } from "../types.js";
 
 const redirect = (to: string) => new Response(null, { status: 303, headers: { location: to } });
 const goalTitle = (plan: any) => goalName(plan.goal);
@@ -296,6 +297,8 @@ export function planPage({ base, ftp, thr = ftp, url, env }: any, plan: any, tod
         <script dangerouslySetInnerHTML={{ __html: MENU_JS }} />
       </div>
       {q("daily") ? <div class="flash ok">{plan.aiDaily ? "The AI coach now makes the daily adjustments, starting with today." : "The training rules now make the daily adjustments."}</div> : null}
+      <AvailabilityPrompt base={base} plan={plan} today={today} />
+      {q("nextweek") ? <div class="flash ok">Next week updated. Your usual availability stays the same.</div> : null}
       {q("thisweek") ? (
         <div class="flash ok">
           {cur?.days ? "This week now uses the time you set for it. Your usual week stays the same." : "This week is back to your usual days."}
@@ -792,26 +795,28 @@ export const BUSY_THIS_WEEK = ["Updating this week", "Fitting the week to your t
 export const BUSY_THIS_WEEK_AI = ["Updating this week", "The AI coach is fitting this week to your time…", "Checking the week against the training rules…", "Updating your Intervals.icu calendar…"];
 
 // One-off riding time for the current week: the rest of this week is re-planned, your usual week stays.
-export function thisWeekPage(base: string, plan: any, today: string, err = "", prev: any = null) {
-  const wk = weekOf(plan, today);
+export function thisWeekPage(base: string, plan: any, today: string, err = "", prev: any = null, next = false) {
+  const wk = weekOf(plan, next ? nextMonday(today) : today);
+  const title = next ? "Next week only" : "This week only";
   const days = daysOfWeek(plan, wk!);
   const ride = isRunGoal(plan.goal) ? "run" : "ride";
   const busy = JSON.stringify(plan.builder === "ai" ? BUSY_THIS_WEEK_AI : BUSY_THIS_WEEK);
   return wattsPage(
     base,
-    "This week only",
+    title,
     <>
       <a class="back" href={`${base}/plan`}>
         ← Plan
       </a>
-      <h1>This week only</h1>
+      <h1>{title}</h1>
       <p class="sub">
-        Week {wk!.n}, {dayLabel(wk!.start, { day: "numeric", month: "short" })} to {dayLabel(addDays(wk!.start, 6), { day: "numeric", month: "short" })}. Set the time you have on each day left this week, or "No {ride}" for days you can't {ride}. The rest of this week is re-planned. Your usual week, strength days and {ride}s you've done stay as they are.
+        Week {wk!.n}, {dayLabel(wk!.start, { day: "numeric", month: "short" })} to {dayLabel(addDays(wk!.start, 6), { day: "numeric", month: "short" })}. {next ? "Set your available time each day. Review the coach’s proposal before updating your plan. Strength days stay the same." : <>Set the time you have on each day left this week, or "No {ride}" for days you can't {ride}. The rest of this week is re-planned. Your usual week, strength days and {ride}s you've done stay as they are.</>}
       </p>
       {err ? <div class="flash err">{err}</div> : null}
-      <form method="post" action={`${base}/plan/thisweek`} id="goal" data-busy={busy}>
+      <form method="post" action={base + (next ? "/plan/nextweek" : "/plan/thisweek")} id="goal" data-busy={next ? JSON.stringify(["Preparing next week", "Fitting workouts to your availability…"]) : busy}>
+        {next ? <input type="hidden" name="start" value={wk!.start} /> : null}
         <div class="card">
-          <h2 class="first">Your time this week</h2>
+          <h2 class="first">Your time {next ? "next" : "this"} week</h2>
           <div class="days">
             {WEEKDAYS.map((name, i) => {
               const d = i + 1, date = addDays(wk!.start, i);
@@ -836,9 +841,9 @@ export function thisWeekPage(base: string, plan: any, today: string, err = "", p
                 <label class="dayopt">
                   {label}
                   <select name={`day${d}`}>
-                    {DAY_OPTIONS.map((m) => (
+                    {(DAY_OPTIONS.includes(cur) ? DAY_OPTIONS : [...DAY_OPTIONS, cur]).map((m) => (
                       <option value={m} selected={m === cur}>
-                        {m ? longDur(m * 60) : "No ride"}
+                        {m ? longDur(m * 60) : "No " + ride}
                         {m === usual ? " (usual)" : ""}
                       </option>
                     ))}
@@ -848,9 +853,9 @@ export function thisWeekPage(base: string, plan: any, today: string, err = "", p
             })}
           </div>
         </div>
-        <button type="submit">Update this week</button>
+        <button type="submit">{next ? "Review next week" : "Update this week"}</button>
       </form>
-      {wk!.days ? (
+      {next ? <KeepWeek base={base} start={wk!.start} /> : wk!.days ? (
         <form method="post" action={`${base}/plan/thisweek`} data-busy={busy} class="mt-3">
           <input type="hidden" name="reset" value="1" />
           <button class="ghost" type="submit">
@@ -880,6 +885,13 @@ export async function changeThisWeek({ env, base, owner, athlete }: any, form: a
   rebuildWeek(plan, wk, days, today);
   let aiNote = "";
   if (plan.builder === "ai" && hasCoachAI(env)) aiNote = aiResult(await aiFillPlan(env, plan, today, athlete, { only: wk.n }));
+  const err = await sendWeek(owner, plan, wk, before, today);
+  logChanges(plan, [{ date: today, kind: "week", text: wk.days ? `Changed your ${isRunGoal(plan.goal) ? "running" : "riding"} time for this week only; the rest of this week was re-planned.` : `This week is back to your usual ${isRunGoal(plan.goal) ? "running" : "riding"} days.` }], today);
+  await savePlan(env, plan);
+  return redirect(`${base}/plan?${err ? "syncerr=1" : "thisweek=1"}${aiNote}`);
+}
+
+async function sendWeek(owner: any, plan: Plan, wk: Week, before: Week["sessions"], today: Day) {
   const keep = new Set(wk.sessions.filter((s) => s.date >= today && s.status === "planned").map((s) => s.date));
   let err = false;
   if (owner) {
@@ -891,7 +903,96 @@ export async function changeThisWeek({ env, base, owner, athlete }: any, form: a
       err = true;
     }
   }
-  logChanges(plan, [{ date: today, kind: "week", text: wk.days ? `Changed your ${isRunGoal(plan.goal) ? "running" : "riding"} time for this week only; the rest of this week was re-planned.` : `This week is back to your usual ${isRunGoal(plan.goal) ? "running" : "riding"} days.` }], today);
+  return err;
+}
+
+
+function KeepWeek({ base, start }: { base: string; start: Day }) {
+  return <form method="post" action={base + "/plan/nextweek"} class="mt-3">
+    <input type="hidden" name="start" value={start} />
+    <input type="hidden" name="keep" value="1" />
+    <button class="ghost small" type="submit">Leave unchanged</button>
+  </form>;
+}
+
+export function AvailabilityPrompt({ base, plan, today }: { base: string; plan: Plan; today: Day }) {
+  const start = nextMonday(today);
+  if (!availabilityDue(plan, today)) return null;
+  return <section class="card">
+    <h2 class="first">Has your availability changed for next week?</h2>
+    <p>For the week of {dayLabel(start, { day: "numeric", month: "short" })}, your plan stays the same unless you confirm changes.</p>
+    <a class="btn small" href={base + "/plan/nextweek"}>Update availability</a>
+    <KeepWeek base={base} start={start} />
+  </section>;
+}
+
+export async function nextWeekPage({ env, base, owner, athlete }: any, today: Day, form: FormData | null, preview?: (id: string, lines: string[]) => Response) {
+  const plan = await loadPlan(env);
+  const start = nextMonday(today);
+  const wk = plan && weekOf(plan, start);
+  if (!plan || !wk || (form && form.get("start") !== start)) return redirect(base + "/plan");
+  if (!form) return thisWeekPage(base, plan, today, "", null, true);
+  const error = (msg: string) => thisWeekPage(base, plan, today, msg, null, true);
+  const old = daysOfWeek(plan, wk);
+  // Bind the proposal to the schedule it replaces, including calendar event IDs.
+  const source = JSON.stringify([wk, old, plan.goal, plan.strength, plan.level, plan.focus]);
+  if (form.has("confirm")) {
+    const draft = plan.availabilityDraft;
+    if (!draft || draft.id !== form.get("confirm") || draft.source !== source || draft.week.start !== start)
+      return error("This preview expired. Review next week again.");
+    const before = wk.sessions.filter(s => s.eventId != null && s.status === "planned");
+    plan.weeks[plan.weeks.indexOf(wk)] = draft.week;
+    delete plan.availabilityDraft;
+    plan.availabilityChecked = start;
+    const err = await sendWeek(owner, plan, draft.week, before, today);
+    logChanges(plan, [{ date: today, kind: "week", text: "Updated availability and workouts for the week of " + start + "." }], today);
+    await savePlan(env, plan);
+    return redirect(base + "/plan?" + (err ? "syncerr=1" : "nextweek=1"));
+  }
+  const days: Record<string, number> = {};
+  let changed = false;
+  if (!form.has("keep")) {
+    for (let d = 1; d <= 7; d++) {
+      const raw = form.get("day" + d);
+      const m = Number(raw);
+      if (!raw || !Number.isInteger(m) || (m !== 0 && (m < 30 || m > 360))) return error("Pick a time for each day.");
+      days[d] = m;
+      if (m !== Number(old[d] || 0)) changed = true;
+    }
+  }
+  if (!changed) {
+    plan.availabilityChecked = start;
+    delete plan.availabilityDraft;
+    await savePlan(env, plan);
+    return redirect(base + "/plan");
+  }
+
+  const copy = structuredClone(plan);
+  const proposed = weekOf(copy, start)!;
+  rebuildWeek(copy, proposed, days, start);
+  if (copy.builder === "ai" && hasCoachAI(env)) await aiFillPlan(env, copy, start, athlete, { only: proposed.n });
+  const id = crypto.randomUUID();
+  plan.availabilityDraft = { id, source, week: proposed };
   await savePlan(env, plan);
-  return redirect(`${base}/plan?${err ? "syncerr=1" : "thisweek=1"}${aiNote}`);
+  const lines = WEEKDAYS.map((name, i) => {
+    const date = addDays(start, i);
+    const sessions = proposed.sessions.filter(s => s.date === date && s.status === "planned");
+    const workouts = sessions.map(s => workoutById(s.workoutId)).filter(Boolean);
+    return name + " " + dayLabel(date, { day: "numeric" }) + " · " + (workouts.map(w => w.name + " (" + longDur(w.duration) + ")").join(", ") || (isRunGoal(plan.goal) ? "No run" : "No ride")) + (isStrengthDay(plan, date) ? " · Strength" : "");
+  });
+  if (preview) return preview(id, lines);
+  return wattsPage(base, "Review next week", <>
+    <h1>Review next week</h1>
+    <p class="sub">Your coach’s proposal for the week of {dayLabel(start)}. Your plan and calendar stay as they are until you confirm.</p>
+    <div class="card">
+      {lines.map(line => <p>{line}</p>)}
+    </div>
+    <form method="post" action={base + "/plan/nextweek"}>
+      <input type="hidden" name="start" value={start} />
+      <input type="hidden" name="confirm" value={id} />
+      <button type="submit">Confirm next week</button>
+    </form>
+    <KeepWeek base={base} start={start} />
+    <a class="back" href={base + "/plan/nextweek"}>Edit availability</a>
+  </>, { active: "/plan" });
 }

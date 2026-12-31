@@ -138,6 +138,8 @@ export interface Goal {
 }
 
 export interface Plan {
+  availabilityChecked?: Day;
+  availabilityDraft?: { id: string; source: string; week: Week };
   id: string;
   created: Day;
   goal: Goal;

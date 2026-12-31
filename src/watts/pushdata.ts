@@ -12,7 +12,7 @@ export const GROUPS: [string, [Kind, string, string][]][] = [
   ["Your workouts", [
     ["change", "Changed workout", "Your night or a new activity changed today's workout."],
     ["tonight", "Workout reminder", "Today's workout, if it's still open."],
-    ["done", "Workout done", "Your score and what stood out, minutes after upload."],
+    ["done", "Workout done", "Rides, runs, strength, mobility and other sessions after upload, with a score when available."],
     ["big", "Big day tomorrow", "The evening before a long or hard workout: what to eat and pack."],
     ["missed", "Missed workout", "The next morning: where it still fits, or let it go."],
   ]],

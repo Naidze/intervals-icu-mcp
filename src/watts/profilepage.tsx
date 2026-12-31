@@ -287,6 +287,9 @@ function PlanCard({ base, of }: { base: string; of: FocusPart | null }) {
 // The switch opens the other sport at the part that was being read: the last one (both sports have these) that starts
 // above the bottom of the switch.
 const SWITCH_JS = `(function(){var K="wn-profile",bar=document.querySelector(".lswitch"),how=document.querySelector(".pfhow");
+var success=document.getElementById("focus-saved");
+if(success){setTimeout(function(){success.remove()},5000);
+var url=new URL(location.href);url.searchParams.delete("done");history.replaceState(history.state,"",url)}
 function part(i){return document.querySelector([".pflead",".pfrows",".pfhow"][i])}
 function top(e){return e.getBoundingClientRect().top}
 try{var was=JSON.parse(sessionStorage.getItem(K));sessionStorage.removeItem(K);if(was&&Date.now()-was.t<20000){if(how)how.open=was.open;
@@ -342,7 +345,7 @@ export async function profilePage(ctx: any, plan: Plan | null, today: Day) {
         </nav>
       </div>
       <p class="sub">{sub}</p>
-      {FLASH[q("done") || ""] ? <div class="flash ok">{FLASH[q("done")!]}</div> : null}
+      {FLASH[q("done") || ""] ? <div id="focus-saved" role="status" class="flash ok">{FLASH[q("done")!]}</div> : null}
       {q("syncerr") ? <div class="flash err">Intervals.icu couldn't be reached. Your calendar updates on the next sync.</div> : null}
       {p && !none ? (
         <>

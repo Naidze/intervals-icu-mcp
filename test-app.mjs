@@ -330,6 +330,10 @@ await settle();
   p = JSON.parse(s.get("watts:plan"));
   assert(r.state === "sent" && r.open === "/plan" && p.days[2] === 45 && !(p.strength || []).length, "another usual week, without strength days");
   await send("week", { ...f.values, strength: "2" });
+  const upcoming = await me("form/nextweek");
+  const proposal = await send("nextweek", { ...upcoming.values, day1: upcoming.values.day1 === "30" ? "60" : "30" });
+  assert(proposal.state === "plan" && proposal.values.confirm && proposal.parts.length === 7, "native availability previews seven days");
+  assert((await send("nextweek", proposal.other.send)).state === "sent", "native preview can be declined");
   f = await same("thisweek");
   const left = Object.keys(f.values).at(-1);
   r = await send("thisweek", { ...f.values, [left]: "30" });
@@ -593,9 +597,9 @@ await settle();
   assert(r.sides[0].on && charts(r).length === 1 && charts(r).every(inside) && r.blocks.some((b) => b.inside?.some((x) => x.kind === "lines" && x.of.length === 5)) && clean(r), "the profile: the curve and the abilities");
   assert(add?.send.do === "focus" && add.send.id && card().inside.some((x) => x.kind === "swaps" && x.of.every((y) => y.open.startsWith("/workouts/"))), "and what the plan can do for the weak spot");
   r = await me("profile", "POST", add.send);
-  assert(r.message.includes("weak spot") && plan().focus.id === add.send.id && card().inside.at(-1).send.id === "", "it's in the plan now, and can be taken out");
+  assert(r.transient && r.message.includes("weak spot") && plan().focus.id === add.send.id && card().inside.at(-1).send.id === "", "it's in the plan now, and can be taken out");
   r = await me("profile", "POST", card().inside.at(-1).send);
-  assert(r.message.startsWith("Taken out") && !plan().focus, "taken out");
+  assert(r.transient && r.message.startsWith("Taken out") && !plan().focus, "taken out");
   assert((await me("profile", "POST", { do: "focus", id: "nothing" })).status === 409, "a spot there isn't");
   r = await me("profile?s=run");
   assert(r.sides[1].on && r.blocks.some((b) => b.title === "Race times") && charts(r).every(inside) && clean(r), "the running side");
@@ -696,6 +700,15 @@ assert(r.state === "plan" && r.steps.length >= 4 && r.progress.of === r.steps.le
     r = await me("learn?s=" + sport);
     const all = r.groups.flatMap((g) => g.lessons);
     assert(r.sport === sport && all.length === LESSONS.length && all.every((x) => !x.done && x.title && x.parts.some((p) => p.kind === "quiz") && x.parts.some((p) => !["text", "quiz"].includes(p.kind))) && r.practice.of.length === 4 && clean(r), sport + ": each lesson with something to try and questions");
+    const chart = (id) => all.find(x => x.id === id).parts.find(p => p.kind === "wellness");
+    for (const id of ["hrv", "rhr", "sleep", "form", "stress", "readiness"]) {
+      const c = chart(id);
+      assert(c.scenes.every(s => s.points[c.at] && s.layers.length && s.points.every(p => p.note && p.value)), id + " has selectable readings");
+    }
+    const sunday = chart("hrv").scenes.map(s => s.points[6]);
+    assert(sunday.every(p => p.value === "50 ms") && sunday[0].detail !== sunday[1].detail, "same reading, different personal ranges");
+    assert(chart("sleep").scenes.every(s => s.points.length === 8), "one column per hour");
+    assert(chart("readiness").scenes.map(s => s.points[0].value.split(" ")[0]).join() === "75,60,60,45,67,52,52,37", "check-in factors combine independently");
     for (const q of [...all, ...r.practice.of].flatMap((x) => x.parts).filter((p) => p.kind === "quiz").flatMap((p) => p.of)) assert(q.a.filter((a) => a.right).length >= 1 && q.a.every((a) => a.text && a.say), "a right answer, and why");
   }
   r = await me("learn", "POST", { do: "read", ids: "easy,zones", s: "run" });

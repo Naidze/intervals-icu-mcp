@@ -1,5 +1,5 @@
 // A page of the rider's numbers: its top, then the blocks the server sent (src/watts/numbersdata.ts).
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, RefreshControl, ScrollView, type ScrollViewInstance, View } from "react-native";
 import type { NoToday } from "../../src/watts/apptypes";
 import { type PageName, usePage } from "../lib/pages";
@@ -26,6 +26,12 @@ export function NumbersPage({ name, title, part, side, tab = false }: { name: Pa
     if (await send(s)) scroll.current?.scrollTo({ y: 0, animated: true });
   };
   const d = data?.state === "plan" ? data : null, h = d?.head;
+  const [dismissed, setDismissed] = useState<typeof d>(null);
+  useEffect(() => {
+    if (!d?.transient) return;
+    const timer = setTimeout(() => setDismissed(d), 5000);
+    return () => clearTimeout(timer);
+  }, [d]);
   return (
     <Frame tab={tab}>
       <Trouble text={trouble} onClose={clear} />
@@ -39,7 +45,7 @@ export function NumbersPage({ name, title, part, side, tab = false }: { name: Pa
           // Which side is shown stays at the top while the page scrolls, as on the website, so it's a child of the list itself.
           [
             <View key="top" style={{ paddingHorizontal: PAD, paddingTop: tab ? 20 : 8 }}>
-              <Said text={d.message} />
+              {dismissed !== d && <Said text={d.message} />}
               {d.sides ? <T kind="title" accessibilityRole="header">{h.title}</T> : <Head line={h.line} title={h.title} text={h.text} credit={h.credit} side={h.ring ? <Ring score={h.ring.score} step={h.ring.tier} /> : h.score ? <Score of={h.score.value} name={h.score.name} /> : null} />}
             </View>,
             d.sides ? <View key="sides" style={{ paddingHorizontal: PAD, paddingTop: 12, paddingBottom: 8, backgroundColor: t.bg }}><Choice wide options={d.sides.map((s, i) => [i, s.name] as const)} value={d.sides.findIndex((s) => s.on)} onPick={(i) => { if (!d.sides![i].on) turn(d.sides![i].ask); }} /></View> : null,

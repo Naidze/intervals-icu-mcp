@@ -22,6 +22,7 @@ function One({ p }: { p: LearnPart }) {
     case "text": return <T kind="text"><Line of={p} /></T>;
     case "quiz": return <Quiz of={p} />;
     case "talk": return <Talk p={p} />;
+    case "wellness": return <Wellness p={p} />;
     case "zones": return <Zones p={p} />;
     case "test": return <Test p={p} />;
     case "threshold": return <Threshold p={p} />;
@@ -236,4 +237,41 @@ function Guess({ p }: Of<"guess">) {
       <View style={{ alignItems: "flex-start", marginTop: 10 }}><Button label="Another one" onPress={() => { setAt(next(at)); setMine(null); }} /></View>
     </Box>
   );
+}
+function Wellness({ p }: Of<"wellness">) {
+  const t = useTheme();
+  const [mode, setMode] = useState(0), [at, setAt] = useState(p.at);
+  const scene = p.scenes[mode], point = scene.points[at];
+  const colors = { accent: t.accent, warm: "#e48a42", ink: t.ink, muted: t.muted };
+  return <Box title={p.title}>
+    {p.toggles ? <View style={{ flexDirection:"row", gap:4 }}>
+      {p.toggles.map((name,i)=>{
+        const selected = !!(mode & (1<<i));
+        return <Pressable key={name} accessibilityRole="button" accessibilityState={{selected}} onPress={()=>setMode(m=>m^(1<<i))} style={{flex:1,minHeight:44,alignItems:"center",justifyContent:"center",borderRadius:10,backgroundColor:selected?t.accent:t.soft}}>
+          <T kind="small" color={selected?t.accentInk:t.ink}>{name}</T>
+        </Pressable>
+      })}
+    </View> : <Pick label={p.title} names={p.scenes.map(s=>s.name)} at={mode} onPick={setMode}/>}
+    <View style={{marginTop:16,flexDirection:"row",justifyContent:"space-between",alignItems:"baseline"}}>
+      <T kind="text" style={[NUM,{fontWeight:"700",fontSize:24,lineHeight:31}]}>{point.value}</T>
+      <T kind="small">{point.detail}</T>
+    </View>
+    <Note>Example · {scene.legend}</Note>
+    <View style={{marginTop:10,marginBottom:12,paddingBottom:p.toggles?0:32,marginLeft:scene.ticks?30:0}}>
+      <View style={{width:"100%",aspectRatio:308/140}}>
+        {scene.ticks?.map((n,i)=><View key={n} style={{position:"absolute",left:-34,width:30,top:`${(10+60*i)/1.4}%`,marginTop:-9}}><T kind="small" style={{textAlign:"right",fontSize:12}}>{n}</T></View>)}
+        <Svg width="100%" height="100%" viewBox="0 0 308 140">
+          {!p.toggles && <Path d="M0 10H308 M0 70H308 M0 130H308" stroke={t.line} fill="none"/>}
+          {scene.layers.map((l,i)=><Path key={i} d={l.d} opacity={l.opacity??1} strokeWidth={3} strokeLinejoin="round" strokeLinecap="round" fill={l.fill?colors[l.color]:"none"} stroke={l.fill?"none":colors[l.color]}/>)}
+          {scene.points.map((pt,i)=>pt.y==null?null:<Circle key={i} cx={22+44*i} cy={pt.y} r={at===i?7:4} fill={t.card} stroke={colors[scene.layers[scene.layers.length-1].color]} strokeWidth={at===i?4:2}/>)}
+        </Svg>
+      </View>
+      {!p.toggles && <View style={[StyleSheet.absoluteFill,{flexDirection:"row"}]}>
+        {scene.points.map((pt,i)=><Pressable key={i} accessibilityRole="button" accessibilityState={{selected:at===i}} accessibilityLabel={[pt.label,pt.value,pt.detail].join(", ")} onPress={()=>setAt(i)} style={{flex:1,alignItems:"center",justifyContent:"flex-end",borderRadius:10,backgroundColor:i===at?t.accent+"19":undefined,paddingBottom:4}}>
+          <T kind="small" color={i===at?t.accent:t.ink} style={{fontWeight:"600",fontSize:13}}>{pt.label}</T>
+        </Pressable>)}
+      </View>}
+    </View>
+    <Out name="" text={point.note} low={68}/>
+  </Box>
 }

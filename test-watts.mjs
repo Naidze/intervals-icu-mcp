@@ -37,6 +37,7 @@ import { dayGraph, recapYear, yearStats } from "./src/watts/yearstats.js";
 import { cardText, yearCards } from "./src/watts/yearcards.js";
 import { yearType } from "./src/watts/yeartype.js";
 import { YEAR_JS } from "./src/watts/yearstory.js";
+import { powerBests } from "./src/watts/powerbests.js";
 import { loadDebrief } from "./src/watts/debriefcard.js";
 import { shareBars, shareCard, sharePage } from "./src/watts/share.js";
 import { putQuiet, getQuiet, resetQuiet } from "./src/watts/kvquiet.js";
@@ -1981,6 +1982,24 @@ assert(r.headers.get("location").includes("ai=none") && aip.weeks.every((w) => w
   await post("/watts-next/plan/thisweek", none);
   await post("/watts-next/plan/week", { day1: "60", day2: "60", day3: "60", day4: "60", day6: "120", day7: "90", strength: "4" });
   assert(!JSON.parse(store.get("watts:plan")).weeks.some((w) => w.days), "changing the usual week replaces a this-week change");
+  const nextPath = "/watts-next/plan/nextweek";
+  const start = addDaysT(curW.start, 7);
+  const fields = Object.fromEntries(Array.from({ length: 7 }, (_, i) => ["day" + (i + 1), "0"]));
+  const currentPlan = () => JSON.parse(store.get("watts:plan"));
+  html = await (await req(nextPath)).text();
+  assert(html.includes("Review next week") && html.includes("Leave unchanged"), "next week availability editor");
+  await post(nextPath, { start, keep: "1" });
+  assert(currentPlan().availabilityChecked === start && !currentPlan().availabilityDraft, "quick keep skips planning");
+  const original = JSON.stringify(currentPlan().weeks);
+  const usualBeforeReview = JSON.stringify(currentPlan().days);
+  html = await (await post(nextPath, { start, ...fields })).text();
+  const draft = currentPlan().availabilityDraft;
+  assert(html.includes("Confirm next week") && draft && original === JSON.stringify(currentPlan().weeks), "preview keeps active weeks intact");
+  r = await post(nextPath, { start, confirm: "expired" });
+  assert(r.status === 400 && original === JSON.stringify(currentPlan().weeks), "reject stale confirmation");
+  r = await post(nextPath, { start, confirm: draft.id });
+  assert(r.headers.get("location")?.includes("nextweek=1") && !currentPlan().availabilityDraft && !currentPlan().weeks.find(w => w.start === start).sessions.length && JSON.stringify(currentPlan().days) === usualBeforeReview, "confirmed week off preserves usual days");
+
 }
 // a skipped ride today (from the day page or the coach): Today, the week strip and the Plan page show a rest day
 {
@@ -5513,7 +5532,8 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
     const day = { ...cur, actual: { ...cur.actual, time: 3600, load: 60, score: 8 } };
     const tp = { start: "2026-12-14", goal: { type: "fitness", date: "2027-03-01" }, weeks: [{ n: 1, start: "2026-12-14", phase: "base", sessions: [day] }] };
     const show = async (debrief) => (await homeWithPlan({ base: "/w", ftp: FTP, thr: { ftp: FTP }, url: new URL("https://x/w/"), trace: { step: 30, ftp: FTP, w: traceOf(faded.watts), h: traceOf(faded.hr, true) }, debrief }, tp, "2026-12-15")).text();
-    const on = await show({ d: df, cmp: c }), pinsAt = [...(on.match(/<div class="hpins"[\s\S]*?<\/div>/)?.[0] || "").matchAll(/left:([\d.]+)%/g)].map((m) => +m[1]);
+    const on = await show({ d: df, cmp: c, highlights: ["Best 5 minutes since June · 268 W"] }), pinsAt = [...(on.match(/<div class="hpins"[\s\S]*?<\/div>/)?.[0] || "").matchAll(/left:([\d.]+)%/g)].map((m) => +m[1]);
+    assert(on.includes("Best 5 minutes since June · 268 W"), "debrief: Today shows the power best");
     assert(on.includes('class="debrief"') && pinsAt.length === df.moments.length && pinsAt.every((v, i) => v >= 4 && v <= 96 && (!i || v - pinsAt[i - 1] >= 7.9)), `debrief: on Today's After view with its pins side by side (${pinsAt})`);
     const off = await show(null);
     assert(!off.includes('class="debrief"') && !off.includes('class="hpins"'), "debrief: Today without one shows no empty part");
@@ -5886,6 +5906,8 @@ const testEnv = env;
   assert(past[11].start_date_local.startsWith("2026-06"), "(the June ride)");
   let best = tell.bestMessage(curve([300, 200, 268, 170]), T, { new: "Evening climb" });
   assert(best.msg.title === "Best 5 minutes since June" && best.msg.body === "Power: 268 W for 5 min\nWorkout: Evening climb\nStrong work!" && best.msg.path === "/day/2026-12-21", "best: since the month that was better: " + best.msg.title);
+  assert(best.highlights[0] === "Best 5 minutes since June · 268 W", "debrief: duration, comparison and watts");
+  assert(!powerBests(curve([300, 200, 268, 170]), T, "other"), "debrief: never borrow another ride's best");
   best = tell.bestMessage(curve([300, 310, 280, 170]), T);
   assert(best.msg.title === "Best 5 minutes in 6 months" && best.msg.body.includes("\nAlso a best: 310 W for 1 min\n"), "best: nothing better in all the rides there are, and a second one");
   assert(tell.bestMessage(curve([300, 200, 190, 170]), T) === null && tell.bestMessage(curve([999, 999, 999, 999], past.slice(0, 5)), T) === null, "best: nothing for an ordinary ride, or with few rides to compare");
@@ -6149,6 +6171,18 @@ const testEnv = env;
     assert(m1.tag === "today" && m1.body.includes("\nNew best: 5 min, 268 W (best since June)\n") && m1.body.includes("\nMilestone: 100 hours this year") && pushNow().day.n === 2, "done: the best and the milestone go in it: " + show(m1));
     assert(!(await rem.tellAfter(noAI, { cred: "k" }, T, after, tz, 20)) && sent.length === 2, "done: once, and nothing in it is sent again");
     assert(!(await rem.tellLater(noAI, { cred: "k" }, T, null, 20)) && sent.length === 2, "reminders: at most two a day");
+    {
+      const extras = planOf([]);
+      extras.extras = { [T]: [{ id: "g", kind: "gym", time: 1800 }, { id: "m", kind: "other", name: "Mobility" }, { id: "y", kind: "other", type: "Yoga" }] };
+      const upload = (...ids) => rem.tellAfter(noAI, { cred: "k" }, T, extras, tz, 20, new Set(ids));
+      setPush({ on: ["done"], off: ["best"] });
+      assert(await upload("g") && (await last()).title === "Strength is done" && (await last()).body === "30 min", "done: strength without a planned ride");
+      assert(await upload("m") && (await last()).title === "Mobility is done", "done: separate mobility session");
+      assert(!await upload("y"), "done: respects daily limit");
+      setPush({ on: ["done"], off: ["best"] });
+      assert(await upload("y") && (await last()).title === "Yoga is done", "done: other type");
+      assert(!await upload("y"), "done: repeated analysis is quiet");
+    }
     setPush({ on: ["mile"], off: ["best"] });
     assert((await rem.tellAfter(noAI, { cred: "k" }, T, after, tz, 20)) && (await last()).title === "100 hours this year", "milestone: alone when the others are off");
     setPush({ on: [] });

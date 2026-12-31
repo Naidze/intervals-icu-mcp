@@ -68,6 +68,7 @@ export interface ZonesData { hint: string; parts: { title: string; rows: { name:
 export interface Effect { title: string; text: string; rows: { name: string; value: string; word: string; share: number }[] }
 /** A finished ride looked back on: its moments (numbered like the graph's pins), the reps, the last ride like it, a tip. */
 export interface DebriefLines {
+  highlights?: string[];
   moments: { tone: Tone; title: string; text: string }[];
   /** mark: the target's place on the bars, 0 to 1 like `bar`. */
   reps: { target: string; hint: string; mark: number; rows: { name: string; bar: number; tone: Tone; power: string; more: string }[] } | null;
@@ -228,6 +229,11 @@ export interface LearnZone { name: string; feel: string; trains: string; range: 
 /** A part of a lesson: a sentence, something to try, questions. An app that doesn't know a kind leaves it out. */
 export type LearnPart =
   | ({ kind: "text" } & Marked)
+  | { kind: "wellness"; title: string; at: number; toggles?: string[]; scenes: {
+      name: string; legend: string; ticks?: number[];
+      layers: {d:string; color:"accent"|"warm"|"muted"|"ink"; fill?:boolean; opacity?:number}[];
+      points: {label:string; value:string; detail:string; note:string; y?:number}[];
+    }[] }
   | { kind: "talk"; label?: string; title: string; steps: { say: string; name: string; text: string; ok: boolean }[]; at: number }
   | { kind: "zones"; title: string; tabs: { name: string; sets: { name: string; zones: LearnZone[] }[]; at: number; notes: Marked[] }[] }
   | { kind: "test"; title: string; parts: { name: string; text: string; bars: { secs: number; high: number }[] }[] }
@@ -780,6 +786,7 @@ export type Block =
 
 /** A page of the rider's numbers: GET /api/v1/readiness, /progress and /profile?s=run, and the answers to a tap there. */
 export interface PageData {
+  transient?: boolean;
   state: "plan";
   message: string;
   head: { line: string; title: string; text: string; credit?: string; ring?: { score: number; tier: number }; score?: { value: string; name: string } };
