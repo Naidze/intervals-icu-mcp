@@ -11,7 +11,7 @@ import { dropOldSent } from "./garminplan.js";
 import { garminReadiness, garminSnapshot, putSnapshot } from "./garminready.js";
 import { HRV_DAYS, olderHrv } from "./hrv.js";
 import { icuSnapshot, putIcuSnap } from "./icuready.js";
-import { addDays } from "../util.js";
+import { addDays, plainDates } from "../util.js";
 import { activityIs, sportOf } from "./sport.js";
 import { dropNight, nightChoice, nightIgnored } from "./night.js";
 import { adaptToday, applyLifts, applyRpe, applyRuns, greatRestore, isCommute, isRun, liftedOn, logChanges, markCompletion, readiness, sessionsOn, strainOf } from "./adapt.js";
@@ -364,7 +364,44 @@ export function noteSig(plan: Plan, today: Day) {
 }
 export const noteStale = (plan: Plan, today: Day) => !!(plan?.note && plan.note.date === today && plan.note.sig != null && plan.note.sig !== noteSig(plan, today));
 // plain: written from the plan because no AI answered; the AI is asked again on a later visit (PLAIN_RETRY_MS).
-const noteFor = (plan: Plan, today: Day, text: string, plain = false) => ({ date: today, text, v: NOTE_V, sig: noteSig(plan, today), at: new Date().toISOString(), ...(plain ? { plain: true } : {}) });
+type Phase = "morning" | "before" | "after";
+
+function notePhase(plan: Plan, today: Day): Phase {
+  const session = allSessions(plan).find(s => s.date === today && s.status !== "skipped");
+  if (session?.status === "done") return "after";
+  const c = plan.readiness?.date === today && plan.readiness.checkin;
+  return c?.feel || c?.sick ? "before" : "morning";
+}
+
+// Store only the text for each phase, never a chain of previous notes.
+export function noteFor(plan: Plan, today: Day, text: string, plain = false) {
+  const phase = notePhase(plan, today);
+  const old = plan.note;
+  const previous = old?.date === today ? old.phases ?? { [legacyPhase(plan, today)]: old.text } : undefined;
+  const phases = { ...previous, [phase]: text };
+  if (phase !== "after") delete phases.after;
+  return { date: today, text, phases, phase, v: NOTE_V, sig: noteSig(plan, today), at: new Date().toISOString(), ...(plain ? { plain: true } : {}) };
+}
+
+// Older notes have only the plan signature. A planned session in that
+// signature keeps an earlier note out of After while the recap is pending.
+function legacyPhase(plan: Plan, today: Day): Phase {
+  const planned = plan.note.sig?.split("|").some((part: string) => part.startsWith(today + ":") && part.endsWith(":planned"));
+  return planned && notePhase(plan, today) === "after" ? "before" : notePhase(plan, today);
+}
+
+export function phaseNotes(plan: Plan, today: Day) {
+  const notes: Partial<Record<Phase, { text: string; stale: boolean }>> = {};
+  const n = plan.note;
+  if (n?.date !== today) return notes;
+  const phase = n.phase ?? legacyPhase(plan, today);
+  for (const key of ["morning", "before", "after"] as const) {
+    const text = n.phases?.[key] ?? (key === phase ? n.text : undefined);
+    if (text) notes[key] = { text: plainDates(text, today), stale: false };
+  }
+  if (noteStale(plan, today)) notes[notePhase(plan, today)] = { text: "Coach is reviewing your updated plan…", stale: true };
+  return notes;
+}
 // 20 min after the plain note, then 40, 80 and 160 min after each try that got no answer, then not again that day
 // (each try writes the plan, and an AI that's down for the day shouldn't use up KV writes every 20 min).
 const PLAIN_RETRY_MS = 20 * 60 * 1000;

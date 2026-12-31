@@ -45,7 +45,7 @@ export const Numbers = ({ of }: { of: { value: string; name: string }[] }) =>
     </View>
   ) : null;
 
-function Fuel({ children }: { children: string }) {
+export function Fuel({ children }: { children: string }) {
   const t = useTheme();
   return (
     <View style={{ flexDirection: "row", gap: 10, padding: 12, paddingVertical: 10, borderRadius: 10, backgroundColor: t.zones[3] + "2e" }}>
