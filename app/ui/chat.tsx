@@ -145,6 +145,10 @@ function Inside({ c }: { c: DraftData }) {
 
 /** The coach is writing. */
 export function Typing({ photo }: { photo: boolean }) {
+  return <Bubble><TypingDots photo={photo} /></Bubble>;
+}
+
+export function TypingDots({ photo = false }: { photo?: boolean }) {
   const t = useTheme(), clock = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     let on = true, run: Animated.CompositeAnimation | null = null;
@@ -159,7 +163,6 @@ export function Typing({ photo }: { photo: boolean }) {
     };
   }, [clock]);
   return (
-    <Bubble>
       <View accessible accessibilityLabel={photo ? "Reading your photo" : "Coach is typing"} accessibilityLiveRegion="polite" style={{ flexDirection: "row", alignItems: "center", gap: 5, height: 23 }}>
         {[0, 0.125, 0.25].map((late) => {
           const at = [late, late + 0.3, late + 0.6, 1], move = (from: number, to: number) => clock.interpolate({ inputRange: [0, ...(late ? at : at.slice(1))], outputRange: late ? [from, from, to, from, from] : [from, to, from, from] });
@@ -167,7 +170,6 @@ export function Typing({ photo }: { photo: boolean }) {
         })}
         {photo ? <T kind="small" style={{ marginLeft: 6 }}>Reading your photo</T> : null}
       </View>
-    </Bubble>
   );
 }
 

@@ -81,8 +81,13 @@ async function setup(withDb) {
   if (db) await addRider(db, "i2", "Tomas", day()), await approve(db, "i2", 10);
   await all.USERS.put("watts:rider:i2", JSON.stringify({ ...JSON.parse(await all.USERS.get("watts:rider:i2")), consent: { v: CONSENT_V, at: "2026-12-23T00:00:00Z" } }));
   const signIn = async (id) => (await startSession(all, "", id)).split(";")[0];
-  const go = (path, init = {}) => worker.fetch(new Request(HOST + path, { redirect: "manual", ...init }), env, ctx);
-  const push = (body, secret = SECRET, headers = {}) => go("/garmin/push/" + secret, { method: "POST", body: JSON.stringify(body), headers: { "content-type": "application/json", ...headers } });
+  const go = (path, init = {}, context = ctx) => worker.fetch(new Request(HOST + path, { redirect: "manual", ...init }), env, context);
+  const push = async (body, secret = SECRET, headers = {}) => {
+    const tasks = [];
+    const response = await go("/garmin/push/" + secret, { method: "POST", body: JSON.stringify(body), headers: { "content-type": "application/json", ...headers } }, { ...ctx, waitUntil: (p) => tasks.push(p) });
+    await Promise.all(tasks);
+    return response;
+  };
   const read = async (key) => JSON.parse((await all.USERS.get(key)) || "null");
   const account = (id) => read("watts:rider:" + id);
   const connect = async (cookie) => {

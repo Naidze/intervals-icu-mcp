@@ -1876,10 +1876,10 @@ assert(aip.readiness.aiTries === 1 && html.includes("It will try again in a few 
   pn = JSON.parse(store.get("watts:plan"));
   assert(pn.note.text !== "Old note about the old plan." && !noteStale(pn, tdN), "the note is written again for the changed plan");
   // until it's rewritten, Today says so
-  pn.note = { ...pn.note, sig: "something else" };
+  pn.note = { ...pn.note, text: "Obsolete workout advice", sig: "something else" };
   store.set("watts:plan", JSON.stringify(pn));
   const htmlN = await (await req("/watts-next/")).text();
-  assert(htmlN.includes("The coach is updating it"), "Today says the note is being updated");
+  assert(htmlN.includes("Coach is reviewing your updated plan") && !htmlN.includes("Obsolete workout advice"), "Today says the note is being updated");
 }
 // switch it off
 const nD = G.calls.length;
@@ -6071,7 +6071,14 @@ const testEnv = env;
       MOCKW = [{ id: T, restingHR: 58, steps: 40 }];
       asleep(); setPush({ on: ["ready", "missed"] }); sent.length = 0;
       assert(!(await rem.tellMorning(noAI, { cred: "k" }, T, tz, {}, 7)) && !(await night(7)) && sent.length === 0 && planNow().adaptedOn === Y, "night: no sleep data yet, so nothing goes and the plan waits");
+      MOCKW = [{ id: T, restingHR: 75, hrv: 15 }];
+      const { runDaily } = await import("./src/watts/daily.js");
+      await runDaily(noAI, { cred: "k" }, T, { force: true });
+      assert(planNow().readiness.waitingOn === T && planNow().adaptedOn === Y && !planNow().sleptRun && !(await night(8)), "HRV before sleep leaves the review pending");
       MOCKW = [{ id: T, restingHR: 50, hrv: 60, sleepSecs: 27000 }];
+      const pendingNight = planNow();
+      assert((await night(15)) && planNow().sleptRun === T && !sent.length, "late sleep finishes a waiting review without a morning message");
+      put(pendingNight);
       assert(!(await night(3)) && planNow().adaptedOn === Y, "night: sleep in the middle of the night isn't the whole night");
       assert((await night(11)) && sent.length === 1 && (await last()).title.startsWith("Readiness ") && planNow().sleptRun === T, "night: its data coming in updates the plan and sends the message, also after 10");
       assert(!(await night(11)) && !(await rem.tellMorning(noAI, { cred: "k" }, T, tz, {}, 10)) && sent.length === 1, "night: once a day");
