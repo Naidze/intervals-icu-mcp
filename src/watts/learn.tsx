@@ -8,6 +8,7 @@
 // suggestions setup). day: when the last one was read; the next one comes a day later at the earliest.
 // asked: the last day the question of the day was answered.
 
+import { wellness } from "./wellnessLessons.js";
 import { addDays } from "../util.js";
 import type { Child } from "./jsx.js";
 import type { Day, Env, Plan, Session } from "../types.js";
@@ -104,6 +105,10 @@ export const LESSONS: Lesson[] = [
     more: () => ["Your readiness score looks at your sleep, your heart rate and how you say you feel. After a bad night, today's workout can get easier. That isn't falling behind."],
     due: ({ plan, today, done }) => done >= 6 || !!(plan && weekOf(plan, today)?.recovery),
   },
+  ...wellness.map((topic) => ({
+    id: topic.id, title: () => topic.title, short: () => topic.intro, more: () => topic.more,
+    due: ({ done }: { done: number }) => done >= 2,
+  })),
 ];
 
 /** The lesson for Today, or null. */
@@ -125,8 +130,8 @@ export function dailyQuestion(l: Learn | null, sport: Sport, thr: any, today: Da
   if (!l || l.off || l.day === today || l.asked === today) return null;
   const by = byOf(sport, thr), count = zoneList(sport, thr).length;
   const all = LESSONS.filter((x) => l.read.includes(x.id)).flatMap((x) => questionsFor(x.id, sport, by, count).map((q) => ({ id: x.id, title: x.title(sport === "run"), q })));
-  // Three questions a lesson, so steps of 7 go through all of them before one comes back.
-  return all.length ? all[((Date.parse(today) / 864e5) * 7) % all.length] : null;
+  // A prime stride larger than the question bank visits every question.
+  return all.length ? all[((Date.parse(today) / 864e5) * 41) % all.length] : null;
 }
 export type Daily = NonNullable<ReturnType<typeof dailyQuestion>>;
 /** The question of the day on Today. Answering it takes it off Today from the next time the page opens. */
@@ -177,6 +182,7 @@ export const GROUPS: [string, string[]][] = [
   ["Start here", ["easy", "zones"]],
   ["Your numbers", ["test", "threshold"]],
   ["Getting fitter", ["load", "rest"]],
+  ["Your health and recovery", wellness.map((topic) => topic.id)],
 ];
 
 /** One chapter: what it's about, something to try, the rest of it and some questions. */
@@ -215,7 +221,7 @@ export const TodayRow = ({ base, on, back }: { base: string; on: boolean; back: 
 );
 export const lessonsOn = (l: Learn | null) => !!l && !l.off;
 
-export const ALL_DONE = "You've done all six. Open any of them again whenever you like.";
+export const ALL_DONE = "You've done all the lessons. Open any of them again whenever you like.";
 /** The sport the rider trains for, and the one the page shows: pick is the one asked for with the switch (?s=). */
 export function learnSport(plan: Plan | null, prefsSport: string | undefined, pick?: string | null): { own: Sport; sport: Sport } {
   const own: Sport = (plan ? isRunGoal(plan.goal) : prefsSport === "run") ? "run" : "ride";
@@ -223,7 +229,7 @@ export function learnSport(plan: Plan | null, prefsSport: string | undefined, pi
 }
 /** Under zones without numbers. test: the plan's, when it's in the sport shown. */
 export const unknownText = (test: Session | null, today: Day) => `Your own numbers show up here ${test?.status === "planned" && test.date >= today ? "after your first test" : "once Watts Next knows your threshold"}.`;
-export const LEARN_TITLE = "Learn the basics", LEARN_SUB = "Six short lessons, with something to try in each.";
+export const LEARN_TITLE = "Learn the basics", LEARN_SUB = "Explore training, sleep and recovery with short lessons and quizzes.";
 export function learnPage({ base, thr }: any, plan: Plan | null, { own, sport }: { own: Sport; sport: Sport }, l: Learn | null, today: Day, last: Lately | null = null) {
   const run = sport === "run";
   // What the forms send, so that the page comes back in the same sport.
