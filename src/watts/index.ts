@@ -32,7 +32,7 @@ import { LOGIN_ERRORS, TOKEN_ERR, loginPage, waitingPage } from "./welcomepage.j
 import { renewNote } from "./daily.js";
 import { dropDevices } from "./push.js";
 import { allSessions } from "./planweeks.js";
-import { handleWebhook } from "./webhook.js";
+import { garminNight, handleWebhook } from "./webhook.js";
 import { handleGarminPush } from "./garminpush.js";
 import { garminFromApp, garminRoutes } from "./garminroutes.js";
 import { useCustom, workoutById } from "./workouts.js";
@@ -99,7 +99,9 @@ async function routes(request: any, env: any, base: string, path: string, exec: 
   if (path === "/webhook" && method === "POST") return handleWebhook(request, env, (tz) => localDay(tz), exec);
 
   // Garmin sending a connected rider's data: public too, checked by the secret in the address.
-  if (path.startsWith("/garmin/push/") && method === "POST") return handleGarminPush(request, env, path.slice("/garmin/push/".length));
+  if (path.startsWith("/garmin/push/") && method === "POST") return handleGarminPush(request, env, path.slice("/garmin/push/".length), (space, day) => {
+    exec?.waitUntil(garminNight(env, space, day, localDay).catch((e) => report(env, "Updating a plan after Garmin sleep", e)));
+  });
 
   if (method === "POST" && !sameOrigin(request)) return new Response("Forbidden", { status: 403 });
 

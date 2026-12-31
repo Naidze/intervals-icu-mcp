@@ -81,6 +81,23 @@ export function useToday() {
       turn.current++;
     };
   }, [load]);
+  // Follow note rewrites without locking the workout controls. Sleep can arrive via a webhook.
+  useFocusEffect(useCallback(() => {
+    if (!token || isSample || day?.state !== "plan" || busy || updating) return;
+    const delay = day.note?.stale ? 4000 : day.note?.waiting ? AGAIN_MS : 0;
+    if (!delay) return;
+    const mine = turn.current;
+    let active = true;
+    const timer = setInterval(async () => {
+      if (AppState.currentState !== "active" || turn.current !== mine) return;
+      const next = await getToday(token).catch(() => null);
+      if (active && next && turn.current === mine) {
+        show(next);
+        if (next.state === "plan" && next.updating) follow(next, mine);
+      }
+    }, delay);
+    return () => { active = false; clearInterval(timer); };
+  }, [day, token, isSample, busy, updating, show, follow]));
   // Back from the plan or a day where something was changed.
   useFocusEffect(useCallback(() => {
     if (seen.current !== changes()) load();

@@ -135,7 +135,7 @@ export interface TodayData {
   offers: Offer[];
   /** Finished workouts without a rating. */
   rate: { text: string; day: string; send: Send }[];
-  note: { text: string; stale: boolean } | null;
+  note: { text: string; stale: boolean; waiting?: boolean } | null;
   /** Strength, commutes and everything else today. */
   others: Extra[];
   /** "Ride to work · 18 min"; open: there's something to do with it. */

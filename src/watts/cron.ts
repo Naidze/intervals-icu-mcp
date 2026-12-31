@@ -15,7 +15,7 @@ import { laterDue, morningDue, tellLater, tellMorning } from "./reminders.js";
 
 // The morning update of a plan comes with last night's data: the webhook (webhook.ts), the hourly check for messages
 // (below) or the rider opening Today. This one, every hour at :20, is for a day when none of them did: from 10 in the
-// rider's morning it adapts the plan with what there is and keeps the next 14 days on the calendar.
+// rider's morning it retries the review. Riders tracking sleep still wait for the night to sync.
 // The owner first, then up to RIDERS_PER_CRON approved riders who opened Watts Next in the last two weeks, most
 // recent first. A Free-plan run may make only 50 requests, and each rider takes several (Intervals.icu, the AI coach);
 // anyone left out gets theirs an hour later, or when they open Today.
