@@ -81,8 +81,8 @@ function Talk({ p }: Of<"talk">) {
   return (
     <Box title={p.title}>
       <Bubble>{s.say}</Bubble>
-      <Out tone={s.ok ? "ok" : "no"} name={s.name} text={s.text} />
-      <Slide label="Effort" text={s.name} value={at} min={0} max={p.steps.length - 1} bands onPick={setAt} />
+      <Out tone={p.label ? "" : s.ok ? "ok" : "no"} name={s.name} text={s.text} />
+      <Slide label={p.label ?? "Effort"} text={s.name} value={at} min={0} max={p.steps.length - 1} bands={!p.label} onPick={setAt} />
       <Ends of={[p.steps[0].name, p.steps.at(-1)!.name]} />
     </Box>
   );

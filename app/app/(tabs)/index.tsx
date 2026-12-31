@@ -10,6 +10,7 @@ import { dailySample, samples, useToday } from "../../lib/today";
 import { UNDER_BAR } from "../../lib/bar";
 import { useTheme } from "../../theme";
 import { SampleBar } from "../../ui/back";
+import { TypingDots } from "../../ui/chat";
 import { CheckIn } from "../../ui/checkin";
 import { Daily } from "../../ui/daily";
 import { useGo } from "../../lib/go";
@@ -19,7 +20,7 @@ import { Button, Card, Flash, Fold, PAD, Row, Section, T } from "../../ui/parts"
 import { Ring } from "../../ui/ring";
 import { Week } from "../../ui/week";
 import { Debrief, Result } from "../../ui/score";
-import { Besides, OfferRow, Tip } from "../../ui/session";
+import { Besides, InsteadButtons, OfferRow, Tip } from "../../ui/session";
 import { SportSign } from "../../ui/sign";
 import { Ask, Question } from "../../ui/ask";
 import { Story } from "../../ui/story";
@@ -183,8 +184,12 @@ function Day({ d, moment, go, send, busy, trouble }: { trouble: string; d: Today
         <View style={{ flexDirection: "row", gap: 12, marginVertical: 20 }}>
           <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: t.accent, alignItems: "center", justifyContent: "center" }}><T kind="small" maxFontSizeMultiplier={1} color={t.accentInk} style={{ fontWeight: "700" }}>C</T></View>
           <View style={{ flex: 1, gap: 6 }}>
-            <T style={{ fontSize: 16 }}>{d.note.text}</T>
-            {d.note.stale ? <T kind="small">Your plan changed since this note. The coach is updating it.</T> : null}
+            {d.note.stale ? (
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }} accessibilityLiveRegion="polite">
+                <TypingDots />
+                <T style={{ flex: 1 }}>Coach is reviewing your updated plan…</T>
+              </View>
+            ) : <T style={{ fontSize: 16 }}>{d.note.text}</T>}
             <T kind="strong" color={t.accent} accessibilityRole="link" onPress={() => open("/coach")} style={{ fontSize: 14, alignSelf: "flex-start" }}>Ask your coach →</T>
           </View>
         </View>
@@ -201,9 +206,7 @@ function Day({ d, moment, go, send, busy, trouble }: { trouble: string; d: Today
           {d.instead ? (
             <Section style={{ paddingVertical: 12, gap: 8 }}>
               <T kind="small">{d.instead.text}</T>
-              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-                {d.instead.options.map((o) => <Button key={o.name} label={o.name} name={`${o.name} instead`} icon={<SportSign s={o.sign} color={t.ink} size={18} />} onPress={() => send(o.send)} disabled={busy} />)}
-              </View>
+              <InsteadButtons options={d.instead.options} send={send} busy={busy} />
             </Section>
           ) : null}
         </>

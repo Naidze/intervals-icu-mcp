@@ -21,7 +21,7 @@ import { intervals } from "../intervals/api.js";
 import { addDays } from "../util.js";
 import { isHard, isStrengthDay, notDue } from "./adapt.js";
 import { READY_STEPS, readyTier } from "./cards.js";
-import { checkRides, getRideTrace, nightIn, runDaily } from "./daily.js";
+import { checkRides, getRideTrace, nightIn, runDaily, waitingForSleep } from "./daily.js";
 import type { Moment } from "./debrief.js";
 import type { Kit } from "./exercises.js";
 import { fuelFor } from "./fuel.js";
@@ -145,7 +145,7 @@ export async function tellMorning(env: Env, owner: any, today: Day, tz: string, 
   if (!night && (hour < MORNING_HOURS[1] || (rec.day?.date === today && rec.day.morning))) return false;
   if (woke || plan.adaptedOn !== today || (night && !alone && !slept())) {
     plan = await runDaily(env, owner, today, { ...opts, force: true });
-    if (!plan) return false;
+    if (!plan || plan.readiness?.waitingOn === today) return false;
     // A changed workout goes in the message below when that has readiness in it, else by itself.
     if (!(wants(rec, "ready") && readyPart(plan, today)) && wants(rec, "change")) await tellChange(env, plan, before, today, tz, hour);
   }
@@ -176,8 +176,10 @@ export async function tellMorning(env: Env, owner: any, today: Day, tz: string, 
 // sleep, the plan is updated with it and the morning message goes. Once a day.
 const AGAIN_MS = 2 * 60e3; // sleep and HRV can come as two events
 export async function tellNight(env: Env, owner: any, today: Day, tz: string, opts: any = {}, hour = localHour(tz)) {
-  if (hour < NIGHT_FROM || hour > WOKE_HOURS[1]) return false;
+  if (hour < NIGHT_FROM) return false;
   const plan = await loadPlan(env);
+  // A late sync can finish a waiting review even after the morning notification window.
+  if (hour > WOKE_HOURS[1] && (!plan || !waitingForSleep(plan, today))) return false;
   if (!plan || plan.sleptRun === today || Date.now() - (Date.parse(plan.nightAt || "") || 0) < AGAIN_MS) return false;
   if (!(await nightIn(env, owner, today, plan))) return false;
   plan.nightAt = new Date().toISOString();

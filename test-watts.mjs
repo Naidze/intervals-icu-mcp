@@ -698,7 +698,7 @@ assert(allSessions(dp).find((x) => x.date === target.date).status === "skipped",
 {
   const sd = allSessions(dp).find((x) => x.date > tdy && x.status === "planned" && x.eventId != null);
   html = await (await req("/watts-next/day/" + sd.date)).text();
-  assert(html.includes('value="strength"') && html.includes("Make this a strength day"), "day page offers making it a strength day");
+  assert(html.includes('value="strength"') && html.includes("Strength instead") && html.includes("Mobility instead") && html.includes("Add mobility after this ride"), "day page offers making it a strength day");
   const nDel2 = calls.filter((c) => c.init.method === "DELETE").length;
   r = await post("/watts-next/day/" + sd.date, { action: "strength" });
   dp = JSON.parse(store.get("watts:plan"));
@@ -772,6 +772,8 @@ assert(allSessions(dp).find((x) => x.date === target.date).status === "skipped",
   r = await post("/watts-next/day/" + s.date, { action: "run", back: "today" });
   dp = JSON.parse(store.get("watts:plan"));
   assert(r.headers.get("location").endsWith("/watts-next/") && wk(allSessions(dp).find((x) => x.date === s.date)).sport === "run", "the button puts the run on the plan");
+  html = await (await req("/watts-next/day/" + s.date)).text();
+  assert(html.includes("Ride instead") && html.includes("Mobility instead") && html.includes("Add mobility after this run") && html.includes("s=mobility&amp;for=" + s.date), "a run offers both replacement and same-day mobility");
   store.set("watts:plan", keep);
   dp = JSON.parse(keep);
 }
@@ -1876,10 +1878,10 @@ assert(aip.readiness.aiTries === 1 && html.includes("It will try again in a few 
   pn = JSON.parse(store.get("watts:plan"));
   assert(pn.note.text !== "Old note about the old plan." && !noteStale(pn, tdN), "the note is written again for the changed plan");
   // until it's rewritten, Today says so
-  pn.note = { ...pn.note, sig: "something else" };
+  pn.note = { ...pn.note, text: "Obsolete workout advice", sig: "something else" };
   store.set("watts:plan", JSON.stringify(pn));
   const htmlN = await (await req("/watts-next/")).text();
-  assert(htmlN.includes("The coach is updating it"), "Today says the note is being updated");
+  assert(htmlN.includes("Coach is reviewing your updated plan") && !htmlN.includes("Obsolete workout advice"), "Today says the note is being updated");
 }
 // switch it off
 const nD = G.calls.length;
@@ -5452,6 +5454,12 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   assert(debriefOf(reps.steps, null, even.hr, FTP) === null && debriefOf(reps.steps, even.watts, even.hr, null) === null && debriefOf(null, even.watts, even.hr, FTP) === null, "debrief: none without power, FTP or a workout");
   assert(debriefOf(reps.steps, even.watts, null, FTP).hr === null, "debrief: works without heart rate");
   // short reps: every second is needed, the 30 s trace can't say
+  const tabata = workoutById("an-tabata-3");
+  const micro = rideAlong(tabata, (rep) => rep % 4 === 0 ? 0.99 : 0.95, { late: 8 });
+  const efforts = debriefOf(tabata.steps, micro.watts, micro.hr, FTP).reps;
+  assert(efforts.length === 24, "20/10s: stronger later reps do not displace completed efforts or openers");
+  const partial = rideAlong(tabata, (rep) => rep > 19 ? 0.3 : 0.96);
+  assert(debriefOf(tabata.steps, partial.watts, partial.hr, FTP).reps.length === 16, "20/10s: an omitted final set stays missing");
   const sprints = WORKOUTS.find((w) => w.name === "Anaerobic 10×30s");
   const sp = rideAlong(sprints, () => 1, { climb: 1 });
   const dsp = debriefOf(sprints.steps, sp.watts, sp.hr, FTP);
@@ -6071,7 +6079,14 @@ const testEnv = env;
       MOCKW = [{ id: T, restingHR: 58, steps: 40 }];
       asleep(); setPush({ on: ["ready", "missed"] }); sent.length = 0;
       assert(!(await rem.tellMorning(noAI, { cred: "k" }, T, tz, {}, 7)) && !(await night(7)) && sent.length === 0 && planNow().adaptedOn === Y, "night: no sleep data yet, so nothing goes and the plan waits");
+      MOCKW = [{ id: T, restingHR: 75, hrv: 15 }];
+      const { runDaily } = await import("./src/watts/daily.js");
+      await runDaily(noAI, { cred: "k" }, T, { force: true });
+      assert(planNow().readiness.waitingOn === T && planNow().adaptedOn === Y && !planNow().sleptRun && !(await night(8)), "HRV before sleep leaves the review pending");
       MOCKW = [{ id: T, restingHR: 50, hrv: 60, sleepSecs: 27000 }];
+      const pendingNight = planNow();
+      assert((await night(15)) && planNow().sleptRun === T && !sent.length, "late sleep finishes a waiting review without a morning message");
+      put(pendingNight);
       assert(!(await night(3)) && planNow().adaptedOn === Y, "night: sleep in the middle of the night isn't the whole night");
       assert((await night(11)) && sent.length === 1 && (await last()).title.startsWith("Readiness ") && planNow().sleptRun === T, "night: its data coming in updates the plan and sends the message, also after 10");
       assert(!(await night(11)) && !(await rem.tellMorning(noAI, { cred: "k" }, T, tz, {}, 10)) && sent.length === 1, "night: once a day");

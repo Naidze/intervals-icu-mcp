@@ -1,6 +1,7 @@
 // The Learn page's chapters: something to try in each lesson and a few questions at its end (learn.tsx has the lessons).
 // Everything here runs on the page; nothing the rider tries or answers is sent or kept.
 
+import { wellness } from "./wellnessLessons.js";
 import type { Child } from "./jsx.js";
 import { bpmRange, fmtPace, paceAt, zonesFor } from "./sport.js";
 import { modelById, modelZones } from "./hrmodels.js";
@@ -389,7 +390,22 @@ function RestTry() {
     </Try>
   );
 }
-export const TRY: Record<string, (p: TryProps) => Child> = { easy: EasyTry, zones: ZonesTry, test: TestTry, threshold: ThresholdTry, load: LoadTry, rest: RestTry };
+export const TRY: Record<string, (p: TryProps) => Child> = {
+  ...Object.fromEntries(wellness.map(({ id, prompt, steps }) => [id, () => (
+    <Try kind="talk" title={prompt}>
+      <div aria-live="polite">
+        {steps.map(([reading, label, note], i) => (
+          <div data-i={i} hidden={i !== 1}>
+            <p class="bubble">{reading}</p>
+            <p class="tryout"><b>{label}</b> {note}</p>
+          </div>
+        ))}
+      </div>
+      <input type="range" class="lrange plain" min="0" max={steps.length - 1} step="1" value="1" aria-label={prompt} aria-valuetext={steps[1][1]} />
+      <div class="ends" aria-hidden="true"><span>{steps[0][1]}</span><span>{steps[2][1]}</span></div>
+    </Try>
+  )])),
+  easy: EasyTry, zones: ZonesTry, test: TestTry, threshold: ThresholdTry, load: LoadTry, rest: RestTry };
 
 // ---------- the questions at the end ----------
 
@@ -403,6 +419,8 @@ export interface Question {
 }
 /** The questions of a lesson, asked one after another. count: how many zones the rider has. */
 export function questionsFor(id: string, sport: Sport, by: By, count: number): Question[] {
+  const topic = wellness.find((x) => x.id === id);
+  if (topic) return topic.questions;
   const run = sport === "run", ride = run ? "run" : "ride", num = run ? "threshold pace" : "FTP";
   const all: Record<string, Question[]> = {
     easy: [
@@ -576,7 +594,7 @@ function pick(t,k){all(t,"[data-k]").forEach(function(b){b.setAttribute("aria-pr
 function fill(r){r.style.setProperty("--at",(r.value-r.min)/(r.max-r.min))}
 function pace(s){s=Math.round(s);return Math.floor(s/60)+":"+("0"+s%60).slice(-2)}
 var run={
-talk:function(t){var r=t.querySelector("input");r.oninput=function(){pick(t,+r.value);r.setAttribute("aria-valuetext",t.querySelector('[data-i="'+r.value+'"] .tryout b').textContent)}},
+talk:function(t){var r=t.querySelector("input");r.oninput=function(){fill(r);pick(t,+r.value);r.setAttribute("aria-valuetext",t.querySelector('[data-i="'+r.value+'"] .tryout b').textContent)}},
 zones:function(t){all(t,".zset").forEach(function(s){all(s,"[data-k]").forEach(function(b){b.onclick=function(){pick(s,+b.dataset.k)}})});
 all(t,".sw").forEach(function(w){var kids=Array.prototype.slice.call(w.children),ps=kids.slice(1),bs=all(kids[0],"button");
 bs.forEach(function(b,i){b.onclick=function(){bs.forEach(function(x,j){x.setAttribute("aria-pressed",String(j===i));ps[j].hidden=j!==i})}})})},

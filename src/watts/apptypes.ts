@@ -135,7 +135,7 @@ export interface TodayData {
   offers: Offer[];
   /** Finished workouts without a rating. */
   rate: { text: string; day: string; send: Send }[];
-  note: { text: string; stale: boolean } | null;
+  note: { text: string; stale: boolean; waiting?: boolean } | null;
   /** Strength, commutes and everything else today. */
   others: Extra[];
   /** "Ride to work · 18 min"; open: there's something to do with it. */
@@ -227,7 +227,7 @@ export interface LearnZone { name: string; feel: string; trains: string; range: 
 /** A part of a lesson: a sentence, something to try, questions. An app that doesn't know a kind leaves it out. */
 export type LearnPart =
   | ({ kind: "text" } & Marked)
-  | { kind: "talk"; title: string; steps: { say: string; name: string; text: string; ok: boolean }[]; at: number }
+  | { kind: "talk"; label?: string; title: string; steps: { say: string; name: string; text: string; ok: boolean }[]; at: number }
   | { kind: "zones"; title: string; tabs: { name: string; sets: { name: string; zones: LearnZone[] }[]; at: number; notes: Marked[] }[] }
   | { kind: "test"; title: string; parts: { name: string; text: string; bars: { secs: number; high: number }[] }[] }
   /** tops: where each zone ends, as a share of the number; null for the last. For pace they are speeds, and the number is seconds per km. */

@@ -19,7 +19,7 @@ import { goalName, PHASES, weekLoad, weekTime } from "./plan.js";
 import { isRunGoal } from "./methods.js";
 import { workoutById } from "./workouts.js";
 import { FEELINGS, freshOffer, isStrengthDay, isWeeklyStrength } from "./adapt.js";
-import { noteStale } from "./daily.js";
+import { noteStale, sleepMessage, waitingForSleep } from "./daily.js";
 import { gymDone, gymOn } from "./gym.js";
 import { fuelFor } from "./fuel.js";
 import { icuStats, miniStats } from "./readypage.js";
@@ -72,7 +72,8 @@ export function todayData({ thr, ftp, athlete, trace = null, liftTrace = null, d
   const todays = allSessions(plan).filter((s) => s.date === today);
   const s: any = todays.find((x) => x.status !== "skipped"), w: any = s ? workoutById(s.workoutId) : null;
   const run = w ? w.sport === "run" : isRunGoal(plan.goal), noun = run ? "run" : "ride";
-  const r = plan.readiness?.date === today ? plan.readiness : null;
+  const waiting = waitingForSleep(plan, today);
+  const r = !waiting && plan.readiness?.date === today ? plan.readiness : null;
   const snap = gsnap?.date === today ? gsnap : null;
   const ask = asksFirst(r), c = r?.checkin, noBody = !!plan.readiness?.noBody;
   const week = weekOf(plan, today);
@@ -161,7 +162,9 @@ export function todayData({ thr, ftp, athlete, trace = null, liftTrace = null, d
     off,
     offers,
     rate: [...unrated(plan, today), ...unrated(plan, today, true)].map((x) => ({ text: `How hard was ${nameOf(x.workoutId)}?`, day: x.date === today ? "Today" : x.date === addDays(today, -1) ? "Yesterday" : dayLabel(x.date), send: { do: "rpe", date: x.date } })),
-    note: plan.note?.date === today ? { text: [plainDates(plan.note.text, today), done && focusNote(plan, s)].filter(Boolean).join(" "), stale: noteStale(plan, today) } : null,
+    note: waiting ? { text: sleepMessage, stale: false, waiting: true }
+      : noteStale(plan, today) ? { text: "Coach is reviewing your updated plan…", stale: true }
+      : plan.note?.date === today ? { text: [plainDates(plan.note.text, today), done && focusNote(plan, s)].filter(Boolean).join(" "), stale: false } : null,
     others: othersOn({ thr, traces: liftTrace }, plan, today),
     // A ride that could count for the open workout is shown, and so is the session of a day without one; the rest stays folded.
     also: alsoRow(plan, today, (x) => (s ? !done && x.kind === "ride" && !x.commute : !x.commute)),

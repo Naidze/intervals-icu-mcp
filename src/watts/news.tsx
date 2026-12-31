@@ -82,7 +82,7 @@ export function learnNews({ base, athlete }: any, l: unknown) {
     <section class="fsteps news" aria-labelledby="news-h">
       <p class="eyebrow">New</p>
       <h2 id="news-h">Lessons you can play with</h2>
-      <p>Zones, tests, training load and rest: six short lessons, with something to try and a quick question in each.</p>
+      <p>Short lessons on training, sleep and recovery, with something to try and a quick question in each.</p>
       <form method="post" action={`${base}/news`}>
         <button class="small" type="submit" name="learn" value="open">
           Take a look

@@ -23,7 +23,7 @@ import { workoutById } from "./workouts.js";
 import { debriefPins } from "./debriefcard.js";
 import { DoneWorkout, LiftCards, NightHint, NightRow, ReadyRing, rideTotal, RideLegend, ShareFoot, TssTip, UnmatchButton } from "./cards.js";
 import { freshOffer, isStrengthDay, isWeeklyStrength, longerOption, sessionsOn } from "./adapt.js";
-import { AI_TRIES, noteStale } from "./daily.js";
+import { AI_TRIES, noteStale, sleepMessage, waitingForSleep } from "./daily.js";
 import { gymDone, gymOn } from "./gym.js";
 import { GymRows, GymTip, TipGone } from "./gympages.js";
 import { mobilityTip } from "./gymplan.js";
@@ -51,7 +51,7 @@ export const BAND: Record<string, string[]> = {
 // While a refresh runs in the background: ask every 2.5 s whether it has finished, then reload (up to about 45 s).
 const REFRESH_JS = (base: any, after = "?refreshed=1") => `(function(){var el=document.getElementById('refreshing'),since=el.dataset.since,n=0;
 function done(){location.replace('${base}/${after}');}
-export function check(){fetch('${base}/refresh/status?since='+since,{cache:'no-store',credentials:'same-origin'}).then(function(r){return r.json();}).then(function(o){if(o.done)return done();next();}).catch(next);}
+function check(){fetch('${base}/refresh/status?since='+since,{cache:'no-store',credentials:'same-origin'}).then(function(r){return r.json();}).then(function(o){if(o.done)return done();next();}).catch(next);}
 function next(){if(++n>18){document.querySelectorAll('.skw').forEach(function(s){s.remove();});el.textContent="Still working on it. Pull to reload in a minute.";return;}setTimeout(check,2500);}
 setTimeout(check,1500);})();`;
 /** noBody: without a watch there is only training to fetch. */
@@ -303,7 +303,8 @@ export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace 
   const w: any = s ? workoutById(s.workoutId) : null;
   const run = w ? w.sport === "run" : isRunGoal(plan.goal);
   const done = s?.status === "done";
-  const r = plan.readiness && plan.readiness.date === today ? plan.readiness : null;
+  const waiting = waitingForSleep(plan, today);
+  const r = !waiting && plan.readiness && plan.readiness.date === today ? plan.readiness : null;
   const snap = gsnap && gsnap.date === today ? gsnap : null;
   // The small numbers under the ring: Garmin's, else the ones Intervals.icu has.
   const nums = snap ? miniStats(snap) : icuStats(icu);
@@ -384,26 +385,33 @@ export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace 
   );
 
   // ----- shared by every view -----
+  const stale = noteStale(plan, today);
+  const followNote = `(function(){
+    var delay=${waiting ? 60000 : 4000}, tries=0;
+    async function check(){
+      if(!document.hidden) try {
+        var res=await fetch("${base}/refresh/status?note=1",{cache:"no-store"});
+        if(res.ok && (await res.json()).done) return location.reload();
+      } catch(e){}
+      if(delay===60000 || ++tries<15) setTimeout(check,delay);
+    }
+    setTimeout(check,delay);
+  })();`;
   const Note = () =>
-    plan.note && plan.note.date === today ? (
+    waiting || stale || plan.note?.date === today ? (
       <div class="cnote">
         <i aria-hidden="true">C</i>
         <div>
-          <p>{[plainDates(plan.note.text, today), done && focusNote(plan, s)].filter(Boolean).join(" ")}</p>
-          {noteStale(plan, today) ? (
+          {waiting ? <p role="status">{sleepMessage}</p> : stale ? (
             <>
-              <p class="note m-0" id="note-stale">
-                Your plan changed since this note. The coach is updating it…
-              </p>
-              <script dangerouslySetInnerHTML={{ __html: `setTimeout(function(){if(!/[?&]renewed=1/.test(location.search))location.replace(location.pathname+"?renewed=1")},8000)` }} />
+              <p role="status" class="motion-safe:animate-pulse" id="note-stale">Coach is reviewing your updated plan…</p>
             </>
-          ) : null}
+          ) : <p>{[plainDates(plan.note.text, today), done && focusNote(plan, s)].filter(Boolean).join(" ")}</p>}
+          {(waiting || stale) && !updating ? <script dangerouslySetInnerHTML={{ __html: followNote }} /> : null}
           <a href={`${base}/coach`}>Ask your coach →</a>
         </div>
       </div>
-    ) : updating ? (
-      <Raw html={noteSkeleton} />
-    ) : null;
+    ) : updating ? <Raw html={noteSkeleton} /> : null;
   const Lesson = () => (lesson ? <LessonCard base={base} lesson={lesson} run={isRunGoal(plan.goal)} /> : daily ? <DailyCard base={base} daily={daily} /> : null);
   const Tested = () => (tested ? <TestCard base={base} s={tested.s} trace={tested.trace} athlete={athlete} plan={plan} err={q("testerr")} /> : null);
   const extraTime = others.reduce((t, x) => t + (x.time || 0), 0);

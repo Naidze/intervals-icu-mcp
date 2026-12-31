@@ -119,7 +119,10 @@ export function matchSteps(steps: Step[], power: any, ftp: number, res = 1) {
     let start = clamp(Math.round(expected), 0, P.n - len);
     if (work) {
       // Look for the effort near where it should be: from a little before to a few minutes after.
-      const lo = Math.max(cursor, Math.round(expected) - 90);
+      // Short efforts can peak a few seconds early. Allow recovery jitter without reusing work.
+      // Find nearby peaks even slightly below target so a stronger later rep cannot steal this slot.
+      const short = res === 1 && len <= 60;
+      const lo = Math.max(short ? Math.max(workEnd, cursor - 3) : cursor, Math.round(expected) - 90);
       const hi = Math.min(P.n - len, Math.round(expected) + Math.max(300, Math.round(planT * 0.25)));
       if (lo <= hi) {
         // The window closest to the plan's timing among those that hit the target, so one rep doesn't slide
@@ -128,12 +131,12 @@ export function matchSteps(steps: Step[], power: any, ftp: number, res = 1) {
         const vals = [];
         for (let a = lo; a <= hi; a += stepBy) vals.push([a, windowPower(P.cum, P.cum4, P.roll, a, len)]);
         const exp = Math.round(expected);
-        const need = hitPower((pct / 100) * ftp, len, ftp, res);
+        const need = short ? 0.9 * (pct / 100) * ftp : hitPower((pct / 100) * ftp, len, ftp, res);
         const hit = vals.filter(([, w]) => w >= need);
         const near = (v: number[]) => v[1] * (1 - 0.0003 * Math.abs(v[0] - exp)); // otherwise: strong and near the plan's timing
         // On a coarse trace every effort shows as a short run of hits, its edges only just over the bar: take the
         // strongest window of each run, so the step sits on the effort, not half beside it.
-        const peaks = res > 1 ? hit.filter((v, i) => (i === 0 || hit[i - 1][0] !== v[0] - stepBy || hit[i - 1][1] < v[1]) && (i === hit.length - 1 || hit[i + 1][0] !== v[0] + stepBy || hit[i + 1][1] <= v[1])) : hit;
+        const peaks = res > 1 || short ? hit.filter((v, i) => (i === 0 || hit[i - 1][0] !== v[0] - stepBy || hit[i - 1][1] < v[1]) && (i === hit.length - 1 || hit[i + 1][0] !== v[0] + stepBy || hit[i + 1][1] <= v[1])) : hit;
         start = peaks.length
           ? peaks.reduce((m, v) => (Math.abs(v[0] - exp) < Math.abs(m[0] - exp) ? v : m))[0]
           : vals.reduce((m, v) => (near(v) > near(m) ? v : m))[0];
