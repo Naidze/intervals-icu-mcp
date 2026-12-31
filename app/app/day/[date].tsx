@@ -11,7 +11,7 @@ import { Graph, HeroGraph, Legend } from "../../ui/graph";
 import { ActionRow, Button, Fold, Heading, PAD, Section, T } from "../../ui/parts";
 import { Debrief, Reps, Result } from "../../ui/score";
 import { Select } from "../../ui/select";
-import { Besides, OfferRow } from "../../ui/session";
+import { Besides, InsteadButtons, OfferRow } from "../../ui/session";
 import { Head, Said, Score, Stats, Trouble, Wait, WorkoutFolds } from "../../ui/workout";
 import { Zones } from "../../ui/zones";
 
@@ -52,8 +52,13 @@ function Day({ d, said, act, busy }: { d: DayData; said: string; act: (s: Send) 
   const go = useGo(), w = d.workout, done = w?.done, open = !!d.swap.length, noun = w?.sport === "run" ? "run" : "ride";
   const ask = (a: Action) => (a.open ? go(a.open) : a.sure ? Alert.alert(a.title, a.sure, [{ text: "Cancel", style: "cancel" }, { text: a.button, style: "destructive", onPress: () => act(a.send) }]) : act(a.send));
   const row = (a: Action) => <ActionRow key={a.title} title={a.title} text={a.text} button={a.button} onPress={() => ask(a)} disabled={busy && !a.open} />;
-  // The other sport comes before the move, as on the website.
-  const sport = d.actions.filter((a) => a.send.do === "run" || a.send.do === "ride"), rest = d.actions.filter((a) => !sport.includes(a));
+  const alternatives = open ? d.actions.filter((a) => ["run", "ride", "strength"].includes(a.send.do)) : [];
+  const mobility = open && d.actions.find((a) => a.open?.startsWith("/workouts?s=mobility&"));
+  const rest = d.actions.filter((a) => !alternatives.includes(a) && a !== mobility);
+  const options = (["run", "ride", "strength", "mobility"] as const).flatMap((sign) => {
+    const send = alternatives.find((a) => a.send.do === sign)?.send ?? (sign === "mobility" ? { do: sign } : null);
+    return send ? [{ sign, name: sign[0].toUpperCase() + sign.slice(1), send }] : [];
+  });
   return (
     <View style={{ paddingHorizontal: PAD, paddingTop: 8 }}>
       <Said text={d.message || said} />
@@ -84,7 +89,13 @@ function Day({ d, said, act, busy }: { d: DayData; said: string; act: (s: Send) 
       {open ? <Heading>Change this {noun}</Heading> : !w && d.actions.length && !d.gym?.length && !d.others.length ? <View style={{ height: 24 }} /> : null}
       {d.choices.map((c) => <ActionRow key={c.title} title={c.title} text={c.text} side={<Choice options={c.options.map((o, i) => [i, o.name] as const)} value={c.options.findIndex((o) => o.on)} disabled={busy} onPick={(i) => { if (!c.options[i].on) act(c.options[i].send); }} />} />)}
       {open ? <ActionRow title="Swap the workout" text="Similar, shorter, easier or from the library." button="Swap"><Swap d={d} act={act} busy={busy} /></ActionRow> : null}
-      {sport.map(row)}
+      {open ? (
+        <Section style={{ paddingVertical: 12, gap: 8 }}>
+          <T kind="small">Replace this {noun} with</T>
+          <InsteadButtons options={options} send={act} busy={busy} />
+          {mobility ? <Button label={`+ Add mobility after this ${noun}`} onPress={() => ask(mobility)} disabled={busy} /> : null}
+        </Section>
+      ) : null}
       {d.move.length ? <ActionRow title="Move it" text="To another day." button="Move"><Move of={d.move} act={act} busy={busy} /></ActionRow> : null}
       {rest.map(row)}
     </View>

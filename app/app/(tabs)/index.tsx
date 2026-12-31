@@ -20,7 +20,7 @@ import { Button, Card, Flash, Fold, PAD, Row, Section, T } from "../../ui/parts"
 import { Ring } from "../../ui/ring";
 import { Week } from "../../ui/week";
 import { Debrief, Result } from "../../ui/score";
-import { Besides, OfferRow, Tip } from "../../ui/session";
+import { Besides, InsteadButtons, OfferRow, Tip } from "../../ui/session";
 import { SportSign } from "../../ui/sign";
 import { Ask, Question } from "../../ui/ask";
 import { Story } from "../../ui/story";
@@ -206,9 +206,7 @@ function Day({ d, moment, go, send, busy, trouble }: { trouble: string; d: Today
           {d.instead ? (
             <Section style={{ paddingVertical: 12, gap: 8 }}>
               <T kind="small">{d.instead.text}</T>
-              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-                {d.instead.options.map((o) => <Button key={o.name} label={o.name} name={`${o.name} instead`} icon={<SportSign s={o.sign} color={t.ink} size={18} />} onPress={() => send(o.send)} disabled={busy} />)}
-              </View>
+              <InsteadButtons options={d.instead.options} send={send} busy={busy} />
             </Section>
           ) : null}
         </>
