@@ -45,8 +45,30 @@ function squeeze(values: number[], n = MAX_BARS) {
   return out;
 }
 
-/** Bars from power (zone colours from FTP), else heart rate, else the planned workout's steps (% of threshold). */
+// One bar per minute on steady rides. Give short efforts their own bar even when
+// the recorded 30-second averages have already blended them with recovery.
+function rideProfile(steps: any[]) {
+  const targets: number[] = [];
+  const flat = flatten(steps);
+  const seconds = Math.max(60, flat.reduce((sum, s) => sum + s.d, 0) / 96);
+  for (const [i, s] of flat.entries()) {
+    // The gap between bars represents a brief rest in a microinterval set.
+    if (s.d < 30 && s.p <= 55 && flat[i - 1]?.p > 75 && flat[i - 1].d <= 30) continue;
+    const count = Math.max(1, Math.round(s.d / seconds));
+    for (let j = 0; j < count; j++) {
+      const t = count === 1 ? 0.5 : j / (count - 1);
+      targets.push(s.p ?? s.from + (s.to - s.from) * t);
+    }
+  }
+  // Limit unusually dense custom workouts to what the sticker can display.
+  const bars = squeeze(targets, 120);
+  const top = Math.max(110, ...bars);
+  return { graph: "plan" as const, bars: bars.map((p) => Math.max(0.05, p / top)), zones: bars.map((p) => zoneIn(p, "ride")) };
+}
+
+/** Structured rides show the workout profile. Otherwise prefer recorded power, then heart rate. */
 export function shareBars(trace: any, w: any = null, sport = "ride"): Pick<ShareCard, "bars" | "zones" | "graph"> {
+  if (sport === "ride" && w?.steps?.length) return rideProfile(w.steps);
   const ws: number[] = trace?.w || [];
   if (ws.some((v) => v > 0) && trace.ftp) {
     const b = squeeze(ws);
