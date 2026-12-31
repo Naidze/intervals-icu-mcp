@@ -1,3 +1,4 @@
+import { wellnessChart } from "./wellnessCharts.js";
 // The Learn page for the phone app (api.ts): the lessons, what there is to try in each, the questions and practice, from the
 // same words and numbers as the website (learn.tsx, learntry.tsx, practice.tsx). The app works out what a tap or a slider does.
 
@@ -16,10 +17,7 @@ export const quizOf = (qs: Question[], name = "Question", across = false): Quiz 
 type Of = { sport: Sport; thr: any; zones: Zone[]; unknown: string };
 function tryOf(id: string, { sport, thr, zones, unknown }: Of): LearnPart {
   const topic = wellness.find((x) => x.id === id);
-  if (topic) return {
-    kind: "talk", title: topic.prompt, label: topic.prompt, at: 1,
-    steps: topic.steps.map(([say, name, text], i) => ({ say, name, text, ok: i === 0 })),
-  };
+  if (topic) return wellnessChart(id);
   if (id === "easy") return { kind: "talk", title: TITLES.talk, steps: TALK.map(([say, name, note], i) => ({ say, name, text: note, ok: i < 2 })), at: 1 };
   if (id === "test") return { kind: "test", title: TITLES.test, parts: testParts(sport, thr) };
   if (id === "load") return { kind: "tss", title: TITLES.tss, of: IF[sport] };
