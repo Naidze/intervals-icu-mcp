@@ -67,7 +67,7 @@ export async function todayRoutes({ request, env, base, path, exec, url, method,
     const icuNow = getIcuSnap(env, today);
     const [trace, debrief, liftTrace, gsnap, icu, kit, asks, years] = await Promise.all([
       ride,
-      ride && !updating ? ride.then((t) => loadDebrief(env, plan!, today, t)) : null,
+      ride && !updating ? ride.then((t) => loadDebrief(env, plan!, today, t, owner)) : null,
       plan ? getLiftTraces(env, plan, today) : null,
       plan && usesGarmin(owner) ? getSnapshot(env, today) : null,
       icuNow,

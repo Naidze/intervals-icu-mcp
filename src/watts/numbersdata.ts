@@ -7,7 +7,7 @@ import type { Block, ChartData, MetricData, PageData, Paint } from "./apptypes.j
 import { BUSY_NIGHT, nightOffer, readyTier, TSS_WORDS } from "./cards.js";
 import { dayLabel, daysBetween } from "./days.js";
 import { GARMIN_PART } from "./garmincredit.js";
-import { abilityLines, BUSY_FOCUS, curveFrame, curveOf, headline, howItWorks, profileRow, raceLines, RACES_NOTE, TONE, type FocusPart, type openProfile, type ProfileLine } from "./profilepage.js";
+import { FLASH, abilityLines, BUSY_FOCUS, curveFrame, curveOf, headline, howItWorks, profileRow, raceLines, RACES_NOTE, TONE, type FocusPart, type openProfile, type ProfileLine } from "./profilepage.js";
 import type { Tone } from "./profilebase.js";
 import { fitTop, MAKE_PLAN, numberRows, type Fit, type ProgressParts, type WeekBar } from "./progresspage.js";
 import {
@@ -299,6 +299,7 @@ export function profileData(of: Awaited<ReturnType<typeof openProfile>>, message
   return {
     state: "plan",
     message,
+    transient: !!message && Object.values(FLASH).includes(message),
     head: { line: "", title: "Athlete profile", text: sub },
     sides: [{ name: "Cycling", on: !run, ask: { s: "ride" } }, { name: "Running", on: run, ask: { s: "run" } }],
     blocks: [

@@ -5,21 +5,37 @@ import type { Day, Env, Plan } from "../types.js";
 import type { DebriefLines } from "./apptypes.js";
 import { compareRides, earlierLike, likeness, rideDebrief, type Compare, type Debrief as DebriefT, type Rep } from "./debrief.js";
 import { allSessions } from "./planweeks.js";
+import { findBest } from "./notify.js";
+import { withTimeout } from "./timeout.js";
 
-export type DebriefData = { d: DebriefT; cmp: Compare | null } | null;
+export type DebriefData = { highlights?: string[]; d: DebriefT; cmp: Compare | null } | null;
 
-/** The debrief of the day's finished ride and the ride to compare it with. Reads at most three earlier traces, writes nothing. */
-export async function loadDebrief(env: Env, plan: Plan | null, date: Day, trace: any): Promise<DebriefData> {
+/** The debrief of the day's finished ride and the ride to compare it with. Reads at most three earlier traces. */
+export async function loadDebrief(env: Env, plan: Plan | null, date: Day, trace: any, owner?: any): Promise<DebriefData> {
   const s = plan && allSessions(plan).find((x) => x.date === date && x.status === "done");
   const d = s ? rideDebrief(s, trace) : null;
   if (!s || !d) return null;
+  const id = s.actual?.ride?.id;
+  const highlights = owner && id ? rideHighlights(env, owner, date, String(id)).catch(() => []) : [];
   for (const before of earlierLike(plan, s).slice(0, 3)) {
     const t = await env.USERS.get<any>("watts:ride:" + before.date, "json").catch(() => null);
     const was = rideDebrief({ ...before, status: "done" }, t);
     const cmp = was && compareRides(d, was, before, likeness(s.workoutId, before.workoutId) === 3);
-    if (cmp) return { d, cmp };
+    if (cmp) return { d, cmp, highlights: await highlights };
   }
-  return { d, cmp: null };
+  return { d, cmp: null, highlights: await highlights };
+}
+
+// Cache separately from the trace so previously scored rides can get highlights too.
+async function rideHighlights(env: Env, owner: any, date: Day, id: string) {
+  const key = `watts:best:${date}:${id}`;
+  const cached = await env.USERS.get<string[]>(key, "json");
+  if (cached) return cached;
+  const best = await withTimeout(findBest(owner, date, null, id), 1800, "data");
+  const lines = best?.highlights || [];
+  // A fresh upload may still be missing from the power curves.
+  await env.USERS.put(key, JSON.stringify(lines), { expirationTtl: best ? 86400 * 30 : 60 }).catch(() => null);
+  return lines;
 }
 
 /** Pins for the ride graph (PowerGraph pins), numbered like the moments. */
@@ -62,7 +78,8 @@ function repLines(d: DebriefT): DebriefLines["reps"] {
   };
 }
 /** The debrief in words and figures, for the page and the phone app (workoutdata.ts). */
-export const debriefLines = ({ d, cmp }: NonNullable<DebriefData>, date: Day): DebriefLines => ({
+export const debriefLines = ({ d, cmp, highlights }: NonNullable<DebriefData>, date: Day): DebriefLines => ({
+  highlights,
   moments: d.moments.map(({ tone, title, text }) => ({ tone, title, text })),
   reps: repLines(d),
   last: cmp && {
@@ -107,6 +124,7 @@ export function Debrief({ base, date, data, short = false }: { base?: string; da
   const { d } = data, { moments, last, tip } = debriefLines(data, date);
   return (
     <section class="debrief" aria-label="Ride debrief">
+      {data.highlights?.map((line) => <p class="text-accent font-semibold mb-2 mt-0">{line}</p>)}
       <ol class="dbmoments">
         {moments.map((m, i) => (
           <li>

@@ -172,11 +172,12 @@ const BEST_DAYS = 56; // nothing better for at least this long
 const BEST_RIDES = 10; // and enough rides to compare with
 
 // curves: Intervals.icu's best power per ride ({ id, start_date_local, watts: [one per `secs`] }), for BESTS' durations.
-export function bestMessage(data: any, today: Day, names: Record<string, string> = {}, onDayPage = true): { id: string; line: string; msg: Message } | null {
+export function bestMessage(data: any, today: Day, names: Record<string, string> = {}, onDayPage = true, rideId?: string): { id: string; highlights: string[]; line: string; msg: Message } | null {
   const secs: number[] = data?.secs || [];
   const rides = (data?.curves || []).map((c: any) => ({ id: String(c.id), day: String(c.start_date_local || "").slice(0, 10), w: c.watts || [] })).filter((c: any) => c.day);
   const fresh = rides.filter((c: any) => c.day >= addDays(today, -1) && c.day <= today).sort((a: any, b: any) => b.day.localeCompare(a.day));
   for (const ride of fresh) {
+    if (rideId && (ride.id !== rideId || ride.day !== today)) continue;
     const found = BESTS.flatMap(([s, name, inText], order) => {
       const i = secs.indexOf(s);
       const watts = Number(ride.w[i]) || 0;
@@ -194,6 +195,7 @@ export function bestMessage(data: any, today: Day, names: Record<string, string>
     const name = names[ride.id];
     return {
       id: ride.id,
+      highlights: found.slice(0, 2).map((b) => `Best ${b.name} ${b.since} · ${Math.round(b.watts)} W`),
       line: rows(["New best", `${top.inText}, ${Math.round(top.watts)} W (best ${top.since})`]), // inside the message about the workout
       msg: {
         title: `Best ${top.name} ${top.since}`,
@@ -212,7 +214,7 @@ export async function tellBest(env: Env, owner: any, today: Day, plan: Plan | nu
   const best = await findBest(owner, today, plan);
   return best ? deliver(env, "best", best.id, best.msg, { ttl: 24 * 3600 }) : false;
 }
-export async function findBest(owner: any, today: Day, plan: Plan | null) {
+export async function findBest(owner: any, today: Day, plan: Plan | null, rideId?: string) {
   const secs = BESTS.map(([s]) => s).sort((a, b) => a - b).join(",");
   const data = await intervals(owner.cred, `/athlete/0/activity-power-curves?oldest=${addDays(today, -400)}&newest=${today}&type=Ride&secs=${secs}`);
   const names: Record<string, string> = {};
@@ -220,7 +222,7 @@ export async function findBest(owner: any, today: Day, plan: Plan | null) {
     for (const s of allSessions(plan)) if (s.actual?.ride?.id) names[s.actual.ride.id] = s.actual.ride.name || "";
     for (const list of Object.values(plan.extras || {})) for (const x of list) if (x.id) names[x.id] = x.name || "";
   }
-  return bestMessage(data, today, names, !!plan);
+  return bestMessage(data, today, names, !!plan, rideId);
 }
 
 // ---------- the week ----------
