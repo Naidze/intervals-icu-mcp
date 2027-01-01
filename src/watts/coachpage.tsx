@@ -11,8 +11,8 @@ import { HOVER_JS } from "./graph.js";
 import { figureSrc, wattsPage } from "./layout.js";
 import { Raw, render } from "./jsx.js";
 import { mdHtml } from "./markdown.js";
-import { DraftCard, draftCard } from "./cards.js";
-import { draftForHistory, draftReply, isNo, isYes, photoFromForm, readPhoto, reviseDraft, saveDraft, thumbFromForm, visionModel, withThr } from "./photo.js";
+import { DraftCard, draftCard, WorkoutChoices } from "./cards.js";
+import { dayName, draftForHistory, draftReply, isNo, isYes, photoFromForm, readPhoto, reviseDraft, saveDraft, thumbFromForm, visionModel, withThr } from "./photo.js";
 import { updateRecord } from "./record.js";
 import { loadPlan, otherEvents, savePlan, syncPlan } from "./sync.js";
 import { RUN_BUDGET_MS, runDaily } from "./daily.js";
@@ -99,14 +99,16 @@ if(pf)pf.addEventListener('change',function(){var f=pf.files&&pf.files[0];if(!f)
  Promise.all([shrink(f,1600,.82),shrink(f,400,.7)]).then(function(r){pf.value='';var d=bubble('user',text),im=document.createElement('img');im.className='pthumb';im.alt='Workout photo';im.src=r[1];d.insertBefore(im,d.firstChild);
  queue.push({text:text,photo:r[0],thumb:r[1],cid:Date.now().toString(36)+Math.random().toString(36).slice(2,8)});bottom(true);next();},
  function(){pf.value='';bubble('model err',"Couldn't open that photo. Try another one, or take a screenshot of it.");bottom(true);});});
-chat.addEventListener('submit',function(e){var f=e.target;if(!f.classList||!f.classList.contains('psave'))return;e.preventDefault();
- var fd=new FormData(f),b=e.submitter,bs=f.querySelectorAll('button'),c=f.closest('.pcard');fd.append('pact',b?b.value:'save');
- for(var i=0;i<bs.length;i++)bs[i].disabled=true;if(b&&b.value==='save')b.textContent='Saving…';
- fetch(f.action,{method:'POST',body:fd,headers:{accept:'application/json'},credentials:'same-origin'}).then(function(r){if(!r.ok)throw new Error(r.status);return r.json();})
- .then(function(o){if(c&&o.card){var id=c.id;c.outerHTML=o.card;hov();
+chat.addEventListener('submit',function(e){var f=e.target,choose=f.classList.contains('pchoose'),back=f.classList.contains('pback'),picking=choose||back;if(!picking&&!f.classList.contains('psave'))return;e.preventDefault();
+ var fd=new FormData(f),b=e.submitter,c=f.closest('.pcard'),bs=c.querySelectorAll('button'),msg=c.closest('.msg'),saving=!picking&&b&&b.value==='save';
+ if(choose)fd.set('pick',(b||bs[0]).value);else if(!back)fd.set('pact',b?b.value:'save');
+ for(var i=0;i<bs.length;i++)bs[i].disabled=true;if(saving)b.textContent='Saving…';
+ fetch(f.action,{method:'POST',body:fd,headers:{accept:'application/json'},credentials:'same-origin'}).then(function(r){return r.json();})
+ .then(function(o){if(o.error)throw new Error(o.error);if(o.card){var id=c.id;c.outerHTML=o.card;hov();
   // A saved or cancelled card folds up: keep what's left of it in view.
-  var n=document.getElementById(id);if(n&&(n.classList.contains('off')||n.classList.contains('saved')))n.scrollIntoView({block:'nearest'});}})
- .catch(function(){for(var i=0;i<bs.length;i++)bs[i].disabled=false;if(b&&b.value==='save')b.textContent='Save';var p=c&&c.querySelector('p.perr');if(c&&!p){p=document.createElement('p');p.className='perr';f.parentNode.insertBefore(p,f);}if(p)p.textContent="Couldn't reach the coach. Check your connection and try again.";});});
+  var n=document.getElementById(id);if(n&&(n.classList.contains('off')||n.classList.contains('saved')))n.scrollIntoView({block:'nearest'});
+  if(picking){var md=msg.querySelector('.md');if(md)md.innerHTML=o.html;var focus=n.querySelector(back?'button.pchoice':'h2');if(focus){if(!back)focus.tabIndex=-1;focus.focus({preventScroll:true});}msg.scrollIntoView({block:'nearest'});}}})
+ .catch(function(err){for(var i=0;i<bs.length;i++)bs[i].disabled=false;if(saving)b.textContent='Save';var p=c.querySelector('p.perr');if(!p){p=document.createElement('p');p.className='perr';p.setAttribute('role','alert');f.parentNode.insertBefore(p,f);}p.textContent=err.message&&err.message.startsWith('That workout')?err.message:"Couldn't reach the coach. Check your connection and try again.";});});
 ask.addEventListener('submit',function(e){e.preventDefault();var v=q.value;q.value='';grow();if(desk)q.focus();send(v);});
 document.querySelector('.sugg').addEventListener('submit',function(e){e.preventDefault();if(e.submitter)send(e.submitter.value);});
 q.addEventListener('input',grow);
@@ -229,7 +231,7 @@ export async function coachPage({ env, base, owner }: any, plan: any, today: str
 // One chat message. A photo you sent shows as a small picture; a workout read from one shows its preview card.
 function Msg({ m, base, today }: { m: any; base: string; today: string }) {
   return (
-    <div class={`msg ${m.role}${m.error ? " err" : ""}${m.draft ? " pmsg" : ""}`}>
+    <div class={`msg ${m.role}${m.error ? " err" : ""}${m.draft || m.choices?.length ? " pmsg" : ""}`}>
       {m.photo ? <img class="pthumb" src={m.photo} alt="Workout photo" /> : null}
       {m.role === "model" && m.text ? <div class="md"><Raw html={mdHtml(m.text)} /></div> : m.text}
       {m.changes?.length ? <small>Changed: {m.changes.join(" ")}</small> : null}
@@ -239,7 +241,8 @@ function Msg({ m, base, today }: { m: any; base: string; today: string }) {
         </small>
       ) : null}
       {noteOf(m) ? <small>{noteOf(m)}</small> : null}
-      {m.draft ? <DraftCard base={base} d={m.draft} cid={m.cid || ""} today={today} /> : null}
+      {m.draft ? <DraftCard base={base} d={m.draft} cid={m.cid || ""} today={today} back={m.choices?.length > 1} /> :
+        m.choices?.length ? <WorkoutChoices base={base} choices={m.choices} cid={m.cid} /> : null}
     </div>
   );
 }
@@ -286,7 +289,11 @@ export function memNote(m: any) {
 }
 
 // What the AIs see of a message: a photo as a note, a workout read from one with its steps and whether it's saved.
-const historyText = (m: any) => (m.photo !== undefined ? `[Photo of a workout]${m.text ? " " + m.text : ""}` : m.text) + draftForHistory(m.draft);
+const historyText = (m: any) => {
+  const choices = !m.draft && m.choices?.length ? `\n(App note, not part of the reply: workout options shown for ${m.choices[0].date}: ${m.choices.map((d: any) => `${d.name} (${d.workoutId})`).join(", ")}. The athlete hasn't chosen one.)` : "";
+  return (m.photo !== undefined ? `[Photo of a workout]${m.text ? " " + m.text : ""}` : m.text) + draftForHistory(m.draft) + choices;
+};
+const choiceReply = (choices: any[], today: string) => `Choose a workout for ${dayName(choices[0].date < today ? today : choices[0].date, today)} to see the details.`;
 
 // The newest coach message, if it's a workout preview still waiting for a yes.
 const pendingDraft = (msgs: any) => {
@@ -302,34 +309,40 @@ export async function coachPost(ctx: any, form: any, today: string, json = false
   }
   const pact = String(form.get("pact") || "");
   if (pact === "save" || pact === "cancel") return draftAction(ctx, form, pact, today, json);
+  if (pact === "choose" || pact === "options") {
+    const m = await chooseWorkout(ctx, String(form.get("did") || ""), pact, String(form.get("pick") || ""), today);
+    if (!json) return redirect(base + "/coach");
+    return m ? Response.json(replyJson(m, [], base, today), { headers: { "cache-control": "no-store" } }) : Response.json({ error: CHOICE_MISSING }, { status: 409 });
+  }
   const q = String(form.get("q") || "").trim().slice(0, 1000);
-  const cid = /^[a-z0-9]{6,24}$/.test(String(form.get("cid") || "")) ? String(form.get("cid")) : null;
+  const cid = /^[a-z0-9]{6,24}$/.test(String(form.get("cid") || "")) ? String(form.get("cid")) : crypto.randomUUID().replace(/-/g, "").slice(0, 16);
   const photo = await photoFromForm(form);
   const plan = await loadPlan(env);
   const daily = !plan ? await loadSuggest(env) : null;
   if ((!q && !photo) || !(plan || daily?.prefs) || !hasCoachAI(env)) return json ? Response.json({ reply: "The coach isn't available right now.", changes: [], error: true }) : redirect(base + "/coach");
-  const msgs = ((await env.USERS.get(CHAT_KEY, "json")) || []).slice(-19);
+  const recent = ((await env.USERS.get(CHAT_KEY, "json")) || []).slice(-19);
   // The same message sent again (the page checking back): the answer it already got.
-  let seen = cid && msgs.find((m: any) => m.role === "model" && m.cid === cid);
+  const seen = recent.find((m: any) => m.role === "model" && m.cid === cid);
   // Retry after a failed answer: forget the failed try (your message and the error) and ask again.
   // (Also when no answer was saved, e.g. the coach was cut off.)
-  if (form.get("retry") && (!seen || seen.error)) {
-    msgs.splice(0, msgs.length, ...msgs.filter((m: any) => m.cid !== cid));
-    seen = null;
-  }
-  if (seen) return json ? Response.json(replyJson(seen, msgs, base, today)) : redirect(base + "/coach");
+  const retry = !!form.get("retry");
+  if (seen && (!retry || !seen.error)) return json ? Response.json(replyJson(seen, recent, base, today)) : redirect(base + "/coach");
   // Riders other than the owner have a daily number of coach messages (rider.js).
   if (ctx.aiAllowed && !(await ctx.aiAllowed("chat"))) {
     const text = `That's today's ${AI_LIMITS.chat} coach messages used. The coach is back tomorrow; your plan keeps adapting each morning as usual.`;
     return json ? Response.json({ reply: text, changes: [], error: true }) : redirect(base + "/coach");
   }
   // Already asked and still being answered (the page sent it twice): the page checks back for the answer.
-  if (cid && msgs.some((m: any) => m.role === "user" && m.cid === cid)) return json ? Response.json({ pending: true }, { headers: { "cache-control": "no-store" } }) : redirect(base + "/coach");
-  const pending = pendingDraft(msgs);
   const thumb = photo ? thumbFromForm(form) : null;
-  msgs.push({ role: "user", text: q, at: new Date().toISOString(), ...(photo ? { photo: thumb || "" } : {}), ...(cid ? { cid } : {}) });
+  const user = { role: "user", text: q, at: new Date().toISOString(), ...(photo ? { photo: thumb || "" } : {}), cid };
   // Your message is saved before the coach starts, so it's still there if you leave the page while it types.
-  await env.USERS.put(CHAT_KEY, JSON.stringify(msgs.slice(-20)));
+  const msgs = await updateRecord<any[]>(env, CHAT_KEY, (now) => {
+    const list = now || [];
+    if (list.some((m) => m.cid === cid && (!retry || (m.role === "model" && !m.error)))) return undefined;
+    return [...list.filter((m) => m.cid !== cid).slice(-19), user];
+  });
+  if (!msgs) return json ? coachReply(ctx, cid, today) : redirect(base + "/coach");
+  const pending = pendingDraft(msgs);
   // The answer runs in waitUntil, so leaving the page (which drops the request) doesn't stop it: the reply is
   // saved and shows when you come back (coachPage shows the typing dots and checks /coach/reply meanwhile).
   const work = plan ? answer(ctx, { q, cid, photo, plan, msgs, pending, today }) : dailyReply(ctx, { q, cid, photo, msgs, pending, today });
@@ -343,12 +356,16 @@ const photoNote = (env: any, via: string) => (hasClaude(env) && via === "workers
 
 // Saves the chat with the coach's answer, keeping what was written meanwhile on another device. Cleared while the coach was
 // typing: the old chat doesn't come back.
-const saveAnswer = (env: any, msgs: any[], cid: string | null) =>
+const saveAnswer = (env: Env, msgs: any[], cid: string) =>
   updateRecord<any[]>(env, CHAT_KEY, (now) => {
-    if (cid && !now?.some((m) => m.role === "user" && m.cid === cid)) return undefined;
-    const id = (m: any) => `${m.role} ${m.at} ${m.cid || ""}`, have = new Set(msgs.map(id)), from = String(msgs[0]?.at || "");
-    const others = (now || []).filter((m) => !have.has(id(m)) && String(m.at || "") > from);
-    return (others.length ? [...msgs, ...others].sort((a, b) => String(a.at || "").localeCompare(String(b.at || ""))) : msgs).slice(-20);
+    const asked = msgs.at(-2);
+    if (!now?.some((m) => m.role === "user" && m.cid === cid && m.at === asked?.at)) return undefined;
+    const reply = msgs.at(-1), updates = new Map((reply.updates || []).map((id: string) => [id, msgs.find((m) => m.role === "model" && m.cid === id)?.draft]));
+    const latest = now.map((m) => {
+      const draft: any = m.role === "model" && updates.get(m.cid);
+      return draft && m.draft?.status === "pending" && m.draft.workoutId === draft.workoutId ? { ...m, draft } : m;
+    });
+    return [...latest, reply].sort((a, b) => String(a.at || "").localeCompare(String(b.at || ""))).slice(-20);
   });
 
 // Works out the coach's answer to the message just saved (the last of msgs) and saves it.
@@ -416,7 +433,9 @@ async function answer(ctx: any, { q, cid, photo, plan, msgs, pending, today }: a
         await saveBrain(env, brain).catch((e: any) => console.log("coach: profile save failed:", String(e?.message || e)));
         if (/^Sorry, I (don't|couldn't)/.test(out.reply || "")) out.reply = "Got it, I'll keep that in mind.";
       }
-      reply({ text: draft ? [out.changes.length ? out.reply : "", draftReply(draft, today)].filter(Boolean).join(" ") : out.reply, changes: out.changes, ...(out.remembered?.length ? { remembered: out.remembered } : {}), ...(draft ? { draft, ...(pending ? { updates: [pending.cid] } : {}) } : {}), ...(out.via ? { via: out.via } : {}), ...(out.first ? { viaNote: viaNote(out) } : {}), ...(failed ? { error: true } : {}) });
+      const choices = out.choices?.map((d: any) => withThr(d, thrOn(ctx.thr, plan, d.date)));
+      if (choices?.length && pending) pending.draft.status = "replaced";
+      reply({ text: choices?.length ? choiceReply(choices, today) : draft ? [out.changes.length ? out.reply : "", draftReply(draft, today)].filter(Boolean).join(" ") : out.reply, changes: out.changes, ...(out.remembered?.length ? { remembered: out.remembered } : {}), ...(choices?.length ? { choices } : draft ? { draft } : {}), ...((draft || choices?.length) && pending ? { updates: [pending.cid] } : {}), ...(out.via ? { via: out.via } : {}), ...(out.first ? { viaNote: viaNote(out) } : {}), ...(failed ? { error: true } : {}) });
       if (out.changes.length) {
         logChanges(plan, out.changes.map((text: string) => ({ date: today, kind: "coach", text: "Coach: " + text })), today);
         if (owner) await syncPlan(owner.cred, plan, today).catch((e) => calendarFailed(env, e));
@@ -450,19 +469,42 @@ async function dailyReply(ctx: any, { q, cid, photo, msgs, pending, today }: any
       const had = state.picks[today];
       const pick = suggestToday(state, inputs.recent, inputs.ready, inputs.checkin, today);
       const context = dailyContext(state, pick, inputs.recent, inputs.acts, inputs.ready, athlete, brain, today, gym, state.prefs ? gymToday(state.prefs, pick, inputs.recent, inputs.ready, inputs.checkin, today)?.id : null, inputs.checkin);
-      const out = await dailyAnswer(env, state, brain, msgs.slice(-8).map((m: any) => ({ role: m.role, text: (m.text || "") + draftForHistory(m.draft) })), context, today, gym);
-      if (out.draft && pending) pending.draft.status = "replaced";
+      const out = await dailyAnswer(env, state, brain, msgs.slice(-8).map((m: any) => ({ role: m.role, text: historyText(m) })), context, today, gym);
+      const choices = out.choices.map((d) => withThr(d, ctx.thr));
+      if ((out.draft || choices.length) && pending) pending.draft.status = "replaced";
       // A new pick that was already on the calendar goes there in its place.
       if (out.changes.length && state.picks[today]?.sent && ctx.sendDaily) await ctx.sendDaily(state.picks[today], today).catch(() => (state.picks[today].sent = false));
       if (out.changes.length || state.picks[today] !== had) await saveSuggest(env, state, today);
       if (out.remembered.length) await saveBrain(env, brain);
-      reply({ text: out.draft ? [out.changes.length ? out.reply : "", draftReply(out.draft, today)].filter(Boolean).join(" ") : out.reply, changes: out.changes, ...(out.draft ? { draft: out.draft, ...(pending ? { updates: [pending.cid] } : {}) } : {}), ...(out.remembered.length ? { remembered: out.remembered } : {}), via: out.via });
+      reply({ text: choices.length ? choiceReply(choices, today) : out.draft ? [out.changes.length ? out.reply : "", draftReply(out.draft, today)].filter(Boolean).join(" ") : out.reply, changes: out.changes, ...(choices.length ? { choices } : out.draft ? { draft: out.draft } : {}), ...((out.draft || choices.length) && pending ? { updates: [pending.cid] } : {}), ...(out.remembered.length ? { remembered: out.remembered } : {}), via: out.via });
     } catch (e: any) {
       await report(env, "Answering in the coach chat", e);
       reply({ text: `${aiTrouble(e)}. Nothing changed.`, error: true });
     }
   }
   await saveAnswer(env, msgs, cid);
+}
+
+export const CHOICE_MISSING = "That workout option is no longer available. Ask the coach for new options.";
+
+/** Turn one offered workout into the same preview used for a built workout. */
+export async function chooseWorkout({ env }: { env: Env }, cid: string, action: "choose" | "options", pick: string, today: string) {
+  if (!cid || !pick) return null;
+  const saved = await updateRecord<any[]>(env, CHAT_KEY, (msgs) => {
+    const m = msgs?.find((x) => x.role === "model" && x.cid === cid);
+    const option = m?.choices?.find((d: any) => d.workoutId === pick);
+    if (!option) return undefined;
+    if (m.draft && m.draft.workoutId !== pick) return undefined;
+    if (action === "options") {
+      if (!m.draft) return msgs!;
+      if (m.draft.status !== "pending" || m.choices.length < 2) return undefined;
+      return msgs!.map((x) => x === m ? { ...x, draft: undefined, text: choiceReply(m.choices, today) } : x);
+    }
+    if (m.draft) return msgs!;
+    const draft = { ...option, date: option.date < today ? today : option.date };
+    return msgs!.map((x) => x === m ? { ...x, draft, text: draftReply(draft, today) } : x);
+  });
+  return saved?.find((m) => m.role === "model" && m.cid === cid) || null;
 }
 
 // Saving can fail on Intervals.icu's side: say so instead of failing the whole answer.
@@ -478,16 +520,17 @@ async function saveDraftSafe(ctx: any, plan: any, draft: any, date: string, toda
 // Save / Cancel on a preview card. Answers with the updated card (JSON) or goes back to the chat.
 async function draftAction(ctx: any, form: any, pact: string, today: string, json: boolean) {
   const { base } = ctx, did = String(form.get("did") || "");
-  const { draft, error } = await settleDraft(ctx, did, pact, form.get("date"), today);
+  const { draft, error, back } = await settleDraft(ctx, did, pact, form.get("date"), today, String(form.get("pick") || ""));
   if (!json) return redirect(base + "/coach");
-  return draft ? Response.json({ card: draftCard(base, draft, did, today, error) }, { headers: { "cache-control": "no-store" } }) : Response.json({ card: "" });
+  return draft ? Response.json({ card: draftCard(base, draft, did, today, error, back) }, { headers: { "cache-control": "no-store" } }) : Response.json({ error: CHOICE_MISSING }, { status: 409 });
 }
 /** Saves the preview for that day, or drops it: the preview as it is then, and why it wasn't saved. */
-export async function settleDraft(ctx: any, did: string, pact: string, day: unknown, today: string): Promise<{ draft: any; error: string }> {
+export async function settleDraft(ctx: any, did: string, pact: string, day: unknown, today: string, pick = ""): Promise<{ draft: any; error: string; back?: boolean }> {
   const { env } = ctx;
   const msgs = (await env.USERS.get(CHAT_KEY, "json")) || [];
   const m = msgs.find((x: any) => x.role === "model" && x.cid === did && x.draft);
-  if (!m) return { draft: null, error: "" };
+  const back = m?.choices?.length > 1;
+  if (!m || (back && m.draft.workoutId !== pick)) return { draft: null, error: "" };
   let error = "";
   if (m.draft.status === "pending") {
     if (pact === "cancel") m.draft.status = "cancelled";
@@ -503,17 +546,18 @@ export async function settleDraft(ctx: any, did: string, pact: string, day: unkn
       }
     }
     // Only this card: the chat may have gone on while it was being saved.
-    await updateRecord<any[]>(env, CHAT_KEY, (now) => now?.map((x) => (x.role === "model" && x.cid === did && x.draft ? { ...x, draft: m.draft } : x)));
+    await updateRecord<any[]>(env, CHAT_KEY, (now) => now?.map((x) => (x.role === "model" && x.cid === did && x.draft?.workoutId === m.draft.workoutId && x.draft ? { ...x, draft: m.draft } : x)));
   }
-  return { draft: m.draft, error };
+  return { draft: m.draft, error, back };
 }
 
 // A coach answer for the page: its text and notes, a preview card when it carries one, and new versions of the
 // cards it changed (a preview saved or replaced by this answer).
 function replyJson(m: any, msgs: any, base: string, today: string) {
-  const card = (x: any) => draftCard(base, x.draft, x.cid || "", today);
+  const card = (x: any) => draftCard(base, x.draft, x.cid || "", today, "", x.choices?.length > 1);
   const updates = (m.updates || []).map((id: any) => msgs.find((x: any) => x.role === "model" && x.cid === id && x.draft)).filter(Boolean).map((x: any) => ({ id: x.cid, html: card(x) }));
-  return { reply: m.text, html: m.text ? mdHtml(m.text) : null, changes: m.changes || [], via: m.via || null, viaNote: noteOf(m) || null, memNote: memNote(m) || null, ...(m.error ? { error: true } : {}), ...(m.draft ? { card: card(m) } : {}), ...(updates.length ? { updates } : {}) };
+  const html = m.draft ? card(m) : m.choices?.length ? render(<WorkoutChoices base={base} choices={m.choices} cid={m.cid} />) : "";
+  return { reply: m.text, html: m.text ? mdHtml(m.text) : null, changes: m.changes || [], via: m.via || null, viaNote: noteOf(m) || null, ...(m.error ? { error: true } : {}), ...(html ? { card: html } : {}), ...(updates.length ? { updates } : {}) };
 }
 
 // GET /coach/reply?cid=…: the answer to that message once it's saved, else { pending: true }.

@@ -6,7 +6,7 @@ import { putGym } from "./gym.js";
 import { makeStrength, moveSession, setRecoveryWeek, setWorkout, skipSession, undoStrength } from "./manage.js";
 import { buildDraft } from "./custom.js";
 import { closestInLibrary, givesGuidance, plainAsk, sameInLibrary, searchLibrary, wantsOwn } from "./libfirst.js";
-import { allSessions } from "./planweeks.js";
+import { allSessions, minutesOn } from "./planweeks.js";
 import { CATEGORIES, flatten, libraryFor, RUN_CATEGORIES, workoutById } from "./workouts.js";
 import { toTools } from "./workersai.js";
 import { AVOID, draftSession, findSessions, type GymCtx, gymDraft, idsToNames, removeSession } from "./gymcoach.js";
@@ -14,7 +14,7 @@ import { moreToolsDecl, runMcpTool } from "./coachtools.js";
 import { nightChoice, setNight } from "./night.js";
 import { addFact, BRANCHES, forgetByText, isBranch } from "./brain.js";
 import type { Day, Plan } from "../types.js";
-import { askedMinutes, asksEasy, asksToSkip, CONFIRM, findItem, freshFor, namesOther, repsIn } from "./chatasks.js";
+import { askedMinutes, asksEasy, asksLightSpin, asksToSkip, CONFIRM, findItem, freshFor, namesOther, repsIn } from "./chatasks.js";
 import { CALL_BITS, PLACEHOLDER, writtenName, writtenWorkout } from "./replycheck.js";
 
 export const TOOLS = [
@@ -34,6 +34,15 @@ export const TOOLS = [
             rep_minutes: { type: "NUMBER", description: "Minutes per effort, for 3x10: 10" },
           },
           required: ["category"],
+        },
+      },
+      {
+        name: "suggest_workouts",
+        description: "Show up to three distinct library rides or runs as alternatives for the same date (YYYY-MM-DD), using IDs from find_workouts. Each opens a preview. Nothing is scheduled until the athlete chooses one and saves it.",
+        parameters: {
+          type: "OBJECT",
+          properties: { date: { type: "STRING" }, workout_ids: { type: "ARRAY", items: { type: "STRING" } } },
+          required: ["date", "workout_ids"],
         },
       },
       {
@@ -171,6 +180,21 @@ export function easyWorkout(sport: string, min: number) {
 }
 // A library workout as a preview to Save.
 export const libDraft = (w: any, date: Day, name = w.name) => ({ kind: w.sport === "run" ? "run" : "ride", from: "coach", workoutId: w.id, name, date, steps: w.steps, ...(w.about ? { note: w.about } : {}), status: "pending" });
+
+export function workoutChoices(ids: unknown, date: Day, ask: string, availableMinutes: number, allowed?: Set<string>) {
+  if (!Array.isArray(ids)) return [];
+  const want = askedMinutes(ask), max = want || availableMinutes, easy = asksEasy(ask), spin = asksLightSpin(ask);
+  const fits = (w: any) => w && !w.custom && (!allowed || allowed.has(w.id)) && w.duration <= max * 60 &&
+    (!spin || w.cat === "recovery" && w.sport !== "run") && (!easy || !tooHard(w.steps, w.sport === "run" ? "run" : "ride"));
+  const picks = [...new Set(ids.filter((id) => typeof id === "string"))].map(workoutById).filter(fits).slice(0, 3);
+  // A light spin can be offered at a few lengths even when a model picks just one recovery ride.
+  if (spin && picks.length && picks.length < 3) {
+    const others = libraryFor("ride").filter((w: any) => fits(w) && !picks.some((p) => p.id === w.id));
+    others.sort((a: any, b: any) => Math.abs(a.duration - picks[0].duration) - Math.abs(b.duration - picks[0].duration));
+    picks.push(...others.slice(0, 3 - picks.length));
+  }
+  return picks.map((w) => libDraft(w, date));
+}
 // Fixes a built workout that doesn't match the ask: an easy one with harder blocks, or the wrong length.
 // Returns { draft } (maybe replaced), or { error } to send back to the model once for a structured workout.
 function fitDraft(draft: any, ask: any, ctx: any) {
@@ -238,10 +262,19 @@ function runTool(plan: Plan, call: any, today: string, ctx: any = {}) {
     return { workouts: list.map((w: any) => ({ id: w.id, name: w.name, minutes: Math.round(w.duration / 60), load: w.tss, level: w.level })), ...(missing ? { note: "The library has no session with those efforts. If the athlete asked for exactly that, build it with build_workout; these are others of the same kind." } : {}) };
   }
   // Resting for a later session: a change on that day or after it doesn't help, the day before does.
-  const event = ctx.lastUser != null && ["set_ride", "skip_ride", "build_workout", "custom_ride"].includes(call.name) ? freshFor(ctx.lastUser, today) : null;
+  const event = ctx.lastUser != null && ["set_ride", "suggest_workouts", "skip_ride", "build_workout", "custom_ride"].includes(call.name) ? freshFor(ctx.lastUser, today) : null;
   if (event && typeof a.date === "string" && a.date >= event) {
     const before = addDays(event, -1);
     return { error: `The athlete wants to be fresh for their session on ${event}, so change a ride BEFORE it: ${before}${before === today ? " (today)" : ""}, not ${a.date}. If ${before} has no ride, say so and change nothing.` };
+  }
+  if (call.name === "suggest_workouts") {
+    const date = String(a.date);
+    const choices = workoutChoices(a.workout_ids, date, ctx.ask || "", minutesOn(plan, date) || 60);
+    if (!choices.length) return { error: "Choose workouts from find_workouts that fit the athlete's request and available time." };
+    const check = setWorkout(structuredClone(plan), date, choices[0].workoutId, today);
+    if (check.error) return { error: check.error };
+    ctx.choices = choices;
+    return { ok: true, preview: "Showing workout options to the athlete." };
   }
   if (call.name === "build_workout" || call.name === "custom_ride") {
     const res = buildDraft({ ...a, sport: a.sport || (call.name === "custom_ride" ? "ride" : "") }, today);
@@ -261,7 +294,7 @@ function runTool(plan: Plan, call: any, today: string, ctx: any = {}) {
   // One workout swapped for a library one: a preview with its steps and graph first (like build_workout), so the
   // athlete sees what they get before anything changes. Several swaps in one answer (a week reshuffle) still
   // happen at once. A friend asked for "a similar run" and got only "Done", with no graph to check.
-  if (call.name === "set_ride" && ctx.drafts && !ctx.manySwaps) {
+  if (call.name === "set_ride" && ctx.drafts && (!ctx.manySwaps || ctx.offerChoices)) {
     const date = String(a.date), w = workoutById(String(a.workout_id));
     const check = setWorkout(structuredClone(plan), date, String(a.workout_id), today);
     if (check.error) return { error: check.error };
@@ -314,7 +347,7 @@ function runTool(plan: Plan, call: any, today: string, ctx: any = {}) {
   return res.error ? { error: res.error } : { ok: true, done: res.text };
 }
 // (A connector tool's change is said by the model in its own words, so it gets another turn.)
-export const isChange = (name: string) => name !== "find_workouts" && name !== "find_session" && name !== "more_tools" && name !== "remember" && name !== "forget" && TOOLS[0].functionDeclarations.some((d: any) => d.name === name);
+export const isChange = (name: string) => !["find_workouts", "find_session", "suggest_workouts", "more_tools", "remember", "forget"].includes(name) && TOOLS[0].functionDeclarations.some((d: any) => d.name === name);
 // The tools for this turn: the coach's own, more_tools, and the connector groups loaded so far (coachtools.ts).
 export const declsNow = (ctx: any) => [...TOOLS[0].functionDeclarations, ...(ctx.tools?.length ? [moreToolsDecl(ctx.tools), ...ctx.tools.filter((t: any) => ctx.groups.has(t.group)).map((t: any) => t.decl)] : [])];
 // One tool call: the coach's own (runTool) or the connector's (runMcpTool); more_tools loads a group.
@@ -327,6 +360,8 @@ export async function callAny(plan: Plan, call: any, today: string, ctx: any) {
     return { ok: true, loaded };
   }
   const tool = ctx.tools?.find((t: any) => t.name === call.name);
+  if (ctx.offerChoices && (tool?.write || (isChange(call.name) && !["set_ride", "build_workout"].includes(call.name))))
+    return { error: "The athlete asked for workout options. Show previews with suggest_workouts and leave their training as it is." };
   if (tool) {
     if (!ctx.groups.has(tool.group)) return { error: `Load its group (${tool.group}) with more_tools first.` };
     return runMcpTool(plan, tool, call.args || {}, ctx.mcp, ctx.lastUser ?? null, asksToSkip);

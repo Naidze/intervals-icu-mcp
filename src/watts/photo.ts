@@ -299,6 +299,7 @@ export function draftReply(d: any, today: Day) {
   const when = dayName(d.date, today);
   if (d.kind === "gym" && d.from === "photo") return [`Here's the session from your photo, for ${when}.`, unknownLine(d), "Check it and tap Save, or tell me what to change.", d.note ? `(${d.note})` : ""].filter(Boolean).join(" ");
   if (d.kind === "gym") return `Here's ${d.name} for ${when}.${d.note ? ` ${d.note}` : ""} Check it and tap Save, or tell me what to change.`;
+  if (d.calendarOnly) return `Here's ${d.name} for ${when}. Check it and tap Save to add it to your Intervals.icu calendar.`;
   if (d.from === "coach") return `Here's ${d.name} for ${when}. Check it and tap Save to put it on your plan, or tell me what to change.`;
   return `Here's the workout from your photo, for ${when}. Check it and tap Save, or tell me what to change.${d.note ? ` (${d.note})` : ""}`;
 }

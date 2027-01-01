@@ -242,6 +242,51 @@ button.send:disabled {
 .pcard .ghead h2 {
   font-size: 16px;
 }
+.pchoose {
+  display: grid;
+  gap: 8px;
+}
+.pback {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+button.pchoice {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: start;
+  gap: 10px;
+  width: 100%;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  text-align: left;
+  background: var(--bg);
+  font: inherit;
+  color: var(--ink);
+}
+button.pchoice:hover:not(:disabled),
+button.pchoice:focus-visible {
+  border-color: var(--accent);
+  background: var(--soft);
+}
+.pchoice-info {
+  display: grid;
+  gap: 3px;
+  overflow-wrap: anywhere;
+}
+.pchoice-info span,
+.pchoice-time {
+  color: var(--muted);
+  font-size: 13px;
+}
+.pchoice-time {
+  white-space: nowrap;
+  padding-top: 2px;
+}
+.pchoice > [aria-hidden="true"]:last-child {
+  color: var(--muted);
+}
 /* cancelled: one quiet line, and the bubble shrinks back to its text */
 .msg.pmsg:has(.pcard.off) {
   width: auto;

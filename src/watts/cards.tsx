@@ -5,7 +5,7 @@
 import { GarminBy, garminName } from "./garmincredit.js";
 import { SportIcon, signOf, type SportSign } from "./sporticon.js";
 import { Debrief, type DebriefData } from "./debriefcard.js";
-import type { Effect } from "./apptypes.js";
+import type { Effect, WorkoutOption } from "./apptypes.js";
 import { fuelFor } from "./fuel.js";
 import { HrGraph, PowerGraph, StepRows, ZoneLegend, alignTrace, longDur, summaryLine } from "./graph.js";
 import { scoreClass, scoreText } from "./score.js";
@@ -473,7 +473,7 @@ export function draftFacts(d: any) {
           : gym
             ? `Saving puts it on that day${gym === "strength" ? ", in place of any ride or strength session there," : ", beside whatever else is there,"} and on Intervals.icu.${d.from === "photo" ? " It's kept under Your sessions too." : ""}`
             : ride
-              ? "Saving puts it on your plan for that day, in place of any planned workout, and on Intervals.icu."
+              ? d.calendarOnly ? "Saving adds it to your Intervals.icu calendar for that day." : "Saving puts it on your plan for that day, in place of any planned workout, and on Intervals.icu."
               : "Saving adds it to Intervals.icu as a strength session and makes that day a strength day on your plan.";
   return { ride, gym, sport, u, sign, sum, say } as const;
 }
@@ -483,9 +483,33 @@ export const savedLine = (d: any, today: Day) => {
   return [dayName(d.date, today).replace(/^\w+ \((.+)\)$/, "$1"), ride ? sum.split(" · ")[0] : sum, savedNote(d).where].join(" · ");
 };
 
+export function workoutOption(d: any): WorkoutOption {
+  const { sign, sum } = draftFacts(d);
+  return { id: d.workoutId, sign, name: d.name, duration: sum.split(" · ")[0], note: d.note || "" };
+}
+
+export function WorkoutChoices({ base, choices, cid }: { base: string; choices: any[]; cid: string }) {
+  return (
+    <div class="pcard" id={`pc-${cid}`}>
+      <form class="pchoose" method="post" action={`${base}/coach`} aria-label="Workout options">
+        <input type="hidden" name="pact" value="choose" />
+        <input type="hidden" name="did" value={cid} />
+        {choices.map(workoutOption).map((w) => (
+          <button type="submit" name="pick" value={w.id} class="ghost pchoice">
+            <SportIcon s={w.sign} />
+            <span class="pchoice-info"><b>{w.name}</b>{w.note ? <span>{w.note}</span> : null}</span>
+            <span class="pchoice-time">{w.duration}</span>
+            <span aria-hidden="true">›</span>
+          </button>
+        ))}
+      </form>
+    </div>
+  );
+}
+
 // The preview card under the coach's message: name, length, power graph and steps (or the exercises), the day,
 // and Save / Cancel while it waits. Cancelled, it folds into one line; saved, into a row that opens again on a tap.
-export function DraftCard({ base, d, cid, today, error = "" }: { base: string; d: any; cid: string; today: Day; error?: string }) {
+export function DraftCard({ base, d, cid, today, error = "", back = false }: { base: string; d: any; cid: string; today: Day; error?: string; back?: boolean }) {
   if (d.status === "cancelled")
     return (
       <div class="pcard off" id={`pc-${cid}`}>
@@ -515,6 +539,7 @@ export function DraftCard({ base, d, cid, today, error = "" }: { base: string; d
       <>
         <form method="post" action={`${base}/coach`} class="psave">
           <input type="hidden" name="did" value={cid} />
+          {back ? <input type="hidden" name="pick" value={d.workoutId} /> : null}
           <label class="pdate">
             <span>Day</span>
             <input type="date" name="date" value={d.date} min={today} required />
@@ -586,11 +611,19 @@ export function DraftCard({ base, d, cid, today, error = "" }: { base: string; d
       {body}
       {error ? <p class="perr">{error}</p> : null}
       {foot}
+      {back && d.status === "pending" ? (
+        <form class="pback" method="post" action={`${base}/coach`}>
+          <input type="hidden" name="pact" value="options" />
+          <input type="hidden" name="did" value={cid} />
+          <input type="hidden" name="pick" value={d.workoutId} />
+          <button type="submit" class="ghost small"><span aria-hidden="true">‹ </span>Back to options</button>
+        </form>
+      ) : null}
     </div>
   );
 }
 /** DraftCard as an HTML string: the coach chat sends it to the page as JSON when a draft changes. */
-export const draftCard = (base: string, d: any, cid: string, today: Day, error = "") => render(<DraftCard base={base} d={d} cid={cid} today={today} error={error} />);
+export const draftCard = (base: string, d: any, cid: string, today: Day, error = "", back = false) => render(<DraftCard base={base} d={d} cid={cid} today={today} error={error} back={back} />);
 
 // "Fuel" line under a planned workout (fuel.ts): carbs per hour and when to start, for long or hard sessions.
 export function FuelNote({ w }: { w: any }) {

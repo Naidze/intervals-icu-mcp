@@ -1305,14 +1305,18 @@ assert(!chatLog.at(-1).text.includes("Moved it") && !chatLog.at(-1).changes.leng
   chatLog = JSON.parse(store.get("watts:chat"));
   assert((await r.json()).reply && chatLog.filter((m) => m.cid === "leave03").length === 2 && chatLog.at(-2).text === "Lost one", "Retry answers the lost message once");
   // cleared while the coach was typing: the answer doesn't bring the old chat back
-  const realGet = env.USERS.get.bind(env.USERS);
-  let gets = 0;
-  env.USERS.get = async (k, t) => (k === "watts:chat" && ++gets === 2 ? (store.delete("watts:chat"), null) : realGet(k, t));
-  if (env.WATTS_DB) env.WATTS_DB.before = (q, a) => { if (q.startsWith("SELECT") && String(a[0]).includes('["chats"') && ++gets === 2) store.delete("watts:chat"); };
+  const ai = env.AI;
+  let cleared = false;
+  env.AI = { run: async (...args) => {
+    if (!cleared && JSON.parse(store.get("watts:chat") || "[]").at(-1)?.cid === "leave04") {
+      cleared = true;
+      await post("/watts-next/coach", { clear: "1" });
+    }
+    return ai.run(...args);
+  } };
   await post("/watts-next/coach", { q: "How is my week?", cid: "leave04" }, { accept: "application/json" });
-  env.USERS.get = realGet;
-  if (env.WATTS_DB) env.WATTS_DB.before = null;
-  assert(!store.get("watts:chat"), "clearing the chat while the coach types keeps it cleared");
+  env.AI = ai;
+  assert(cleared && !store.get("watts:chat"), "clearing the chat while the coach types keeps it cleared");
 }
 
 // a workout the library doesn't have: the coach builds it from the rider's words

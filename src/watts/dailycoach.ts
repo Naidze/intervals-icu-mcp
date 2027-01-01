@@ -13,13 +13,16 @@ import { isHardActivity, type Pick, type Recent, type SuggestState } from "./sug
 import { findSessions, gymDraft, idsToNames, kitWords, type GymCtx } from "./gymcoach.js";
 import { gymById } from "./gym.js";
 import { fmtPace, paceAt } from "./sport.js";
+import { asksWorkoutChoices } from "./chatasks.js";
+import { workoutChoices } from "./chattools.js";
 import type { Env } from "../types.js";
 
 const WD = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const isoDow = (d: string) => ((new Date(d + "T12:00:00Z").getUTCDay() + 6) % 7) + 1;
 
 export const DAILY_PROMPT = `You are the athlete's cycling and running coach inside their training app. They don't follow a plan: each day the app suggests one workout from its library, from their readiness, their last two weeks and their preferences. Answer briefly and concretely, from the data given, like a coach on their side.
-Answer with JSON only: {"reply": "your answer, plain text, no markdown", "workout_id": null or a library id, "session": null or {"id": "", "date": "YYYY-MM-DD", "avoid": [], "max_minutes": null}, "remember": [], "forget": []}
+Answer with JSON only: {"reply": "your answer, plain text, no markdown", "workout_id": null or a library id, "workout_options": [], "session": null or {"id": "", "date": "YYYY-MM-DD", "avoid": [], "max_minutes": null}, "remember": [], "forget": []}
+- workout_options: for an open workout suggestion ("suggest me some light spin workout for today"), give up to three distinct library IDs from "Library for today" that fit the request. Light spins are recovery rides. Set workout_id to null. The app shows choices the athlete can open and save. If they agree without naming an option, ask them to pick one from the card.
 - workout_id: only when the athlete asks for a different workout today, a shorter or longer one, another sport, or easier/harder. Pick from the "Library for today" list only; it replaces today's suggestion. Otherwise null. Say in the reply what you picked and why, in one sentence.
 - session: a strength or mobility session, only when the athlete asks for one or agrees to one you offered. An id from "Strength and mobility sessions" only; the date is today unless they name another. avoid: any of deep_knee_bends, jumps, bending_forward, weight_on_hands, arms_overhead, weights; max_minutes for a shorter one. The app shows it as a preview to save, so don't say it is saved. Never name exercises, sets or weights of your own, and nothing heavy the day before a hard or long day.
 - Pain or an injury: session null. Don't suggest strength, stretches or physio exercises for it; offer an easier day and say to see a doctor or physio. Sessions from the athlete's physio are never yours to change or judge. Ordinary sore or tired muscles are not an injury.
@@ -71,7 +74,11 @@ export async function dailyAnswer(env: Env, state: SuggestState, brain: Brain, h
   const changes: string[] = [];
   const remembered: any[] = [];
   const minutes = state.prefs?.minutes[isoDow(today)] || 60;
-  const w = j.workout_id ? workoutById(String(j.workout_id)) : null;
+  const ask = history.filter((m) => m.role === "user").at(-1)?.text || "";
+  const offering = !!j.workout_options?.length || asksWorkoutChoices(ask);
+  const allowed = new Set(offering ? context.split("\n").filter((line) => /^[\w-]+\|(ride|run)\|/.test(line)).map((line) => line.split("|")[0]) : []);
+  const choices = workoutChoices(j.workout_options?.length ? j.workout_options : offering ? [j.workout_id] : [], today, ask, minutes, allowed).map((d) => ({ ...d, calendarOnly: true }));
+  const w = !offering && j.workout_id ? workoutById(String(j.workout_id)) : null;
   // Only a library workout that fits the day (a little slack for runs' shorter times).
   if (w && !w.custom && w.duration <= (minutes + 10) * 60) {
     const old = state.picks[today];
@@ -95,5 +102,5 @@ export async function dailyAnswer(env: Env, state: SuggestState, brain: Brain, h
     const gone = forgetByText(brain, f);
     if (gone) remembered.push({ forgot: gone.text });
   }
-  return { reply: refused || reply, changes, remembered, draft, via: res.via, model: res.model };
+  return { reply: refused || reply, changes, remembered, draft, choices, via: res.via, model: res.model };
 }

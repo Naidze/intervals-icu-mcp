@@ -2,7 +2,7 @@
 import { useRouter } from "expo-router";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Animated, Image, Pressable, ScrollView, StyleSheet, View } from "react-native";
-import type { ChatLine, ChatMessage, DraftData } from "../../src/watts/apptypes";
+import type { ChatLine, ChatMessage, DraftData, WorkoutOption } from "../../src/watts/apptypes";
 import { useTheme } from "../theme";
 import { Graph } from "./graph";
 import { Button, T } from "./parts";
@@ -55,22 +55,43 @@ export const Failed = ({ text, onAgain }: { text: string; onAgain?: () => void }
   return <Bubble error><T color={t.err} style={styles.text} accessibilityLiveRegion="polite">{text}</T>{onAgain ? <Again onPress={onAgain} /> : null}</Bubble>;
 };
 
-export interface CardTaps { save: (id: string, date: string) => void; cancel: (id: string) => void; busy: boolean; onOpen: () => void }
+export interface CardTaps { choose: (id: string, pick: string) => void; options: (id: string, pick: string) => void; save: (id: string, date: string, pick?: string) => void; cancel: (id: string, pick?: string) => void; busy: boolean; onOpen: () => void }
 export function Msg({ m, onAgain, card }: { m: ChatMessage; onAgain?: () => void; card: CardTaps }) {
   const t = useTheme(), c = m.card;
   if (m.mine) return <Said text={m.lines.flatMap((l) => l.words.map((w) => w.text)).join("")} photo={m.photo} />;
   return (
-    <Bubble error={m.error} wide={!!c && c.status !== "cancelled"}>
+    <Bubble error={m.error} wide={!!m.choices?.length || (!!c && c.status !== "cancelled")}>
       <Lines of={m.lines} color={m.error ? t.err : undefined} />
       {m.notes.map((n) => <T key={n} style={styles.note} color={m.error ? t.err : t.muted}>{n}</T>)}
       {onAgain ? <Again onPress={onAgain} /> : null}
       {c ? <Card c={c} {...card} /> : null}
+      {m.choices?.length ? <Choices options={m.choices} busy={card.busy} onPick={(pick) => card.choose(m.cid, pick)} /> : null}
     </Bubble>
   );
 }
 
-function Card({ c, save, cancel, busy, onOpen }: { c: DraftData } & CardTaps) {
+function Choices({ options, busy, onPick }: { options: WorkoutOption[]; busy: boolean; onPick: (id: string) => void }) {
+  const t = useTheme();
+  return (
+    <View style={[styles.card, { borderTopColor: t.line, gap: 8 }]}>
+      {options.map((w) => (
+        <Pressable key={w.id} disabled={busy} onPress={() => onPick(w.id)} accessibilityRole="button" accessibilityLabel={`${w.name}, ${w.duration}`} accessibilityHint={w.note} style={({ pressed }) => [styles.choice, { backgroundColor: pressed ? t.soft : t.bg, borderColor: pressed ? t.accent : t.line, opacity: busy ? 0.6 : 1 }]}>
+          <SportSign s={w.sign} color={t.muted} size={18} />
+          <View style={{ flex: 1, gap: 3 }}>
+            <T kind="strong">{w.name}</T>
+            {w.note ? <T kind="small">{w.note}</T> : null}
+          </View>
+          <T kind="small">{w.duration}</T>
+          <T kind="small" accessible={false}>›</T>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
+function Card({ c, save, cancel, options, busy, onOpen }: { c: DraftData } & CardTaps) {
   const t = useTheme(), [open, setOpen] = useState(false), [date, setDate] = useState(c.date);
+  const option = c.optionId;
   useEffect(() => setDate(c.date), [c.date]);
   const line = [styles.card, { borderTopColor: t.line }];
   if (c.status === "cancelled")
@@ -105,11 +126,16 @@ function Card({ c, save, cancel, busy, onOpen }: { c: DraftData } & CardTaps) {
       {c.status === "pending" ? (
         <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 8, marginTop: 14 }}>
           <View style={{ flex: 1 }}>{c.days.length ? <Select label="Day" options={c.days.map((x) => x.day)} at={c.days.findIndex((x) => x.date === date)} onPick={(i) => setDate(c.days[i].date)} disabled={busy} /> : null}</View>
-          <Button label="Cancel" onPress={() => cancel(c.id)} disabled={busy} />
-          {c.days.length ? <Button main compact label="Save" onPress={() => save(c.id, date)} disabled={busy} /> : null}
+          <Button label="Cancel" onPress={() => cancel(c.id, c.optionId)} disabled={busy} />
+          {c.days.length ? <Button main compact label="Save" onPress={() => save(c.id, date, c.optionId)} disabled={busy} /> : null}
         </View>
       ) : null}
       {c.status === "pending" && c.days.length ? <T style={styles.hint} color={t.muted}>{c.say}</T> : null}
+      {option ? (
+        <View style={{ alignItems: "flex-start", marginTop: 16, paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: t.line }}>
+          <Button label="‹ Back to options" onPress={() => options(c.id, option)} disabled={busy} />
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -181,6 +207,7 @@ const styles = StyleSheet.create({
   photo: { width: 220, height: 165, maxWidth: "100%", borderRadius: 10 },
   again: { alignSelf: "flex-start", marginTop: 8, paddingHorizontal: 12, paddingVertical: 5, borderWidth: 1, borderRadius: 999 },
   card: { marginTop: 12, paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth },
+  choice: { flexDirection: "row", alignItems: "flex-start", gap: 8, padding: 12, borderRadius: 12, borderWidth: 1 },
   exercise: { flexDirection: "row", alignItems: "center", gap: 14, paddingVertical: 8, borderTopWidth: StyleSheet.hairlineWidth },
   letter: { width: 64, height: 64, borderRadius: 12, alignItems: "center", justifyContent: "center" },
 });

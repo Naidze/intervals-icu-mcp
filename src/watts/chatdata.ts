@@ -1,7 +1,7 @@
 // The coach chat as data for the phone app (api.ts): the same messages, previews and words as the page (coachpage.tsx).
 
 import type { ChatData, ChatMessage, DraftData } from "./apptypes.js";
-import { draftFacts, savedLine, savedNote } from "./cards.js";
+import { draftFacts, savedLine, savedNote, workoutOption } from "./cards.js";
 import { GARMIN_PART } from "./garmincredit.js";
 import { chatModels, DAILY_EMPTY, DAILY_SUGGESTIONS, EMPTY, memNote, noteOf, SUGGESTIONS, unanswered } from "./coachpage.js";
 import { stepLines } from "./graph.js";
@@ -14,13 +14,14 @@ import type { Env } from "../types.js";
 /** How far ahead a preview can be put from the app. */
 const DAYS = 28;
 
-function draftData(d: any, id: string, today: string, error: string): DraftData {
+function draftData(d: any, id: string, today: string, error: string, back: boolean): DraftData {
   const { ride, gym, sport, u, sign, sum, say } = draftFacts(d), open = d.status === "pending" && !d.question, saved = d.status === "saved";
   const date = open && d.date < today ? today : d.date, days = open ? Array.from({ length: DAYS }, (_, i) => addDays(today, i)) : [];
   if (open && !days.includes(date)) days.push(date);
   return {
     id,
     status: d.status,
+    ...(back && open ? { optionId: d.workoutId } : {}),
     sign,
     name: d.name,
     text: sum,
@@ -52,7 +53,8 @@ export function chatData(env: Env, msgs: any[], today: string, { failed, problem
       error: !!m.error,
       ...(m.error && i === msgs.length - 1 ? again(asked.get(cid)) : {}),
       notes: mine ? [] : [m.changes?.length ? `Changed: ${m.changes.join(" ")}` : "", memNote(m), noteOf(m)].filter(Boolean),
-      card: m.draft ? draftData(m.draft, cid, today, failed && failed.id === cid ? failed.error : "") : null,
+      card: m.draft ? draftData(m.draft, cid, today, failed && failed.id === cid ? failed.error : "", m.choices?.length > 1) : null,
+      ...(!m.draft && m.choices?.length ? { choices: m.choices.map(workoutOption) } : {}),
     };
   });
   if (u && !u.typing) messages.push({ cid: u.m.cid, mine: false, lines: written(u.text), error: true, ...again(u.m), notes: [], card: null });

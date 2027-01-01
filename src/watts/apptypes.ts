@@ -457,6 +457,8 @@ export interface DraftData {
   id: string;
   /** pending: it can still be saved, unless the coach asked something first (days is empty then). */
   status: "pending" | "saved" | "cancelled" | "replaced";
+  /** The selected workout ID when the athlete can return to the other options. */
+  optionId?: string;
   sign: Sign;
   name: string;
   /** "1 h 5 · 78 TSS" */
@@ -477,6 +479,8 @@ export interface DraftData {
   days: { date: string; day: string }[];
 }
 
+export interface WorkoutOption { id: string; sign: Sign; name: string; duration: string; note: string }
+
 export interface ChatMessage {
   /** The id the app gave the message; an answer has the same one as its question. "" on old ones. */
   cid: string;
@@ -490,9 +494,10 @@ export interface ChatMessage {
   /** What was changed or remembered, who answered. */
   notes: string[];
   card: DraftData | null;
+  choices?: WorkoutOption[];
 }
 
-/** GET /api/v1/coach, and the answer to {do: "ask" | "save" | "cancel" | "clear"}. */
+/** GET /api/v1/coach, and the answer to {do: "ask" | "choose" | "options" | "save" | "cancel" | "clear"}. */
 export interface ChatData {
   state: "plan";
   date: string;
