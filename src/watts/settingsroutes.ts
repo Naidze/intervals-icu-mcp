@@ -1,6 +1,7 @@
 // Settings: the rider's numbers, keys, notifications and phone tabs, and what only the owner may change.
 // Null: not one of these pages.
 
+import { clockDuration, parseTarget, SLEEP_KEY } from "./sleep-debt.js";
 import { readForm } from "../form.js";
 import { applyThresholds } from "./thresholds.js";
 import { athleteInfo, refreshAthlete, rideByOf, rideHrZones, runHrZones, setMyPace, setOwner, setRunBy } from "./owner.js";
@@ -54,6 +55,14 @@ export async function settingsRoutes({ request, env, base, path, url, method, ow
       console.log("threshold update failed:", String(e?.message || e));
       return redirect(`${back}?threrr=${e?.scope ? "scope" : "failed"}${hash}`);
     }
+  }
+  if (path === "/settings/sleep" && method === "POST") {
+    const value = String((await readForm(request)).get("target") ?? "").trim().toLowerCase();
+    const target = parseTarget(value);
+    if (target) await env.USERS.put(SLEEP_KEY, clockDuration(target));
+    else if (value === "auto") await env.USERS.delete(SLEEP_KEY);
+    else return redirect(base + "/settings?sleepTarget=bad#sleepTarget");
+    return redirect(base + "/settings?sleepTarget=saved#sleepTarget");
   }
   if (path === "/settings/readiness" && method === "POST") {
     const plan = await loadPlan(env);

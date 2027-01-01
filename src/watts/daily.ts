@@ -2,12 +2,15 @@
 // Runs when last night's data comes in (the webhook, or the hourly check), when the Today page opens on a new day, after
 // a check-in, and on the scheduled morning check.
 
+import { loadSleepTarget } from "./sleep-debt.js";
 import { intervals } from "../intervals/api.js";
 import { usesGarmin } from "./account.js";
 import { calendarFailed, report } from "./alerts.js";
 import { fillApple, loadApple } from "./apple.js";
 import { fillActivities, fillWellness, garminActivities, garminDays, garminOnly, isStub, wellnessBlanked } from "./garminfill.js";
 import { dropOldSent } from "./garminplan.js";
+import { readinessV2 } from "./readiness-v2.js";
+import { saveComparison } from "./readiness-history.js";
 import { garminReadiness, garminSnapshot, putSnapshot } from "./garminready.js";
 import { HRV_DAYS, olderHrv } from "./hrv.js";
 import { icuSnapshot, putIcuSnap } from "./icuready.js";
@@ -69,13 +72,14 @@ async function readToday(env: Env, owner: any, today: Day, timed: Timed = (p) =>
   // Garmin (when the rider connected it): Body Battery and sleep score for readiness, and a backup for whatever
   // Intervals.icu leaves out (garminfill.js). HRV and activities are asked for only when they're missing.
   // The Garmin snapshot (garminready.js) feeds the Readiness page and, by default, Garmin-style readiness.
-  const [wellness, acts0, gdays, checkin, snap, apple] = await Promise.all([
+  const [wellness, acts0, gdays, checkin, snap, apple, sleepTarget] = await Promise.all([
     timed(intervals(owner.cred, `/athlete/0/wellness?oldest=${addDays(today, -HRV_DAYS)}&newest=${today}`).catch(() => null), null),
     timed(intervals(owner.cred, `/athlete/0/activities?oldest=${addDays(today, -7)}&newest=${today}`).catch(() => null), null),
     timed(garminDays(env, owner, addDays(today, -28), today).catch(() => null), null),
     getCheckin(env, today),
     garminSnapshot(env, owner, today, (p, f) => timed(p.catch(() => f), f)).catch(() => null),
     loadApple(env),
+    loadSleepTarget(env),
   ]);
   if (snap) await putSnapshot(env, today, snap).catch(() => null);
   const from = addDays(today, -28), all = (Array.isArray(wellness) ? wellness : []).filter((d) => d && d.id <= today).sort((a, b) => String(a.id).localeCompare(String(b.id)));
@@ -128,7 +132,14 @@ async function readToday(env: Env, owner: any, today: Day, timed: Timed = (p) =>
   const expectsSleep = wears === "night" || usesGarmin(owner) ||
     plan?.readiness?.waitingOn || days.some(hasSleep) || last.hrv > 0 || (!Array.isArray(wellness) && plan?.sleptRun);
   const waitForSleep = !slept && !checkin && !noNights({ wears }) && !!expectsSleep;
-  const record = { date: today, waiting: waitForSleep || undefined, slept, strain: strainOf(days), at: new Date().toISOString(), score: ready.score, band: ready.band, reasons: ready.reasons, form: ready.form, ctl: num1(days[days.length - 1]?.ctl), atl: num1(days[days.length - 1]?.atl), garmin: !!garmin, source: gr ? "garmin" : undefined, sent: (owner.garminLink && !!(snap || gdays)) || undefined, checkin: checkin || null, night, ...(!gr && own.noBody ? { noBody: true } : {}) };
+  const source = snap ?? icu;
+  const shadow = !skipNight && !waitForSleep && source?.date === today
+    ? readinessV2(source, last, Array.isArray(acts) ? acts : null, checkin, sleepTarget) : null;
+  const record = { ...(shadow ? { shadow } : {}), date: today, waiting: waitForSleep || undefined, slept, strain: strainOf(days), at: new Date().toISOString(), score: ready.score, band: ready.band, reasons: ready.reasons, form: ready.form, ctl: num1(days[days.length - 1]?.ctl), atl: num1(days[days.length - 1]?.atl), garmin: !!garmin, source: gr ? "garmin" : undefined, sent: (owner.garminLink && !!(snap || gdays)) || undefined, checkin: checkin || null, night, ...(!gr && own.noBody ? { noBody: true } : {}) };
+  if (shadow && slept && Array.isArray(acts) && !acts.some(a => String(a?.start_date_local || "").startsWith(today))) {
+    await saveComparison(env, { date: today, at: record.at, source: record.source ?? "watts", score: ready.score, band: ready.band, shadow })
+      .catch(() => undefined); // A comparison write must never block the training plan.
+  }
   return { ready, record, acts, checkin, snap };
 }
 
@@ -162,7 +173,7 @@ export async function checkReadiness(env: Env, owner: any, today: Day): Promise<
   if (record.waiting) return { changed: false, snap };
   const changed = readySig(record) !== readySig(plan.readiness) || garminLeft(plan, owner);
   const keep = { by: plan.readiness.by, aiError: plan.readiness.aiError, aiTries: plan.readiness.aiTries };
-  plan.readiness = changed ? { ...record, ...keep, checkedAt: record.at } : { ...plan.readiness, checkedAt: new Date().toISOString() };
+  plan.readiness = changed ? { ...record, ...keep, checkedAt: record.at } : { ...plan.readiness, shadow: record.shadow, checkedAt: new Date().toISOString() };
   await savePlan(env, plan, { background: true });
   return { changed, snap };
 }

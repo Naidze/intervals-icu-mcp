@@ -2,6 +2,7 @@
 // set; otherwise the account picked in settings (KV watts:owner = athlete id, or "owner" for the original single-user
 // setup). With nothing picked, the original setup's key is used if it exists.
 
+import { loadSleepTarget } from "./sleep-debt.js";
 import { intervals } from "../intervals/api.js";
 import { legacyOwner } from "../credentials.js";
 import { isOwner, readAccount } from "./account.js";
@@ -127,8 +128,8 @@ const readWears = (env: Env) =>
 export const loadWears = (env: Env) => readWears(env).then((x) => x.wears);
 export const setWears = (env: Env, v: Wears, seen = false) => env.USERS.put(WEAR_KEY, v + (seen ? SEEN : ""));
 async function withMyPace(env: Env, info: any) {
-  const [ride, mine, by, hr, worn] = await Promise.all([env.USERS.get<any>(RIDE_BY, "json").catch(() => null), env.USERS.get(MY_PACE).catch(() => null), env.USERS.get(RUN_BY).catch(() => null), env.USERS.get<any>(MY_HR, "json").catch(() => null), readWears(env)]);
-  return { ...info, ...worn, myPace: Number(mine) || null, rideBy: ride?.by === "hr" ? "hr" : "power", hasMeter: ride ? ride.meter !== false : null, meterIn: !!ride?.in, runBy: by === "hr" ? "hr" : "pace", myHr: savedZones(hr) };
+  const [ride, mine, by, hr, worn, sleepTarget] = await Promise.all([env.USERS.get<any>(RIDE_BY, "json").catch(() => null), env.USERS.get(MY_PACE).catch(() => null), env.USERS.get(RUN_BY).catch(() => null), env.USERS.get<any>(MY_HR, "json").catch(() => null), readWears(env), loadSleepTarget(env)]);
+  return { ...info, ...worn, sleepTarget, myPace: Number(mine) || null, rideBy: ride?.by === "hr" ? "hr" : "power", hasMeter: ride ? ride.meter !== false : null, meterIn: !!ride?.in, runBy: by === "hr" ? "hr" : "pace", myHr: savedZones(hr) };
 }
 // The zones runs use: the rider's own from Watts Next (with Intervals.icu's zone names, and the LTHR to send them
 // as % of LTHR, since Intervals.icu's "Z2 HR" would use its own zones), else Intervals.icu's.

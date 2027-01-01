@@ -6,6 +6,7 @@
 // once. ready: the score for a rider without a plan (with one, it's on the plan).
 
 import { addDays } from "../util.js";
+import { learnedTarget } from "./sleep-debt.js";
 import { hrvOf } from "./hrv.js";
 import { getQuiet, putQuiet, steady } from "./kvquiet.js";
 import type { Signal } from "./apple.js";
@@ -56,6 +57,7 @@ export function icuSnapshot(days: any, today: Day, ready: any = null, apple: Sig
     out.sleep = { ...last, lastNight: last.d === today, nights };
   }
   const hrv = hrvOf(list.filter((x) => pos(x.hrv) != null).map((x) => [x.id, x.hrv]), older);
+  if (out.sleep && hrv) out.sleep.learned = learnedTarget(nights, hrv.days, today);
   if (hrv) out.hrv = { d: hrv.d, last: hrv.last, week: hrv.week, lo: hrv.lo, hi: hrv.hi, days: hrv.days };
   const rhr = series(list, "restingHR");
   if (rhr) out.rhr = { ...rhr, norm: rhr.norm && Math.round(rhr.norm) };

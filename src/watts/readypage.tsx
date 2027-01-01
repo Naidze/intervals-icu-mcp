@@ -1,3 +1,4 @@
+import { sleepAdvice } from "./sleep-debt.js";
 // Readiness from Garmin: the compact stats on Today (ReadyMini) and the Readiness page (/readiness):
 // Body Battery as the big graph, then a row per metric that opens its chart. Drawn from the day's Garmin snapshot
 // (garminready.js), or without one from what Intervals.icu has (icuready.js): sleep, HRV, resting HR and form.
@@ -512,8 +513,25 @@ const formRow = (form: any, date: string): ReadyRow[] =>
     : [];
 const band = (h: any): LineOpts => ({ band: h.lo && h.hi ? [h.lo, h.hi] : null, bandLabel: `Your baseline ${h.lo}–${h.hi} ms` });
 
+function debtRow(snap: any, ignored: boolean, manual?: number | null, training = 0): ReadyRow[] {
+  const { baseline, source, debt, catchUp, hrvExtra, tonight } = sleepAdvice(snap, manual, ignored, training);
+  if (!debt) return [];
+  const extras = [catchUp && `${catchUp}m for sleep debt`, training && `${training}m for training`, hrvExtra && `${hrvExtra}m for low HRV`].filter(Boolean);
+  return [{
+    id: "sleep-debt", name: "Sleep debt", v: debt.minutes ? hm(debt.minutes) : "0m", u: "", t: "",
+    sub: `${debt.count} of 7 nights · ${hm(baseline)} baseline`,
+    parts: [
+      { title: `Tonight · ${hm(tonight)}` },
+      { note: `${source} baseline of ${hm(baseline)}.${extras.length ? " Allowances include " + extras.join(", ") + "." : ""} Tonight’s estimate is capped at 12 hours and never increases tomorrow’s debt.` },
+      { title: `Average overnight sleep · ${hm(debt.average)}` },
+      { note: `${debt.naps ? hm(debt.naps) + " of recorded naps counted. " : ""}Longer nights and naps offset shorter nights this week. Missing nights are left out.` },
+      { note: "Watts Next estimates your sleep needs. Change your baseline in Settings. This estimate does not change your current training plan." },
+    ],
+  }];
+}
+
 /** The rows from Garmin's snapshot. */
-export function snapRows(snap: any): ReadyRow[] {
+export function snapRows(snap: any, ignored = false, manual?: number | null, training = 0): ReadyRow[] {
   const { sleep, hrv, rhr, stress, form, date: to } = snap, row = rowsFrom(miniStats(snap));
   const night = sleep && row("sleep", "Sleep", sleep.lastNight ? `${hm(sleep.secs / 60)}${sleep.need ? `, you need ${hm(sleep.need)}` : ""}` : lastOn(sleep.d), [
     ...(staged(sleep) ? [{ stages: sleep }] : []),
@@ -523,6 +541,7 @@ export function snapRows(snap: any): ReadyRow[] {
   return [
     // Last night's stages stand in the place of the tiny graph.
     night ? { ...night, g: undefined, line: undefined, ...(sleep.lastNight && staged(sleep) ? { stages: sleep } : {}) } : row("sleep", "Sleep", "No data yet"),
+    ...debtRow(snap, ignored, manual, training),
     hrv
       ? row("hrv", "HRV", hrv.d >= addDays(to, -1) ? hrvSub(hrv) : lastOn(hrv.d), [
           { line: hrv.nights, opts: { ...band(hrv), cls: "dots", to, label: "Overnight HRV, last 4 weeks", unit: " ms", name: "Last night", avgName: "7-day avg" } },
@@ -585,7 +604,7 @@ export function icuStats(icu: any): Stat[] {
   ];
 }
 /** The rows from Intervals.icu's numbers. */
-export function icuRows(icu: any): ReadyRow[] {
+export function icuRows(icu: any, ignored = false, manual?: number | null, training = 0): ReadyRow[] {
   const { sleep, hrv, rhr, form, date: to } = icu, row = rowsFrom(icuStats(icu));
   const missing = (id: string, name: string) => (bodyIn(icu) ? [row(id, name, "No data yet")] : []); // no watch at all: no row of dashes for each
   const week = sleep?.nights.filter((n: any) => n.secs && n.d > addDays(to, -7)) || [];
@@ -593,6 +612,7 @@ export function icuRows(icu: any): ReadyRow[] {
     ...(sleep
       ? [row("sleep", "Sleep", !sleep.lastNight ? lastOn(sleep.d) : sleep.score != null && sleep.secs ? hm(sleep.secs / 60) : "Last night", week.length ? [{ title: "Last 7 nights" }, { week }, { note: `${week.some((n: any) => n.score != null) ? `${scoreNote} ` : ""}Bars = hours of sleep. Under 6 h 30 lowers readiness.` }] : [])]
       : missing("sleep", "Sleep")),
+    ...debtRow(icu, ignored, manual, training),
     ...(hrv
       ? [row("hrv", "HRV", hrv.d === to ? hrvSub(icuHrv(hrv)) : lastOn(hrv.d), [
           { line: hrv.days, opts: { ...band(hrv), cls: "dots", to, label: "HRV, last 4 weeks", unit: " ms", name: "HRV", avgName: "7-day avg" } },
@@ -688,7 +708,7 @@ export function readinessPage({ base, athlete, env, owner }: { base: string; ath
       {snap ? (
         <>
           <h2>What it's made of</h2>
-          <Rows rows={snapRows(snap)} to={snap.date} />
+          <Rows rows={snapRows(snap, r?.night?.ignored, athlete?.sleepTarget, r?.shadow?.signals?.training ?? icu?.sleepTraining)} to={snap.date} />
           <Fold name="About these numbers" hint="Estimates">
             {bb ? (
               <p class="note sm">
@@ -701,7 +721,7 @@ export function readinessPage({ base, athlete, env, owner }: { base: string; ath
       ) : icu ? (
         <>
           <h2>What it's made of</h2>
-          <Rows rows={icuRows(icu)} to={icu.date} />
+          <Rows rows={icuRows(icu, r?.night?.ignored, athlete?.sleepTarget, r?.shadow?.signals?.training ?? icu?.sleepTraining)} to={icu.date} />
           {bodyIn(icu) ? null : <NoBody base={base} athlete={athlete} r={r} hasKey={key} />}
           <Fold name="About these numbers" hint="Intervals.icu">
             <p class="note sm">{icuAbout(icu, key)}</p>

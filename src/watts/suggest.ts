@@ -17,6 +17,7 @@ import { intervals } from "../intervals/api.js";
 import { readiness } from "./adapt.js";
 import { HRV_DAYS, olderHrv } from "./hrv.js";
 import { icuSnapshot, putIcuSnap } from "./icuready.js";
+import { sleepTrainingMinutes } from "./sleep-debt.js";
 import { getCheckin } from "./checkin.js";
 import { withTimeout } from "./timeout.js";
 import type { Env } from "../types.js";
@@ -380,6 +381,9 @@ export async function suggestInputs(env: Env, owner: any, today: string) {
   const ready = wellness.length ? readiness(wellness, null, checkin, { older }) : null;
   // For the Readiness page, which shows the same score.
   const icu = icuSnapshot(wellness, today, ready && { ...ready, checkin }, used, older);
-  if (icu) await putIcuSnap(env, today, icu);
+  if (icu) {
+    icu.sleepTraining = sleepTrainingMinutes(list, today, icu.form?.ctl);
+    await putIcuSnap(env, today, icu);
+  }
   return { recent, ready, checkin, acts: list };
 }

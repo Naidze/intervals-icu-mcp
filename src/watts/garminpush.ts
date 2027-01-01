@@ -14,6 +14,7 @@ import { DATE_RE, timingSafeEqual } from "../util.js";
 import { report } from "./alerts.js";
 import { dropGarminData, forgetGarmin, riderOfGarmin, setGarminPermissions, spaceOf } from "./garminlink.js";
 import { KEEP_DAYS } from "./garminplan.js";
+import { napSeconds } from "./sleep-debt.js";
 import { dayKey } from "./garminsent.js";
 import { updateRecord } from "./record.js";
 import { readAccount, riderPrefix } from "./account.js";
@@ -66,7 +67,11 @@ const sleep = (x: any) => {
     start: num(x.startTimeInSeconds), secs: pos(x.durationInSeconds), deep: pos(x.deepSleepDurationInSeconds), light: pos(x.lightSleepDurationInSeconds), rem: pos(x.remSleepInSeconds),
     awake: pos(x.awakeDurationInSeconds), score: pos(x.overallSleepScore?.value),
   };
-  return day(x, (old) => (old?.sleep && old.sleep.start !== now.start && (old.sleep.secs || 0) > (now.secs || 0) ? old : { ...old, sleep: now }));
+  const nap = napSeconds(x.totalNapDurationInSeconds, x.naps);
+  return day(x, old => {
+    const main = old?.sleep && (!now.secs || (old.sleep.start !== now.start && old.sleep.secs > now.secs)) ? old.sleep : now;
+    return { ...old, sleep: { ...main, napSecs: nap ?? old?.sleep?.napSecs } };
+  });
 };
 const hrv = (x: any) => day(x, (old) => ({ ...old, hrv: { avg: pos(x.lastNightAvg) || undefined, high: pos(x.lastNight5MinHigh) || undefined } }));
 // Body Battery comes with the stress readings, sometimes a part of the day at a time. A level every quarter of an hour
@@ -74,15 +79,35 @@ const hrv = (x: any) => day(x, (old) => ({ ...old, hrv: { avg: pos(x.lastNightAv
 const SLOT = 900;
 const stress = (x: any) => {
   const start = num(x.startTimeInSeconds);
-  const points = Object.entries(x.timeOffsetBodyBatteryValues || {}).map(([s, v]): [number, any] => [(start ?? NaN) + Number(s), pos(v)]).filter(([s, v]) => Number.isFinite(s) && v != null).sort((a, b) => a[0] - b[0]);
-  if (!points.length) return null;
-  const levels = points.map((p) => p[1]);
+  if (start == null) return null;
+  type Point = [number, number];
+  const samples = (data: unknown): Point[] => Object.entries(data || {}).flatMap(([s, value]): Point[] => {
+    const v = pos(value), offset = Number(s);
+    return v != null && v <= 100 && offset >= 0 && offset <= 86400 ? [[start + offset, v]] : [];
+  });
+  const points = samples(x.timeOffsetBodyBatteryValues), readings = samples(x.timeOffsetStressLevelValues);
+  if (!points.length && !readings.length) return null;
+  // Retain one reading per quarter hour, even on overlapping and out-of-order pushes.
+  const merge = (previous: Point[] = [], incoming: Point[]) => {
+    const slots = new Map<number, Point>();
+    for (const p of [...previous, ...incoming]) {
+      const key = Math.floor(p[0] / SLOT);
+      if ((slots.get(key)?.[0] ?? -Infinity) <= p[0]) slots.set(key, p);
+    }
+    return [...slots.values()].sort((a, b) => a[0] - b[0]);
+  };
   return day(x, (old) => {
-    const o = old?.stress, slots = new Map<number, [number, number]>();
-    // The latest reading of each quarter; the older record's first.
-    for (const p of [...(o?.pts || []), ...points]) if (!(slots.get(Math.floor(p[0] / SLOT))?.[0]! > p[0])) slots.set(Math.floor(p[0] / SLOT), p);
-    const pts = [...slots.values()].sort((a, b) => a[0] - b[0]);
-    return { ...old, stress: { bbHigh: Math.max(...levels, o?.bbHigh ?? -1), bbLow: Math.min(...levels, o?.bbLow ?? 999), off: num(x.startTimeOffsetInSeconds) || 0, pts } };
+    const o = old?.stress;
+    const next = { ...o };
+    if (points.length) {
+      const levels = points.map(p => p[1]);
+      next.bbHigh = Math.max(...levels, o?.bbHigh ?? -1);
+      next.bbLow = Math.min(...levels, o?.bbLow ?? 999);
+      next.off = num(x.startTimeOffsetInSeconds) ?? o?.off ?? 0;
+      next.pts = merge(o?.pts, points);
+    }
+    if (readings.length) next.readings = merge(o?.readings, readings);
+    return { ...old, stress: next };
   });
 };
 const metrics = (x: any) => day(x, (old) => ({ ...old, vo2: { run: pos(x.vo2Max) || undefined, bike: pos(x.vo2MaxCycling) || undefined } }));

@@ -1,6 +1,7 @@
 // Watts Next's Settings (the owner's and a rider's). Signing in and waiting for approval: welcomepage.tsx.
 // The handlers that save what these forms send stay in index.ts.
 
+import { clockDuration, SLEEP_NOTE, SLEEP_ERROR } from "./sleep-debt.js";
 import { canEndSessions } from "./auth.js";
 import { dayLabel } from "./days.js";
 import { ClaudeKeySteps } from "./connectguide.js";
@@ -828,6 +829,22 @@ export async function settingsPage(ctx: any) {
         {athlete ? (
           <Row {...row("wear")}>
             <WearSetting base={base} wears={athlete.wears || (owner?.garminLink ? "night" : null)} saved={!!q.get("wear")} />
+          </Row>
+        ) : null}
+        {v.sleepTarget ? (
+          <Row {...row("sleepTarget")}>
+            {q.get("sleepTarget") === "saved" ? <Saved>Saved.</Saved> : null}
+            {q.get("sleepTarget") === "bad" ? <p class="flash err">{SLEEP_ERROR}</p> : null}
+            <form method="post" action={`${base}/settings/sleep`} class="paceform">
+              <p class="note">{SLEEP_NOTE}</p>
+              <div class="row">
+                <div class="grow">
+                  <label for="sleep-minutes">Hours and minutes</label>
+                  <input id="sleep-minutes" name="target" required autocomplete="off" value={athlete.sleepTarget ? clockDuration(athlete.sleepTarget) : "auto"} />
+                </div>
+                <button type="submit">Save</button>
+              </div>
+            </form>
           </Row>
         ) : null}
         {v.source ? (

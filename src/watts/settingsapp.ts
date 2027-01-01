@@ -3,6 +3,7 @@
 //
 // Left on the website: the look of the 3D athlete, and what only the owner sees.
 
+import { clockDuration, SLEEP_NOTE, SLEEP_ERROR } from "./sleep-debt.js";
 import { appleValue, loadApple } from "./apple.js";
 import type { BarTabs, Field, Send, Setting, SettingsData } from "./apptypes.js";
 import { canEndSessions } from "./auth.js";
@@ -175,6 +176,7 @@ export function formOf({ do: what, ...o }: Record<string, unknown>): { path: str
   if (what === "pace") return { path: "/settings/pace", fields: { pace: o.pace, race: o.race, time: o.time, clear: o.clear } };
   if (what === "runby") return { path: "/settings/pace", fields: { runby: o.runby } };
   if (what === "wear") return { path: "/settings/wear", fields: { wear: o.wear } };
+  if (what === "sleepTarget") return { path: "/settings/sleep", fields: { target: o.target } };
   if (what === "source") return { path: "/settings/readiness", fields: { source: o.source } };
   if (what === "figure") return { path: "/settings/figure", fields: { body: o.body, look: o.look } };
   if (what === "device") return { path: "/devices/on", fields: { id: o.id, back: "settings" } };
@@ -199,6 +201,7 @@ export function saidOf(q: URLSearchParams, athlete: any): SettingsData["said"] {
   if (get("pace")) return get("pace") === "bad" ? bad("pace", PACE_SAID.bad) : good("pace", PACE_SAID[get("pace")]);
   if (get("runby")) return good("targets", "Saved.");
   if (get("wear")) return good("wear", "Saved.");
+  if (get("sleepTarget")) return get("sleepTarget") === "bad" ? bad("sleepTarget", SLEEP_ERROR) : good("sleepTarget", "Saved.");
   if (get("readiness")) return good("source", "Readiness updated.");
   if (get("figure")) return good("figure", "Saved.");
   if (get("tabs")) return good("tabs", TABS_SAID[get("tabs")]);
@@ -240,6 +243,7 @@ export async function settingsData(ctx: any, sid: string | null, q: URLSearchPar
         title: "Training",
         rows: [
           ...row("ftp", () => ftp(athlete)), ...row("ridetargets", () => rideTargets(athlete)), ...row("hrzones", () => hrZones(athlete, before)), ...row("pace", () => pace(athlete)), ...row("targets", () => targets(athlete)),
+          ...row("sleepTarget", () => [{ kind: "form", fields: [{ name: "target", label: "Hours and minutes", kind: "text", hint: "7:50", value: athlete.sleepTarget ? clockDuration(athlete.sleepTarget) : "auto" }], note: SLEEP_NOTE, button: "Save", send: { do: "sleepTarget" } }]),
           ...row("wear", () => wear(athlete.wears || (owner?.garminLink ? "night" : null))), ...row("source", () => source(sourceOf(plan))),
         ],
       },
