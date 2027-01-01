@@ -918,11 +918,16 @@ function KeepWeek({ base, start }: { base: string; start: Day }) {
 export function AvailabilityPrompt({ base, plan, today }: { base: string; plan: Plan; today: Day }) {
   const start = nextMonday(today);
   if (!availabilityDue(plan, today)) return null;
-  return <section class="card">
-    <h2 class="first">Has your availability changed for next week?</h2>
-    <p>For the week of {dayLabel(start, { day: "numeric", month: "short" })}, your plan stays the same unless you confirm changes.</p>
-    <a class="btn small" href={base + "/plan/nextweek"}>Update availability</a>
-    <KeepWeek base={base} start={start} />
+  return <section class="fsteps news" aria-labelledby="availability-heading">
+    <p class="eyebrow">Week of {dayLabel(start, { day: "numeric", month: "short" })}</p>
+    <h2 id="availability-heading">Has your availability changed for next week?</h2>
+    <p>Your coach can adjust next week’s workouts. You’ll review the changes before they take effect.</p>
+    <form method="post" action={base + "/plan/nextweek"}>
+      <input type="hidden" name="start" value={start} />
+      <input type="hidden" name="keep" value="1" />
+      <a class="btn small" href={base + "/plan/nextweek"}>Update availability</a>
+      <button class="ghost small" type="submit">Leave unchanged</button>
+    </form>
   </section>;
 }
 

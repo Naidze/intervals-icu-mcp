@@ -717,6 +717,14 @@ assert(r.state === "plan" && r.steps.length >= 4 && r.progress.of === r.steps.le
   r = (await me("settings")).groups.flatMap((g) => g.rows).find((x) => x.name === "Lessons on Today");
   assert((await me("settings", "POST", r.send)).groups.flatMap((g) => g.rows).find((x) => x.name === "Lessons on Today").send.on === 1, "from Settings too");
   await me("learn", "POST", { do: "on" });
+  const { AvailabilityPrompt } = await import("./src/watts/planpages.js");
+  const planForSunday = { weeks: [{ start: "2027-01-04" }, { start: "2027-01-11" }] };
+  const ask = today => cardOf(AvailabilityPrompt({ base: "/watts-next", plan: planForSunday, today }), "/watts-next");
+  assert(!ask("2027-01-01") && !ask("2027-01-02") && !ask("2027-01-04"), "availability stays hidden outside Sunday");
+  const sunday = ask("2027-01-03");
+  assert(sunday.actions[0].open === "/plan/nextweek" && sunday.actions[1].send.keep === "1" && sunday.actions[1].send.start === "2027-01-04", "one Sunday card with update and keep actions");
+  planForSunday.availabilityChecked = "2027-01-04";
+  assert(!ask("2027-01-03") && ask("2027-01-10") && !ask("2027-01-17"), "returns the next Sunday only if another week exists");
   const card = cardOf(LessonCard({ base: "", lesson: LESSONS[1], run: false }), "");
   assert(card.plain && card.link.open === "/learn#zones" && card.actions.map((x) => x.send.act).join() === "off,read", "a lesson on Today, with the website's buttons");
   r = await me("today");

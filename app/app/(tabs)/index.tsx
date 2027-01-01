@@ -111,7 +111,6 @@ function Top({ d, updating, onHeight, ...act }: { d: TodayData; send: Send; busy
       <View style={{ height: 24, flexDirection: "row", alignItems: "center", gap: 8 }} accessibilityLiveRegion="polite">
         {updating ? <><ActivityIndicator size="small" color={t.muted} /><T kind="small">Working out your day…</T></> : null}
       </View>
-      {d.offers.filter(o => o.open === "/plan/nextweek" || o.send.do === "keepweek").map(o => <OfferRow key={o.button} o={o} {...act} />)}
       {d.story ? <Story of={d.story} {...act} /> : null}
       <Ask of={d.asks?.top} {...act} />
       <Ask of={d.asks?.test} {...act} />
@@ -139,7 +138,7 @@ function Day({ d, moment, go, send, busy, trouble }: { trouble: string; d: Today
   const note = moment && d.notesByMoment ? d.notesByMoment[moment] : d.note;
   const morning = moment === "morning", before = moment === "before", after = moment === "after";
   // Putting another workout in today's place stands apart from the rows that do something small.
-  const swaps = d.offers.filter((o) => o.send.do === "set"), rows = d.offers.filter((o) => o.send.do !== "set" && o.open !== "/plan/nextweek" && o.send.do !== "keepweek");
+  const swaps = d.offers.filter((o) => o.send.do === "set"), rows = d.offers.filter((o) => o.send.do !== "set");
   return (
     <View style={{ paddingHorizontal: PAD, paddingTop: w ? 12 : 0 }}>
       <Swipe at={moment ? MOMENTS.indexOf(moment) : 0} of={w ? MOMENTS.length : 1} onTo={(i) => go(MOMENTS[i])}>

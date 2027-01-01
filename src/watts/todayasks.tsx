@@ -10,6 +10,7 @@ import { dailyQuestion, LessonCard, learnSport, lessonFor, loadLearn, TestCard, 
 import { quizOf } from "./learndata.js";
 import { isRunGoal } from "./methods.js";
 import { garminAsked, garminNews, learnNews, rideNews, setupNews, sleepNews, wearNews } from "./news.js";
+import { AvailabilityPrompt } from "./planpages.js";
 import { loadSuggest } from "./suggest.js";
 import type { Day, Plan } from "../types.js";
 import { newYear } from "./year.js";
@@ -37,13 +38,15 @@ export async function todayAsks(ctx: any, plan: Plan | null, today: Day, { icu, 
   // Garmin's history: looked for after the page has gone out, so the next visit can say it's there, or ask about it.
   const here = !!owner && wasHere(await ticks);
   if (owner && !warm && lookLater(history, here, athlete?.links) && exec?.waitUntil) exec.waitUntil(lookHistory(env, owner, athlete?.links, today).catch(() => null));
-  // The year's story goes first, for everyone with enough training; whatever else asks for attention waits until it's opened or turned down.
-  const year = owner && newStory ? newStory : null;
+  // The Sunday check-in expires overnight. The year's story can wait until it is answered.
+  const availability = plan && AvailabilityPrompt({ base, plan, today });
+  const year = !availability && owner && newStory ? newStory : null;
   const lesson = year ? null : lessonFor(learn, plan, today, athlete), tested = year ? null : test;
   const out = { year, st, starting, lesson, tested, top: null as Child, daily: null as ReturnType<typeof dailyQuestion> };
   if (!plan && !(st?.prefs && owner)) return out;
   const how: any = plan ? { plan } : { prefs: st!.prefs };
-  if (!year) {
+  out.top = availability;
+  if (!year && !out.top) {
     // Garmin can be connected: before the setup guide too, unless that still has it as a step.
     const notes: Child = (garminTold ? null : garminNews(ctx, starting)) || HistoryCard({ base, h: history, today, here }) || (plan ? guide : await guideFor(how));
     // ... or what's new since an earlier rider joined (news.tsx), when nothing else asks for attention.
