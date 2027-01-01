@@ -73,7 +73,7 @@ export function askedMinutes(text: any) {
 // The athlete asked for an easy session (base, easy, recovery, Z2), not a structured one.
 export const asksEasy = (text: any) => {
   const t = String(text || "");
-  return /\b(base|easy|recovery|z2|zone ?2|aerobic|conversational|chill|relaxed|lengv\w*|ramus\w*|atsigavim\w*)\b/i.test(t) &&
+  return /\b(base|easy|light|recovery|z2|zone ?2|aerobic|conversational|chill|relaxed|lengv\w*|ramus\w*|atsigavim\w*)\b/i.test(t) &&
     !/\b(tempo|threshold|interval\w*|steady|vo2\w*|hill\w*|fartlek|sweet ?spot|progress\w*|race|marathon pace|\d+\s*[x×]\s*\d+)\b/i.test(t);
 };
 
@@ -105,6 +105,10 @@ const ASKS_FOR = /\b(plan|add|put|give|suggest|schedule|pick|find|need|want|crea
 const A_SESSION = /\b(ride|workout|session|spin|training|run)\b/i;
 // A strength or mobility session is no ride.
 export const GYM_ASK = /\b(strength|gym|weights|lift\w*|core|mobility|stretch\w*|foam\W?roll\w*|yoga|physio\w*)\b/i;
+export const asksWorkoutChoices = (t: string) =>
+  /\b(suggest|recommend|options|alternatives|choices)\b/i.test(t) && /\b(rides?|workouts?|sessions?|spin|training|runs?|cycling)\b/i.test(t) &&
+  !/\b(one (?:ride|workout|session|option|run)|save|schedule|replace|move|skip|remove|delete|custom)\b/i.test(t) && !GYM_ASK.test(t);
+export const asksLightSpin = (t: string) => asksEasy(t) && /\bspin\b/i.test(t) && !/\b(run|jog|endurance|z2|zone ?2)\b/i.test(t);
 export function askedDay(plan: Plan, today: Day, ask: string): Day | null {
   const t = String(ask || "");
   if (!ASKS_FOR.test(t) || !A_SESSION.test(t) || /\b(skip|remove|delete|cancel|move|swap|no ride|day off|rest)\b/i.test(t) || GYM_ASK.test(t)) return null;

@@ -4,7 +4,7 @@
 import { addDays } from "../util.js";
 import { isStrengthDay } from "./adapt.js";
 import { minutesOn, weekOf } from "./planweeks.js";
-import { libraryFor } from "./workouts.js";
+import { libraryFor, workoutById } from "./workouts.js";
 import { replyText, runWorkersAI, textCalls, toolCalls, toolTurn, toTools } from "./workersai.js";
 import { addUsage, claudeCalls, claudeText, claudeTools, emptyUse, runClaude, saveClaudeUse } from "./claude.js";
 import type { GymCtx } from "./gymcoach.js";
@@ -12,10 +12,10 @@ import { groupsFor, mcpTools } from "./coachtools.js";
 import type { Brain } from "./brain.js";
 import type { Day, Env, Plan } from "../types.js";
 import { AIFailed, aiSteps, CHAT_BUDGET_MS, isWorkersQuota, liveSteps, noteFail, outOfNeurons, readCool, stepKey, stepName, whyFailed } from "./ai.js";
-import { askedDay, askedMinutes, CONFIRM, GYM_ASK, suggestedWorkout } from "./chatasks.js";
+import { askedDay, askedMinutes, asksLightSpin, asksWorkoutChoices, CONFIRM, freshFor, GYM_ASK, suggestedWorkout } from "./chatasks.js";
 import { dayWords, planContext, withWeekdays } from "./aicontext.js";
-import { buildWritten, callAny, cleanReply, declsNow, isChange, libDraft, TOOLS, WORKERS_TOOLS } from "./chattools.js";
-import { dropClaims, fixWrongDays, promisesAction, replyWrongDays } from "./replycheck.js";
+import { buildWritten, callAny, cleanReply, declsNow, isChange, libDraft, TOOLS, WORKERS_TOOLS, workoutChoices } from "./chattools.js";
+import { datesIn, dropClaims, fixWrongDays, promisesAction, replyWrongDays } from "./replycheck.js";
 import { TooSlow, withTimeout } from "./timeout.js";
 
 // ---- chat with tools ----
@@ -33,7 +33,7 @@ How you think before you answer:
 
 How you answer:
 - Lead with the answer or your recommendation, then the reason in one sentence, using their own numbers ("your HRV is below your baseline and you slept under 6 hours, so keep today easy").
-- Be specific: which session, how long, how hard (watts or % FTP for rides, pace or heart rate for runs), which day. No generic tips or lists of options when one clear recommendation fits.
+- Be specific: which session, how long, how hard (watts or % FTP for rides, pace or heart rate for runs), which day.
 - Warm, direct and on their side. Praise real work, never scold, and keep it short: usually two to five sentences, longer only when they ask for an explanation or a plan.
 - Think ahead like a coach: when you see something worth acting on (a hard session after a bad night, a key workout on a busy day, a long ride that needs fuel), say it and offer the change. Change the plan only when they ask or agree.
 - When one missing fact would change your advice (how a niggle feels, how much time they have), ask one short question instead of guessing.
@@ -49,7 +49,7 @@ You can change the plan with the tools, but only when the athlete asks for a cha
 - To find workouts, call find_workouts (sport "ride" or "run"); only use workout ids it returns or that appear in the plan.
 - Never skip or remove a planned workout unless the athlete asks for a day off or to skip it. Replacing a workout is not skipping: put the new one on the day and the old one goes.
 - The calendar can also hold items that aren't part of the plan (the "Other items" line). When the athlete asks to remove one of those, delete it by its id (delete_workout for a workout, delete_calendar_entry for a note) and leave the plan's workout alone. skip_ride is only for the plan's own workout, and only when the athlete names that one or the whole day. If the athlete names a workout that is neither on the plan nor in the other items, say you can't find it on their calendar and change nothing.
-- The library comes first. Whenever the athlete wants a workout (new, different, easier, harder, longer, or of the other sport), pick it from the library: find_workouts, then set_ride with the one that fits their day, time and form best. set_ride shows the preview with the steps and graph.
+- The library comes first. For an open workout suggestion ("suggest me some light spin workout for today", "what easy runs could I do tomorrow?"), use find_workouts and then suggest_workouts with up to three distinct options for the same day. Vary length or focus within the athlete's constraints. Light spins are recovery rides. Use this tool instead of listing the options in text or making changes to the plan. If the athlete agrees without naming an option, ask them to pick one from the card. For a specific workout or a request to change one, use set_ride with the best library match to show the preview.
 - Build your own with build_workout only when the athlete asks you to make one up ("your own", "custom"), or says how it should look (say "3x7 min tempo") and the library doesn't have it, or wants a workout from a photo they sent. For a session like that, call find_workouts first with reps and rep_minutes; if it has that session, use it. When you build: a warm-up, the main set exactly as asked, recoveries between efforts and a cool-down. It shows the athlete a preview with the steps and graph, and nothing changes until they tap Save or say yes; then it goes on that day in place of the planned workout. Keep it within their time for that day.
   Rides in % of FTP: Z1 50, Z2 65, tempo 82, sweet spot 90, threshold 97-100, VO2max 110-120.
   Runs in % of threshold pace (as speed, so higher is faster): easy 75-82, warm-up ramp 70-80, steady/marathon pace 88-92, tempo 92-95, threshold/cruise intervals 97-100, 10 km pace 102-104, 5 km/VO2max 105-110, strides 115-125, easy jog recoveries 65-72. Reps by time (e.g. 3 x 10 min), with jog recoveries inside the repeat. A run of the same purpose is usually shorter than the ride (about 45-60 min for a ride of 60-90 min).
@@ -66,7 +66,7 @@ You can change the plan with the tools, but only when the athlete asks for a cha
 - Readiness, sleep, Body Battery, stress and the check-in are TODAY's. For a ride on a later day, say so ("your readiness today is 58") and treat them as a best guess, never as how the athlete will feel that day: don't tell them to hold back even if they feel fresh. Add in one sentence that readiness is worked out again that morning. A ride the athlete picks or saves stays as they set it; if they wake up fresher, they can put the planned ride back with "Bring back" on Today.
 - After changing things, say in one or two sentences what you changed, only what the tools reported.
 - To change something, call the tool. Never write a tool call, JSON or a workout id in your answer, not even as an example.
-- When you suggest a workout, also one of the other sport (a run on a cycling plan), show it with set_ride so the athlete sees the preview, rather than only naming it.
+- When you recommend a workout of either sport (including a run on a cycling plan), use suggest_workouts for options or set_ride for one specific workout so the athlete sees its preview.
 - The plan data is what is planned now. Earlier chat messages can be out of date or wrong (a change may not have happened): when asked what is planned on a day, answer from the plan data, never from an earlier message.
 Plain text: no markdown tables or headings; a short list only for steps or a week overview. Write dates for the athlete like "Wed 2 Dec", "today" or "tomorrow", never as YYYY-MM-DD.`;
 // Less plan data than the daily jobs: 3 days back, 10 ahead, the last 3 changes.
@@ -89,9 +89,23 @@ export function rideForDay(plan: Plan, d: Day, ask = "") {
 }
 function withAskedRide(plan: Plan, today: Day, history: any[], out: any) {
   const last = history.at(-1);
-  if (last?.role !== "user" || out?.changes?.length || out?.draft) return out;
+  if (last?.role !== "user" || out?.changes?.length || out?.choices?.length) return out;
+  if (out && asksWorkoutChoices(last.text)) {
+    const dates = datesIn(last.text, today);
+    const date = out.draft?.date || dates[0] || today;
+    const w = out.draft ? workoutById(out.draft.workoutId) : suggestedWorkout(out.reply);
+    if (w && dates.length <= 1 && !freshFor(last.text, today) && !out.draft?.question && !weekOf(plan, date)?.sessions.some((s) => s.date === date && !["planned", "skipped"].includes(s.status))) {
+      const choices = workoutChoices([w.id], date, last.text, minutesOn(plan, date) || 60);
+      if (choices.length && date >= today && weekOf(plan, date)) return { ...out, draft: null, choices };
+    }
+  }
+  if (out?.draft) return out;
   const d = askedDay(plan, today, last.text);
   if (!d) return out;
+  if (asksWorkoutChoices(last.text) && asksLightSpin(last.text)) {
+    const choices = workoutChoices(["rec-30", "rec-20", "rec-45"], d, last.text, minutesOn(plan, d) || 60);
+    if (choices.length) return { ...(out || { via: null, model: null }), changes: [], choices };
+  }
   const { w, why } = rideForDay(plan, d, last.text);
   if (!w) return out;
   const when = d === today ? "today" : d === addDays(today, 1) ? "tomorrow" : dayWords(d, today).replace(/^on /, "");
@@ -163,12 +177,16 @@ async function chatModels(env: Env, plan: Plan, today: Day, athlete: any, histor
     const users = h.filter((m) => m.role === "user").map((m) => m.text || "");
     // What the workout must match: the latest message, and the one before when the latest is only "create" or "yes".
     const ctx: any = { lastUser: users.at(-1) || "", ask: CONFIRM.test(users.at(-1) || "") ? users.slice(-2).join("\n") : users.at(-1) || "", prev, drafts: [], gym: opts.gym || null, garmin: opts.garmin || null, said: users.slice(-3), calendar: opts.calendar ? [...opts.calendar] : null, mcp: opts.mcp || null, tools, brain: opts.brain || null, remembered: [],
-      groups: new Set(opts.mcp ? groupsFor(users.at(-1), tools, !!opts.calendar?.length) : []) };
-    const done = (out: any) => ({ ...out, via: ai, model: st.model, ...(stepKey(st) !== stepKey(first) ? { first, firstWhy } : {}), ...(ctx.drafts.length ? { draft: ctx.drafts.at(-1) } : {}), ...(ctx.remembered.length ? { remembered: ctx.remembered } : {}) });
+      offerChoices: asksWorkoutChoices(lastUser), groups: new Set(opts.mcp ? groupsFor(users.at(-1), tools, !!opts.calendar?.length) : []) };
+    const done = (out: any) => {
+      const draft = ctx.drafts.at(-1);
+      const choices = ctx.choices || (ctx.offerChoices && ctx.drafts.length > 1 ? workoutChoices(ctx.drafts.filter((d: any) => d.date === draft.date).map((d: any) => d.workoutId), draft.date, ctx.ask, minutesOn(plan, draft.date) || 60) : []);
+      return { ...out, via: ai, model: st.model, ...(stepKey(st) !== stepKey(first) ? { first, firstWhy } : {}), ...(choices.length ? { choices } : draft ? { draft } : {}), ...(ctx.remembered.length ? { remembered: ctx.remembered } : {}) };
+    };
     try {
       const out = ai === "claude" ? await claudeChat(env, plan, today, athlete, h, changes, t, ctx) : await workersChat(env, plan, today, athlete, h, changes, t, ctx);
       // An answer that gets a day's plan wrong (a ride on a rest day): the next model gets a go.
-      if (!out.promised && !out.changes?.length && !ctx.drafts.length && replyWrongDays(plan, today, out.reply).length) {
+      if (!out.promised && !out.changes?.length && !ctx.drafts.length && !ctx.choices?.length && replyWrongDays(plan, today, out.reply).length) {
         issues.push({ model: st.model, reason: "plan_mismatch" });
         if (stepKey(st) === stepKey(first)) firstWhy = `${stepName(first)} misread your training plan`;
         misread = misread || done({ ...out, reply: fixWrongDays(plan, today, out.reply) });
@@ -247,6 +265,7 @@ async function workersChat(env: Env, plan: Plan, today: string, athlete: any, h:
       return { reply, changes };
     }
     let allDone = true;
+    if (calls.some((c: any) => c.name === "suggest_workouts")) ctx.offerChoices = true;
     ctx.manySwaps = calls.filter((c: any) => c.name === "set_ride").length > 1;
     ctx.manyGym = calls.filter((c: any) => c.name === "set_session").length > 1;
     const results: any[] = [];
@@ -256,7 +275,7 @@ async function workersChat(env: Env, plan: Plan, today: string, athlete: any, h:
       if (!isChange(c.name) || !result.done) allDone = false;
       results.push(result);
     }
-    if (ctx.drafts?.length) return { reply: workersReply(text, changes, ctx.tools), changes };
+    if (ctx.drafts?.length || ctx.choices?.length) return { reply: workersReply(text, changes, ctx.tools), changes };
     messages.push(...toolTurn(calls, results));
     if (allDone) return { reply: "Done: " + changes.join(" "), changes };
   }
@@ -305,6 +324,7 @@ async function claudeTurns(env: Env, plan: Plan, today: string, athlete: any, h:
       return { reply, changes };
     }
     let allDone = true;
+    if (calls.some((c: any) => c.name === "suggest_workouts")) ctx.offerChoices = true;
     ctx.manySwaps = calls.filter((c: any) => c.name === "set_ride").length > 1;
     ctx.manyGym = calls.filter((c: any) => c.name === "set_session").length > 1;
     const results: any[] = [];
@@ -314,7 +334,7 @@ async function claudeTurns(env: Env, plan: Plan, today: string, athlete: any, h:
       if (!isChange(c.name) || !result.done) allDone = false;
       results.push({ type: "tool_result", tool_use_id: c.id, content: JSON.stringify(result), ...(result.error ? { is_error: true } : {}) });
     }
-    if (ctx.drafts?.length) return { reply: workersReply(text, changes, ctx.tools), changes };
+    if (ctx.drafts?.length || ctx.choices?.length) return { reply: workersReply(text, changes, ctx.tools), changes };
     // The whole answer goes back (thinking included), then every result in one message.
     messages.push({ role: "assistant", content: res.content }, { role: "user", content: results });
     // Only plan changes, all made: the list of changes is the answer (the text before the calls is "Let me...").

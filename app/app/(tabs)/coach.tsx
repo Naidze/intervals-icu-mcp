@@ -31,7 +31,17 @@ export default function CoachScreen({ alone = false }: { /** Over the tabs, not 
     return ask(text, photo);
   };
   const wipe = () => Alert.alert("Clear chat", "All messages here are deleted. Your plan stays as it is.", [{ text: "Cancel", style: "cancel" }, { text: "Clear", style: "destructive", onPress: () => send({ do: "clear" }) }]);
-  const card = { busy, save: (id: string, date: string) => void send({ do: "save", id, date }), cancel: (id: string) => void send({ do: "cancel", id }), onOpen: () => void (end.current = false) };
+  const card = {
+    busy: busy || !!typing,
+    choose: (id: string, pick: string) => {
+      end.current = false;
+      void send({ do: "choose", id, pick });
+    },
+    options: (id: string, pick: string) => void send({ do: "options", id, pick }),
+    save: (id: string, date: string, pick?: string) => void send({ do: "save", id, date, ...(pick ? { pick } : {}) }),
+    cancel: (id: string, pick?: string) => void send({ do: "cancel", id, ...(pick ? { pick } : {}) }),
+    onOpen: () => void (end.current = false),
+  };
   return (
     <SafeAreaView edges={["top"]} style={{ flex: 1, backgroundColor: t.bg }}>
       <SampleBar />

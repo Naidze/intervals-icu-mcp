@@ -18,7 +18,7 @@ import { review } from "./readiness-review.js";
 //   GET  /api/v1/season?do=off&days=7   what a change to the plan would do (seasondata.ts)
 //   POST /api/v1/season    {do: "off" | "skip" | "add" | "hours", ...} | {do: "undo"} | {do: "cancel", from} → the same, as it is then
 //   GET  /api/v1/coach     the coach chat (chatdata.ts)
-//   POST /api/v1/coach     {do: "ask", text, cid, photo?, thumb?, retry?} | {do: "save", id, date} | {do: "cancel", id} | {do: "clear"} → the
+//   POST /api/v1/coach     {do: "ask", text, cid, photo?, thumb?, retry?} | {do: "choose" | "options", id, pick} | {do: "save", id, date, pick?} | {do: "cancel", id, pick?} | {do: "clear"} → the
 //                          chat as it is then. An answer can take 50 s; it's worked out to the end when the app stops waiting.
 //   GET  /api/v1/coach/reply  ?cid=: whether that message has its answer
 //   GET  /api/v1/settings  what is set, and what each setting opens to (settingsapp.ts)
@@ -65,7 +65,7 @@ import { report } from "./alerts.js";
 import { openAppCode } from "./appcode.js";
 import { endSession, getSession, newSession, sessionHash } from "./auth.js";
 import { chatData } from "./chatdata.js";
-import { CHAT_KEY, coachPost, settleDraft } from "./coachpage.js";
+import { CHAT_KEY, CHOICE_MISSING, chooseWorkout, coachPost, settleDraft } from "./coachpage.js";
 import { aiRetryDue, dailyDue, getLiftTraces, getRideTrace, noteDue, readyCheckDue, refreshReadiness, renewNote, ridesCheckDue, RUN_BUDGET_MS, runDaily } from "./daily.js";
 import { loadDebrief } from "./debriefcard.js";
 import { getSnapshot, getTE } from "./garminready.js";
@@ -325,8 +325,12 @@ async function coach(v: Visit, more: Parameters<typeof chatData>[3] = {}) {
 }
 async function changeCoach(v: Visit) {
   const o = await body(v.request), text = (k: string) => (typeof o[k] === "string" ? (o[k] as string) : "");
+  if (o.do === "choose" || o.do === "options") {
+    const m = await chooseWorkout(v.ctx, text("id"), o.do, text("pick"), v.today);
+    return m ? json(await coach(v)) : json({ error: CHOICE_MISSING }, 409);
+  }
   if (o.do === "save" || o.do === "cancel") {
-    const { draft, error } = await settleDraft(v.ctx, text("id"), o.do, text("date"), v.today);
+    const { draft, error } = await settleDraft(v.ctx, text("id"), o.do, text("date"), v.today, text("pick"));
     return draft ? json(await coach(v, { failed: { id: text("id"), error } })) : json({ error: "That workout isn't in the chat any more." }, 409);
   }
   const form = new FormData();

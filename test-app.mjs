@@ -419,6 +419,32 @@ await settle();
   r = await me("coach");
   assert(r.messages[0].photo && !r.messages[0].lines.length && last().error && !("retry" in last()), "a photo has to be sent again");
 
+  // Workout suggestions are choices, and opening or revisiting one doesn't save anything.
+  const model = env.AI, planBeforeChoices = s.get("watts:plan");
+  let choiceCalls = 0;
+  env.AI = { run: async () => {
+    choiceCalls++;
+    return { tool_calls: [
+      { name: "suggest_workouts", arguments: { date: today, workout_ids: ["rec-20", "missing", "rec-30", "rec-20", "rec-45", "rec-40-highcad"] } },
+      { name: "set_ride", arguments: { date: today, workout_id: "rec-20" } },
+      { name: "set_ride", arguments: { date: addDays(today, 1), workout_id: "rec-45" } },
+    ] };
+  } };
+  r = await me("coach", "POST", { do: "ask", text: "Suggest me some light spin workout for today", cid: "picks01" });
+  const choices = last().choices;
+  assert(!last().card && choices.map((x) => x.id).join() === "rec-20,rec-30,rec-45" && choices.every((x) => x.sign === "ride" && x.note) && s.get("watts:plan") === planBeforeChoices, "coach choices: three distinct library workouts and no plan change");
+  assert((await me("coach", "POST", { do: "choose", id: "picks01", pick: "rec-40-highcad" })).status === 409, "coach choices: cannot pick a workout that was not offered");
+  r = await me("coach", "POST", { do: "choose", id: "picks01", pick: "rec-30" });
+  assert(!last().choices && last().card.name === "Easy spin 30" && last().card.optionId === "rec-30" && last().card.graph.blocks.length === 3 && last().card.steps.length === 3 && last().card.date === today, "coach choices: selection opens the existing draft preview");
+  r = await me("coach", "POST", { do: "options", id: "picks01", pick: "rec-30" });
+  assert(!last().card && JSON.stringify(last().choices) === JSON.stringify(choices) && s.get("watts:plan") === planBeforeChoices && choiceCalls === 1, "coach choices: back restores the same options without an AI call or plan change");
+  r = await me("coach", "POST", { do: "choose", id: "picks01", pick: "rec-45" });
+  assert(last().card.name === "Easy spin 45" && (await me("coach")).messages.at(-1).card.name === "Easy spin 45", "coach choices: another choice persists after reload");
+  assert((await me("coach", "POST", { do: "save", id: "picks01", pick: "rec-30", date: today })).status === 409 && s.get("watts:plan") === planBeforeChoices, "coach choices: a stale preview can't save a different selection");
+  r = await me("coach", "POST", { do: "save", id: "picks01", pick: "rec-45", date: today });
+  assert(last().card.status === "saved" && sess()?.workoutId === "rec-45" && (await me("coach", "POST", { do: "options", id: "picks01", pick: "rec-45" })).status === 409, "coach choices: Save adds the selected workout and closes the choices");
+  env.AI = model;
+
   // previews
   const steps = [{ d: 600, from: 50, to: 70, label: "Warm-up" }, { d: 1200, p: 90, label: "Z3" }], at = new Date().toISOString();
   const draft = (cid, more) => ({ role: "model", text: "Check it.", cid, at, draft: { status: "pending", from: "coach", kind: "ride", name: "Tempo 20", date: addDays(today, 2), steps, ftp: 250, ...more } });
