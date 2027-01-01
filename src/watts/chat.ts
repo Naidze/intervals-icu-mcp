@@ -11,7 +11,7 @@ import type { GymCtx } from "./gymcoach.js";
 import { groupsFor, mcpTools } from "./coachtools.js";
 import type { Brain } from "./brain.js";
 import type { Day, Env, Plan } from "../types.js";
-import { AIFailed, aiSteps, CHAT_BUDGET_MS, liveSteps, noteFail, outOfNeurons, readCool, stepKey, stepName, whyFailed } from "./ai.js";
+import { AIFailed, aiSteps, CHAT_BUDGET_MS, isWorkersQuota, liveSteps, noteFail, outOfNeurons, readCool, stepKey, stepName, whyFailed } from "./ai.js";
 import { askedDay, askedMinutes, CONFIRM, GYM_ASK, suggestedWorkout } from "./chatasks.js";
 import { dayWords, planContext, withWeekdays } from "./aicontext.js";
 import { buildWritten, callAny, cleanReply, declsNow, isChange, libDraft, TOOLS, WORKERS_TOOLS } from "./chattools.js";
@@ -116,12 +116,21 @@ async function chatModels(env: Env, plan: Plan, today: Day, athlete: any, histor
   const h: any[] = history.map(olderReply(today));
   while (h.length && h[0].role !== "user") h.shift(); // both want the conversation to start with the user
   const scale = env.COACH_TIME_SCALE ?? 1; // tests run the budget faster
-  const end = Date.now() + CHAT_BUDGET_MS * scale;
+  const started = Date.now();
+  const end = started + CHAT_BUDGET_MS * scale;
   const { steps, skipped, resting } = await liveSteps(env, "chat");
   const first = aiSteps(env, "chat")[0];
   // Why the first model didn't answer, for the note under a backup's reply ("Gemma 4 took too long").
-  let firstWhy: any = null;
+  // Log the final selection once. A rejected reply can still be corrected and used.
+  // Never send chat text, workout details or provider error messages to this log.
+  const issues: { model: string; reason: string; status?: number }[] = [];
+  function finish<T extends { model: string } | null>(answer: T, outcome: string): T {
+    if (issues.length) console.log({ event: "chat_fallback", preferred: first.model, selected: answer?.model ?? null, outcome, issues, elapsedMs: Date.now() - started });
+    return answer;
+  }
+  let firstWhy: string | null = null;
   if (resting.some((st: any) => stepKey(st) === stepKey(first))) {
+    issues.push({ model: first.model, reason: "cooldown" });
     const why = (await readCool(env)).why[stepKey(first)];
     firstWhy = why ? `${stepName(first)} was skipped because it ${why} a few minutes ago` : `${stepName(first)} was skipped after failing a few minutes ago`;
   }
@@ -160,28 +169,31 @@ async function chatModels(env: Env, plan: Plan, today: Day, athlete: any, histor
       const out = ai === "claude" ? await claudeChat(env, plan, today, athlete, h, changes, t, ctx) : await workersChat(env, plan, today, athlete, h, changes, t, ctx);
       // An answer that gets a day's plan wrong (a ride on a rest day): the next model gets a go.
       if (!out.promised && !out.changes?.length && !ctx.drafts.length && replyWrongDays(plan, today, out.reply).length) {
-        console.log(`chat: ${stepName(st)} misread the plan: ${String(out.reply).slice(0, 200)}`);
+        issues.push({ model: st.model, reason: "plan_mismatch" });
+        if (stepKey(st) === stepKey(first)) firstWhy = `${stepName(first)} misread your training plan`;
         misread = misread || done({ ...out, reply: fixWrongDays(plan, today, out.reply) });
         continue;
       }
-      if (!out.promised) return done(out);
-      console.log(`chat: ${stepName(st)} didn't make the change it described; trying the next model`);
+      if (!out.promised) return finish(done(out), "answered");
+      issues.push({ model: st.model, reason: "unfulfilled_change" });
       if (stepKey(st) === stepKey(first)) firstWhy = `${stepName(first)} described it without building it`;
       unkept = unkept || done({ reply: out.reply, changes: [] });
     } catch (e: any) {
-      if (changes.length) return done({ reply: "Done: " + changes.join(" "), changes });
+      const reason = e?.timeout ? "timeout" : ai === "workers-ai" && isWorkersQuota(e) ? "quota" : ai === "claude" && /credit balance/i.test(e?.message || "") ? "credit" : "provider_error";
+      issues.push({ model: st.model, reason, ...(Number.isInteger(e?.status) ? { status: e.status } : {}) });
+      if (changes.length) return finish(done({ reply: "Done: " + changes.join(" "), changes }), "changes_saved");
       if (ctx.unkept) unkept = unkept || done({ reply: ctx.unkept, changes: [] });
-      console.log(`chat: ${stepName(st)} failed: ${String(e?.message || e).slice(0, 200)}`);
       if (stepKey(st) === stepKey(first)) firstWhy = whyFailed(ai, e, stepName(st)).replace(/ is used up \(it resets at midnight UTC\)/, " was used up");
       fails.push({ ai, model: st.model, e });
       await noteFail(env, st, e);
     }
   }
-  if (misread) return misread;
+  if (misread) return finish(misread, "corrected");
   if (unkept) {
     const said = dropClaims(unkept.reply);
-    return { ...unkept, reply: `${said ? said + "\n\n" : ""}(Nothing was built or changed yet: the coach couldn't make it just now. Try asking again.)` };
+    return finish({ ...unkept, reply: `${said ? said + "\n\n" : ""}(Nothing was built or changed yet: the coach couldn't make it just now. Try asking again.)` }, "unfulfilled");
   }
+  finish(null, "failed");
   throw new AIFailed(fails);
 }
 
