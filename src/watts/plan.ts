@@ -370,7 +370,7 @@ export function applyFocus(plan: Plan, from: Day, only: Week | null = null) {
       .sort((a, b) => rank(b) - rank(a) || a.date.localeCompare(b.date));
     const s = open[0], was = s && workoutById(s.workoutId);
     if (!was) continue;
-    const mins = Math.round(was.duration / 60);
+    const mins = Math.floor(was.duration / 60);
     const near = plan.weeks.filter((x) => x.n < w.n && x.n >= w.n - 4).flatMap((x) => x.sessions.map((y) => y.workoutId));
     const short = libraryFor(sport).filter((x: any) => x.cat === f.cat && x.duration < was.duration * 0.7).map((x: any) => x.id);
     const to = pickWorkout(f.cat, mins + 5 <= minutesOn(plan, s.date) ? mins + 5 : mins, targetLevel(w.phase, nth, false, plan.level), short, near, [], sport, !!plan.goal?.hr);

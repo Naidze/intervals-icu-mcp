@@ -152,7 +152,15 @@ export function eventFor(s: Session, thr: any = null, plan: any = null) {
 // rate targets, so switching between power and heart rate sends the coming rides again. "+join": sent with the steps
 // that are the same by heart rate joined into one (joinSteps).
 // "+2" for a zone check, whose steps were made easier: one already on the calendar is sent again.
-export const syncKey = (s: Session, plan: any = null) => sentAs(s, plan) + (isCheck(s.workoutId) ? "+2" : "");
+// These sessions may already be on the calendar with the old duration, including HR and by-feel exports.
+const correctedDurations = new Set([
+  "end-120-ssfinish", "end-180-ssfinish", "end-60-sprints", "end-90-sprints", "end-120-sprints",
+  "end-40-spinups", "rec-60-drills", "race-road-90", "race-group-90", "race-gravel-120",
+  "dur-120-th-3x8", "dur-120-vo2-5x3", "dur-150-ss-3x12", "dur-180-ss-2x20", "dur-120-sp-6x10s",
+  "dur-150-an-6x1", "run-shakeout-20", "run-speed-easy-strides-45",
+]);
+export const syncKey = (s: Session, plan: any = null) =>
+  sentAs(s, plan) + (isCheck(s.workoutId) ? "+2" : correctedDurations.has(s.workoutId) ? "+duration" : "");
 const sentAs = (s: Session, plan: any) => {
   const w = workoutById(s.workoutId);
   if (byFeelOnly(plan, s)) return `${s.workoutId}+feel`;

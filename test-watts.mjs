@@ -149,9 +149,20 @@ assert(WORKOUTS.every((w) => !/\d+x\n\S.* \d+x/.test(toIntervalsText(w.steps)) &
 {
   const { eventFor, syncKey } = await import("./src/watts/sync.js");
   const { workoutText } = await import("./src/watts/suggestsend.js");
+  const { default: check } = await import("node:assert/strict");
+  // Check total-time promises independently of metrics(), which sums the same steps as the export.
+  // Interval lengths and tests in other titles describe the main effort only.
+  const { RUN_WORKOUTS } = await import("./src/watts/workouts.js");
+  for (const w of [...WORKOUTS, ...RUN_WORKOUTS]) {
+    const total = w.name.match(/^(?:Endurance|Easy spin|Cadence spin|Single-leg drills|Pedalling drills|Flush|Pre-race openers|Road race simulation|Gravel race simulation|Fast group ride|Easy run|Recovery run|Shakeout|Easy|Long run|Progression long run|Fast-finish long run|Rolling hills|Recovery jog) (\d+)(h\d*)?\b/) ||
+      w.name.match(/^Long ride .*\((\d+)(h\d*)\)$/);
+    if (!total) continue;
+    const minutes = total[2] ? Number(total[1]) * 60 + Number(total[2].slice(1)) : Number(total[1]);
+    check.equal(w.duration, minutes * 60, w.name);
+  }
+  check(syncKey({ workoutId: "run-shakeout-20" }).endsWith("+duration"));
   const session = { date: "2027-01-01", workoutId: "rec-30" };
   const plan = { rideFtp: 225 };
-  const { default: check } = await import("node:assert/strict");
   assert(eventFor(session, {}, plan).description.endsWith("- 5m ramp 90-113w\n- 20m 113w\n- 5m ramp 113-90w"), "Easy spin 30 matches the app");
   assert(syncKey(session, plan) !== syncKey(session, { rideFtp: 199 }) && syncKey(session, plan) !== session.workoutId, "refresh stale power targets");
   for (const w of WORKOUTS) {
