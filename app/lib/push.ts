@@ -31,15 +31,16 @@ export async function address(): Promise<string | null> {
 export const keepAddress = (a: string) => SecureStore.setItemAsync(KEY, a, { keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY }).catch(() => null);
 export const forgetAddress = () => void SecureStore.deleteItemAsync(KEY).catch(() => null);
 
-/** The phone gives the app another address now and then, such as after moving to a new iPhone. */
+/** Restore the current sign-in’s registration even when the phone still has the same address. */
 export async function renewAddress(token: string) {
   try {
     const was = CAN ? await SecureStore.getItemAsync(KEY) : null;
     if (!was || !(await Notifications.getPermissionsAsync()).granted) return;
     const now = String((await Notifications.getDevicePushTokenAsync()).data);
-    if (now === was) return;
+    // The rider may have switched notifications off while the phone fetched its address.
+    if (await SecureStore.getItemAsync(KEY) !== was) return;
     await change("push", token, { do: "on", platform: Platform.OS, token: now });
-    await keepAddress(now);
+    if (now !== was && await SecureStore.getItemAsync(KEY) === was) await keepAddress(now);
   } catch {} // the next start tries again
 }
 
