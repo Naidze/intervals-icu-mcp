@@ -39,5 +39,5 @@ export const nextMonday = (today: Day) => addDays(today, 8 - weekday(today));
 
 export function availabilityDue(plan: Plan, today: Day) {
   const start = nextMonday(today);
-  return weekday(today) >= 5 && plan.availabilityChecked !== start && !!weekOf(plan, start);
+  return weekday(today) === 7 && plan.availabilityChecked !== start && !!weekOf(plan, start);
 }

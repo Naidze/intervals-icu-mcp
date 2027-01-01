@@ -14,7 +14,7 @@ import { canSwitchSport } from "./manage.js";
 import { scoreClass, scoreText } from "./score.js";
 import type { Offer, Paint, Send, Sign, TodayData } from "./apptypes.js";
 import { rideByOn, thrOn } from "./place.js";
-import { allSessions, availabilityDue, nextMonday, weekOf } from "./planweeks.js";
+import { allSessions, weekOf } from "./planweeks.js";
 import { goalName, PHASES, weekLoad, weekTime } from "./plan.js";
 import { isRunGoal } from "./methods.js";
 import { workoutById } from "./workouts.js";
@@ -99,11 +99,6 @@ export function todayData({ thr, ftp, athlete, trace = null, liftTrace = null, d
   };
 
   const day = { date: today }, offers: Offer[] = [];
-  const start = nextMonday(today);
-  if (availabilityDue(plan, today)) {
-    offers.push({ text: "Has your availability changed for next week?", button: "Update availability", ...openTo("/plan/nextweek") },
-      { text: "Same schedule?", button: "Leave unchanged", send: { do: "keepweek", date: start } });
-  }
   const fresh = s && freshOffer(plan, s, today), eased = adaptedWhy(plan, todays, today), longer = longerToday(plan, todays, today);
   if (fresh) offers.push({ text: `${fresh.why} Bring back ${fresh.workout.name} (${longDur(fresh.workout.duration)})?`, button: "Bring back", send: { do: "set", ...day, workout: fresh.workout.id } });
   else if (eased && s?.status === "planned") offers.push({ text: `Adjusted from ${eased.was}.${eased.why ? " " + eased.why : ""}`, button: "Bring back", send: { do: "set", ...day, workout: eased.s.original } });

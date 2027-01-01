@@ -179,6 +179,7 @@ async function welcome(v: Visit): Promise<NoToday> {
 // The website's own forms behind the cards on Today and in the setup guide (appjsx.ts reads them off those).
 const PAGES = new Set(["/news", "/settings/wear", "/first-steps", "/history", "/test", "/learn", "/devices/on"]);
 function pageForm({ do: what, path, act, ...rest }: Record<string, unknown>): { path: string; fields: Record<string, unknown> } | null {
+  if (what === "page" && path === "/plan/nextweek" && rest.keep === "1") return { path, fields: { start: rest.start, keep: "1" } };
   return what === "page" && PAGES.has(String(path)) ? { path: String(path), fields: { ...rest, ...(act == null ? {} : { do: act }) } } : null;
 }
 const DAY = new Set(["set", "unskip", "skipstrength", "unstrength", "run", "ride", "strength", "mobility", "place", "rematch", "mainlift", "unmatch"]);
@@ -192,7 +193,6 @@ function formFor(o: Record<string, unknown>): { path: string; fields: Record<str
   if (what === "skiptest") return { path: "/test", fields: { do: "skip" } };
   if (what === "thresholds") return { path: "/thresholds", fields: { ftp: rest.ftp, lthr: rest.lthr } };
   if (what === "hidetip") return { path: "/tip", fields: {} };
-  if (what === "keepweek") return { path: "/plan/nextweek", fields: { start: day, keep: "1" } };
   if (what === "nostory") return { path: "/news", fields: { year: "no" } };
   if (!DATE_RE.test(day)) return null;
   if (what === "record") return recordForm(rest.id, day);
