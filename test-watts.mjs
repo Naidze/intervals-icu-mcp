@@ -4,7 +4,7 @@ import app from "./src/index.js";
 import { browser } from "./test-browser.mjs";
 import { withFakeD1 } from "./test-d1.mjs";
 import { mdHtml } from "./src/watts/markdown.js";
-import { WORKOUTS, CATEGORIES, cadenceOf, flatten, metrics, toIntervalsText, workoutById } from "./src/watts/workouts.js";
+import { FIRST_HR_TEST, WORKOUTS, CATEGORIES, cadenceOf, flatten, metrics, toIntervalsText, workoutById } from "./src/watts/workouts.js";
 import { hrGraph, powerGraph, stepRows, summaryLine } from "./src/watts/graph.js";
 import { adaptToday, isWeeklyStrength, applyLifts, applyRpe, greatRestore, freshOffer, longerOption, chooseMain, applyRuns, isCommute, rematchRide, unmatchRide, isLift, markCompletion, matchRide, readiness, isHard as isHardW } from "./src/watts/adapt.js";
 import { askedDay } from "./src/watts/chatasks.js";
@@ -146,6 +146,28 @@ assert(WORKOUTS.length >= 180, `library has ${WORKOUTS.length} workouts`);
 assert(CATEGORIES.filter((c) => !["test", "recovery", "openers"].includes(c.id)).every((c) => WORKOUTS.filter((w) => w.cat === c.id).length >= 10), "at least 10 of each training type");
 assert(WORKOUTS.every((w) => flatten(w.steps).every((s) => s.d > 0)), "every step has a positive length");
 assert(WORKOUTS.every((w) => !/\d+x\n\S.* \d+x/.test(toIntervalsText(w.steps)) && toIntervalsText(w.steps).split("\n").every((l) => !l || /^- (\d+h|\d+m(\d+s)?|\d+s) (ramp \d+-\d+%|\d+%)( \d+(-\d+)?rpm)?$/.test(l) || / \d+x$/.test(l))), "every workout converts to valid Intervals.icu text");
+{
+  const { eventFor, syncKey } = await import("./src/watts/sync.js");
+  const { workoutText } = await import("./src/watts/suggestsend.js");
+  const session = { date: "2027-01-01", workoutId: "rec-30" };
+  const plan = { rideFtp: 225 };
+  const { default: check } = await import("node:assert/strict");
+  assert(eventFor(session, {}, plan).description.endsWith("- 5m ramp 90-113w\n- 20m 113w\n- 5m ramp 113-90w"), "Easy spin 30 matches the app");
+  assert(syncKey(session, plan) !== syncKey(session, { rideFtp: 199 }) && syncKey(session, plan) !== session.workoutId, "refresh stale power targets");
+  for (const w of WORKOUTS) {
+    const expected = toIntervalsText(w.steps).replace(/(\d+)(?:-(\d+))?%/g, (_, a, b) =>
+      Math.round(a * 2.25) + (b ? "-" + Math.round(b * 2.25) : "") + "w");
+    check(workoutText(w, { ftp: 225 }).endsWith(expected), w.id + " library watt targets");
+    check(eventFor({ ...session, workoutId: w.id }, {}, plan).description.endsWith(w.id === FIRST_HR_TEST ? toIntervalsText(w.steps, { feel: true }) : expected), w.id + " plan watt targets");
+    const seconds = expected.split("\n\n").reduce((total, block) => {
+      const reps = Number(block.match(/ (\d+)x\n/)?.[1] || 1);
+      for (const [, h, m, s] of block.matchAll(/^- (?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)? /gm))
+        total += reps * (3600 * Number(h || 0) + 60 * Number(m || 0) + Number(s || 0));
+      return total;
+    }, 0);
+    check(seconds === w.duration, w.id + " exported duration including repeats");
+  }
+}
 for (const c of ["tempo", "sweetspot", "threshold", "vo2max", "anaerobic"]) assert(WORKOUTS.some((w) => w.cat === c && w.duration <= 50 * 60), `a ${c} workout fits in 50 min`);
 assert(new Set(WORKOUTS.map((w) => w.id)).size === WORKOUTS.length, "workout ids are unique");
 assert(CATEGORIES.every((c) => WORKOUTS.some((w) => w.cat === c.id)), "every category has workouts");
@@ -1331,7 +1353,8 @@ const cdef = gp.custom?.[cs?.workoutId];
 assert(cs && cs.workoutId.startsWith("my-") && cdef && cdef.cat === "threshold" && cs.role === "quality" && cs.status === "planned" && chatLog.at(-1).text.includes("Threshold 2×8") && chatLog.at(-1).text.includes("44 min") && chatLog.find((m) => m.cid === "build01" && m.role === "model").draft.status === "saved", "\"create\" saves the previewed workout and puts it on the day");
 assert(G.calls.find((c) => c.body?.tools)?.body.tools[0].functionDeclarations.some((f) => f.name === "build_workout") && G.calls.find((c) => c.body?.tools)?.body.systemInstruction.parts[0].text.includes("build_workout"), "the coach is told it can build workouts");
 const csent = JSON.parse(calls.findLast((c) => c.url.includes("/events/bulk")).init.body).find((e) => e.start_date_local.startsWith(gToday));
-assert(csent && csent.name === "Threshold 2×8" && csent.description.includes("2x\n- 8m 98%") && csent.description.includes("- 10m ramp 50-75%"), "the built ride goes to Intervals.icu with its steps");
+const sentFtp = JSON.parse(store.get("watts:athlete")).ftp;
+assert(csent?.name === "Threshold 2×8" && csent.description.includes(`2x\n- 8m ${Math.round(sentFtp * 98 / 100)}w`) && csent.description.includes(`- 10m ramp ${Math.round(sentFtp / 2)}-${Math.round(sentFtp * 0.75)}w`), "the built ride goes to Intervals.icu with its steps");
 html = await (await req("/watts-next/")).text();
 assert(html.includes("Threshold 2×8") && html.includes("· Key ride<") && html.includes("Two 8-minute efforts at threshold."), "Today shows the built ride (after the plan is loaded again)");
 html = await (await req(`/watts-next/day/${gToday}`)).text();

@@ -133,8 +133,9 @@ const RUN_NOTE: Record<string, string> = {
 export function eventFor(s: Session, thr: any = null, plan: any = null) {
   const w = workoutById(s.workoutId);
   const sport = sportOf(w);
-  const by = exportBy(sport, thr);
-  const feel = byFeelOnly(plan, s), watts = !feel && s.workoutId === RAMP_TEST && plan && !plan.rideFtp ? RAMP_FTP : null;
+  const by = exportBy(sport, { ...thr, ftp: thr?.ftp || plan?.rideFtp });
+  const feel = byFeelOnly(plan, s);
+  const watts = by.watts || (s.workoutId === RAMP_TEST && plan ? RAMP_FTP : null);
   const note = (s.start ? "Your first test: it finds your numbers, so every workout after it fits you." : isCheck(w.id) ? "Zone check: do your zones feel right?" : isNew(plan) && feelLine(w) ? feelLine(w) : sport === "run" ? (s.role ? RUN_NOTE[s.role] : "") : w.id === HR_TEST ? "Heart rate test: see where your threshold is now." : ROLE_NOTE[s.role!]) || "";
   return {
     category: "WORKOUT",
@@ -158,6 +159,13 @@ const sentAs = (s: Session, plan: any) => {
   if (s.workoutId === RAMP_TEST && plan && !plan.rideFtp) return `${s.workoutId}+w`;
   if (w && sportOf(w) !== "run" && rideByOn(plan, s.date) === "hr") return `${s.workoutId}+hr${joinsSteps(w, { rideBy: "hr", rideHr: plan?.rideHr }) ? "+join" : ""}`;
   if (w && sportOf(w) === "run" && plan?.runBy === "hr" && joinsSteps(w, { runBy: "hr", hrZones: plan.runHr, lthr: 100 })) return `${s.workoutId}+join`;
+  // Re-send when the prescribed steps or the FTP used for their watt targets change.
+  if (w && sportOf(w) !== "run" && plan?.rideFtp) {
+    const text = toIntervalsText(w.steps, { watts: plan.rideFtp });
+    let hash = 0;
+    for (let i = 0; i < text.length; i++) hash = (Math.imul(hash, 31) + text.charCodeAt(i)) | 0;
+    return `${s.workoutId}+watts${hash >>> 0}`;
+  }
   return w && sportOf(w) !== "run" && flatten(w.steps).some((x: any) => cadenceOf(x.label)) ? `${s.workoutId}+rpm` : s.workoutId;
 };
 

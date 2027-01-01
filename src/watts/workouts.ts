@@ -537,8 +537,10 @@ export function cadenceOf(label?: string): string | null {
   if (/normal cadence/.test(l)) return "85-95rpm";
   return null;
 }
-const rideLine = (s: any) => {
-  const base = s.p != null ? `- ${dur(s.d)} ${s.p}%` : `- ${dur(s.d)} ramp ${s.from}-${s.to}%`;
+const rideLine = (ftp: number | null) => (s: any) => {
+  const target = (p: number) => ftp ? Math.round((p * ftp) / 100) : p;
+  const power = s.p != null ? target(s.p) : `ramp ${target(s.from)}-${target(s.to)}`;
+  const base = `- ${dur(s.d)} ${power}${ftp ? "w" : "%"}`;
   const cad = cadenceOf(s.label);
   return cad ? `${base} ${cad}` : base;
 };
@@ -594,13 +596,12 @@ const hrZoneLine = (speed: any, zones: any) => (s: any) => {
 // A ride with by "hr" goes in heart rate zones too (rideHrLine). See exportBy for the opts of a workout's sport.
 /** The opts for a workout, from the rider's thresholds (owner.ts thresholds). */
 export const exportBy = (sport: string, thr: any) =>
-  sport === "run" ? { sport, pace: thr?.pace, by: thr?.runBy, hrZones: thr?.hrZones } : thr?.rideBy === "hr" ? { sport, by: "hr", hrZones: thr.rideHr } : { sport };
+  sport === "run" ? { sport, pace: thr?.pace, by: thr?.runBy, hrZones: thr?.hrZones } : thr?.rideBy === "hr" ? { sport, by: "hr", hrZones: thr.rideHr } : { sport, watts: thr?.ftp };
 // feel: no numbers to aim for yet, only how it should feel. watts: steps in watts, worked out from this FTP.
 const feelCue = (p: number, run: boolean) => (p <= (run ? 87 : 75) ? "Easy, full sentences" : p <= (run ? 94 : 90) ? "Steady, short sentences" : p <= (run ? 101 : 105) ? "Hard, a few words" : "As hard as you can hold");
 const feelLineOf = (run: boolean) => (s: any) => `- ${feelCue(s.p ?? Math.max(s.from, s.to), run)} ${dur(s.d)}${run ? "" : " freeride"}`;
-const wattLine = (ftp: number) => (s: any) => `- ${dur(s.d)} ${Math.round(((s.p ?? (s.from + s.to) / 2) * ftp) / 100)}w`;
 export function toIntervalsText(steps: Step[], { sport = "ride", pace = null, by = "pace", hrZones = null, feel = false, watts = null }: any = {}) {
-  const line = feel ? feelLineOf(sport === "run") : watts && sport !== "run" ? wattLine(watts) : sport === "run" ? (by === "hr" ? (hrZones?.max?.length ? hrZoneLine(pace, hrZones) : hrLine(pace)) : runLine(pace)) : by === "hr" ? rideHrLine(hrZones) : rideLine;
+  const line = feel ? feelLineOf(sport === "run") : sport === "run" ? (by === "hr" ? (hrZones?.max?.length ? hrZoneLine(pace, hrZones) : hrLine(pace)) : runLine(pace)) : by === "hr" ? rideHrLine(hrZones) : rideLine(watts);
   // The same steps as the app shows. (Without zones a run's targets are % of LTHR, so any LTHR will do.)
   if (by === "hr" && !feel) steps = joinSteps(steps, unitsFor(sport, sport === "run" ? { runBy: "hr", hrZones, lthr: hrZones?.lthr || 100, pace } : { rideBy: "hr", rideHr: hrZones }));
   const blocks: string[] = [];
