@@ -14,7 +14,7 @@ import { withoutSent } from "./garminplan.js";
 import { updateRecord } from "./record.js";
 import type { Env } from "../types.js";
 
-export const GARMIN_KINDS = ["gday"];
+export const GARMIN_KINDS = ["gday", "comparison"];
 const userKey = (user: string) => "watts:garmin-user:" + user;
 
 /** Whose Garmin account this is, or null. */

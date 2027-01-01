@@ -7,6 +7,7 @@
 // watts: key. Daily mode = no plan and prefs saved; a plan, once made, wins.
 // historyScan reads the last 90 days of activities to fill in the setup form (first-time setup).
 
+import { activeModel, selectReadiness } from "./readiness-model.js";
 import { fillApple, loadApple } from "./apple.js";
 import { addDays } from "../util.js";
 import { isHardCat } from "./methods.js";
@@ -17,6 +18,8 @@ import { intervals } from "../intervals/api.js";
 import { readiness } from "./adapt.js";
 import { HRV_DAYS, olderHrv } from "./hrv.js";
 import { icuSnapshot, putIcuSnap } from "./icuready.js";
+import { readinessV2 } from "./readiness-v2.js";
+import { loadSleepTarget, sleepTrainingMinutes } from "./sleep-debt.js";
 import { getCheckin } from "./checkin.js";
 import { withTimeout } from "./timeout.js";
 import type { Env } from "../types.js";
@@ -367,19 +370,28 @@ export function historyLine(h: History) {
 
 // What today's suggestion is worked out from: the last two weeks of activities, readiness from wellness and the check-in.
 export async function suggestInputs(env: Env, owner: any, today: string) {
-  const [acts, body, checkin, apple] = await Promise.all([
-    withTimeout(intervals(owner.cred, `/athlete/0/activities?oldest=${addDays(today, -14)}&newest=${today}`), 6000, "activities").catch(() => []),
+  const [acts, body, checkin, apple, model] = await Promise.all([
+    withTimeout(intervals(owner.cred, `/athlete/0/activities?oldest=${addDays(today, -14)}&newest=${today}`), 6000, "activities").catch(() => null),
     withTimeout(intervals(owner.cred, `/athlete/0/wellness?oldest=${addDays(today, -HRV_DAYS)}&newest=${today}`), 6000, "wellness").catch(() => []),
     getCheckin(env, today).catch(() => null),
-    loadApple(env),
+    loadApple(env), activeModel(env),
   ]);
   const from = addDays(today, -28), all = Array.isArray(body) ? body : [], wellness = all.filter((d) => d?.id >= from);
   const used = fillApple(wellness, apple, today), older = used.includes("h") ? [] : olderHrv(all, from); // Apple's HRV can't be compared with the rest
   const list = Array.isArray(acts) ? acts : [];
   const recent = recentFrom(list, today);
-  const ready = wellness.length ? readiness(wellness, null, checkin, { older }) : null;
+  let ready = wellness.length ? readiness(wellness, null, checkin, { older }) : null;
   // For the Readiness page, which shows the same score.
   const icu = icuSnapshot(wellness, today, ready && { ...ready, checkin }, used, older);
-  if (icu) await putIcuSnap(env, today, icu);
+  if (icu) {
+    if (model === "v2" && ready) {
+      const trial = readinessV2(icu, icu.form ?? {}, Array.isArray(acts) ? list : null, checkin, await loadSleepTarget(env));
+      const selected = selectReadiness(model, ready, trial);
+      ready = selected;
+      if (icu.ready) Object.assign(icu.ready, { score: selected.score, band: selected.band, reasons: selected.reasons, model: "model" in selected ? selected.model : undefined });
+    }
+    icu.sleepTraining = sleepTrainingMinutes(list, today, icu.form?.ctl);
+    await putIcuSnap(env, today, icu);
+  }
   return { recent, ready, checkin, acts: list };
 }

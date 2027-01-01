@@ -1,5 +1,6 @@
 // What Settings says on its closed rows, for the page (settingspage.tsx) and for the phone app (settingsapp.ts).
 
+import { clockDuration } from "./sleep-debt.js";
 import { garminOffered } from "./garmincard.js";
 import { runHrZones } from "./owner.js";
 import { fmtPace, paceAt } from "./sport.js";
@@ -23,6 +24,7 @@ export function settingValues({ env, athlete, owner, claudeKey, plan, body, look
     pace: { value: pace ? `${fmtPace(paceAt(100, pace))} /km` : "Not set" },
     targets: { value: runBy(athlete) === "hr" ? "Heart rate" : "Pace" },
     wear: has ? { value: athlete.wears ? WEAR_WORD[athlete.wears as keyof typeof WEAR_WORD] : owner?.garminLink ? "Garmin" : "Not answered" } : null,
+    sleepTarget: has ? { value: athlete.sleepTarget ? clockDuration(athlete.sleepTarget) : "Automatic" } : null,
     source: owner?.garminLink && plan ? { value: SOURCES[sourceOf(plan)] } : null,
     figure: { value: (body ? (body === "man" ? "Man" : "Woman") : "Not chosen") + (look && look !== "athlete" ? `, ${look}` : "") },
     icu: { value: has ? "Connected" : owner ? "Not answering" : "Not connected", tone: has ? "good" : "warn" },
@@ -31,7 +33,7 @@ export function settingValues({ env, athlete, owner, claudeKey, plan, body, look
   } satisfies Record<string, Row | null>;
 }
 export const NAMES = {
-  ftp: "Cycling FTP", ridetargets: "Ride targets", hrzones: "Heart rate zones", pace: "Running pace", targets: "Run targets", wear: "Watch or ring", source: "Readiness score", figure: "3D athlete", icu: "Intervals.icu", devices: "Devices and apps", garmin: "Garmin", claude: "Coach AI",
+  ftp: "Cycling FTP", ridetargets: "Ride targets", hrzones: "Heart rate zones", pace: "Running pace", targets: "Run targets", wear: "Watch or ring", sleepTarget: "Sleep baseline", source: "Readiness score", figure: "3D athlete", icu: "Intervals.icu", devices: "Devices and apps", garmin: "Garmin", claude: "Coach AI",
 };
 export const whoIs = (athlete: any, owner: any) => {
   const id = athlete?.id || owner?.athleteId || "";

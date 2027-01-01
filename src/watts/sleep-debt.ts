@@ -1,0 +1,99 @@
+import { addDays } from "../util.js";
+import type { Env } from "../types.js";
+
+export const SLEEP_KEY = "watts:sleep-target";
+export const SLEEP_NOTE = "Automatic starts at 8 hours and learns from restful nights. Enter hours and minutes, such as 7:50, or enter auto to reset.";
+export const SLEEP_ERROR = "Enter a duration from 6:00 to 12:00 or auto.";
+export const clockDuration = (m: number) => Math.floor(m / 60) + ":" + String(m % 60).padStart(2, "0");
+export function parseTarget(value: string) {
+  const match = /^(\d{1,2}):([0-5]\d)$/.exec(value.trim());
+  const minutes = match ? Number(match[1]) * 60 + Number(match[2]) : 0;
+  return minutes >= 360 && minutes <= 720 ? minutes : null;
+}
+export const loadSleepTarget = (env: Env) => env.USERS.get(SLEEP_KEY).then(v => parseTarget(v ?? ""), () => null);
+
+export type Night = { d: string; secs?: number | null; score?: number | null; napSecs?: number };
+type Hrv = [string, number, number, number | null, number | null];
+
+// Keep the current week out of baseline learning. Use a robust midpoint from
+// high-scoring nights with HRV in range. This is a heuristic, not a medical need.
+export function learnedTarget(nights: Night[], rows: Hrv[], today: string) {
+  const from = addDays(today, -27), end = addDays(today, -7);
+  const values = nights.flatMap(n => {
+    if (n.d < from || n.d > end || !n.secs || n.secs < 21600 || n.secs > 43200 || (n.score ?? 0) < 80) return [];
+    const h = rows.find(row => row[0] === n.d);
+    return h && h[3] && h[4] && h[1] >= h[3] && h[1] <= h[4] ? [n.secs / 60] : [];
+  }).sort((a,b) => a-b);
+  if (values.length < 7) return null;
+  const i = Math.floor(values.length / 2);
+  const median = (values[i] + values[Math.floor((values.length - 1) / 2)]) / 2;
+  return Math.max(420, Math.min(540, Math.round(median / 5) * 5));
+}
+
+// Garmin's total and list describe the same naps. A repeated summary replaces
+// the previous one. Only the duration needs to survive ingestion.
+export function napSeconds(total: unknown, naps: unknown) {
+  if (typeof total === "number" && Number.isInteger(total) && total >= 0 && total <= 86400) return total;
+  if (!Array.isArray(naps)) return undefined;
+  const byStart = new Map<number, number>();
+  for (const n of naps) {
+    const start = n?.napStartTimeInSeconds, secs = n?.napDurationInSeconds;
+    if (Number.isInteger(start) && start > 0 && Number.isInteger(secs) && secs > 0 && secs <= 86400)
+      byStart.set(start, secs);
+  }
+  if (naps.length && !byStart.size) return undefined;
+  return Math.min(86400, [...byStart.values()].reduce((a,b) => a+b, 0));
+}
+
+export function sleepDebt(nights: Night[], today: string, omitLast = false, baseline = 480) {
+  const start = addDays(today, -6);
+  const observed = new Map<string, { secs: number; nap: number }>();
+  for (const { d, secs, napSecs } of nights) {
+    if (d < start || d > today || (omitLast && d === today)) continue;
+    if (secs != null && secs > 0 && secs <= 86400) observed.set(d, { secs, nap: napSeconds(napSecs, null) ?? 0 });
+  }
+  const count = observed.size;
+  if (count < 2) return null;
+  const total = [...observed.values()].reduce((sum,n) => sum + n.secs, 0);
+  const naps = [...observed.values()].reduce((sum,n) => sum + n.nap, 0);
+  return { count, average: Math.round(total / count / 60), naps: Math.round(naps / 60),
+    minutes: Math.max(0, Math.round((count * baseline * 60 - total - naps) / 60)) };
+}
+
+export type SleepContext = {
+  date: string;
+  sleep?: { nights: Night[]; learned?: number | null };
+  hrv?: { nights?: Hrv[]; days?: Hrv[] };
+};
+
+// Only recorded sessions. Yesterday contributes half as much as today.
+type Session = { start_date_local?: string; type?: string; moving_time?: number; icu_training_load?: number };
+export function sleepTrainingMinutes(activities: Session[] | null, date: string, ctl?: number) {
+  const yesterday = addDays(date, -1);
+  let load = 0;
+  for (const a of activities ?? []) {
+    const day = a?.start_date_local?.slice(0, 10);
+    if (day !== date && day !== yesterday) continue;
+    const demand = a.icu_training_load || (a.type === "WeightTraining" ? (a.moving_time || 0) / 80 : 0);
+    if (Number.isFinite(demand)) load += (day === date ? 1 : 0.5) * Math.max(0, demand);
+  }
+  return Math.min(20, Math.round(load / Math.max(25, ctl ?? 0)) * 5);
+}
+
+// Extra minutes are provisional allowances for tonight only. Nap time already
+// offsets the balance and must not also be deducted from the recommendation.
+export function sleepAdvice(snap: SleepContext, manual?: number | null, ignored = false, training = 0) {
+  const { date, sleep, hrv } = snap;
+  const baseline = manual ?? sleep?.learned ?? 480;
+  const source = manual ? "Your setting" : sleep?.learned ? "Learned" : "Default";
+  const debt = sleepDebt(sleep?.nights ?? [], date, ignored, baseline);
+  const rows = hrv?.nights ?? hrv?.days ?? [];
+  const suppressed = !ignored && [0,1].every(i => {
+    const row = rows.find(r => r[0] === addDays(date, -i));
+    return row?.[3] != null && row[1] < row[3];
+  });
+  const catchUp = Math.min(30, Math.round((debt?.minutes ?? 0) / 30) * 5);
+  const hrvExtra = suppressed ? 10 : 0;
+  const tonight = Math.min(720, baseline + Math.min(60, catchUp + training + hrvExtra));
+  return { baseline, source, debt, catchUp, training, hrvExtra, tonight };
+}

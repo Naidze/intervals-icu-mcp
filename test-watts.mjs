@@ -2287,6 +2287,23 @@ html = await (await req("/watts-next/")).text();
 let p1 = JSON.parse(store.get("watts:plan"));
 assert(!allSessions(p1).some((s) => s.date === tday && s.status === "skipped" && s.adapted === "rest-day") || html.includes("is off today so you can recover"), "Today shows the day off");
 assert(p1.adaptedOn === tday && p1.readiness.band === "rest" && html.includes("Recover today") && html.includes("HRV 44 ms"), "opening Today runs the daily update and shows readiness with reasons");
+assert(p1.readiness.shadow?.version === 2 && p1.readiness.shadow.confidence === "low", "incomplete recovery data gets a separate low-confidence shadow score");
+assert(JSON.parse(store.get("watts:comparison:" + tday)).shadow.score === p1.readiness.shadow.score, "the first pre-activity pair is kept separately");
+{
+  const flipModel = model => post("/watts-next/settings/model", {model});
+  const stored = () => JSON.parse(store.get("watts:plan")).readiness;
+  await flipModel("v2");
+  assert(stored().model === "fallback" && stored().score === p1.readiness.score, "low confidence keeps V1 when the owner selects V2");
+  MOCKW.at(-1).sleepScore = 52;
+  await flipModel("v2");
+  const trial = stored();
+  assert(trial.model === "v2" && trial.score === trial.shadow.score && !trial.pending, "V2 is active immediately without a pending calendar update");
+  assert((await flipModel("invalid")).status === 400 && stored().model === "v2", "unknown model rejected");
+  delete MOCKW.at(-1).sleepScore;
+  await flipModel("v1");
+  assert(!stored().model && stored().score === p1.readiness.score, "switching back restores the standard score");
+  assert(JSON.parse(store.get("watts:comparison:" + tday)).score === p1.readiness.score, "switches preserve the first V1 comparison");
+}
 const todays1 = allSessions(p1).find((s) => s.date === tday);
 // A rest-band day takes today's ride off (a rest day); otherwise it is eased to an easy one.
 assert(!todays1 || todays1.status === "skipped" || !isHardId(todays1.workoutId), "today's ride is easy or off on a bad day");
@@ -3527,6 +3544,8 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
     const { wattsLink } = await import("./src/bridge/watts.js");
     const envD = D1.wrap(env), page = async (p) => (await req("/watts-next" + p)).text(), shared = "watts:garmin-off";
     const flip = async (to, who = ownerCookie) => { cookie = who; const x = await post("/watts-next/settings/garminkeys", { to }); cookie = riderCookie; return x; };
+    cookie = riderCookie;
+    assert((await post("/watts-next/settings/model", {model:"v2"})).status === 403 && !(await page("/settings")).includes('id="model"'), "riders cannot see or change the readiness model");
     await flip("off", riderCookie);
     assert(!store.has(shared) && !(await page("/settings")).includes('id="garminkeys"'), "a rider can't use the owner's Garmin switch");
     const bar = async () => { const h = await page("/settings"), ids = [...h.match(/id="setnav"[\s\S]*?<\/nav>/)[0].matchAll(/href="#(\w+)"/g)].map((x) => x[1]); return [ids, [...h.matchAll(/<section class="setgrp" id="(\w+)"/g)].map((x) => x[1])]; };
@@ -4747,7 +4766,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   const page = await (await readinessPage({ base: "/watts-next", env, athlete: { ftp: 250, timezone: "Europe/Vilnius" } }, { readiness: { date: T, score: gr.score, band: gr.band, reasons: gr.reasons, source: "garmin" } }, snap, T)).text();
   assert(["id=\"bb\"", "id=\"sleep\"", "id=\"hrv\"", "id=\"rhr\"", "id=\"stress\"", "id=\"form\"", "Ready to train", "Slept well, HRV normal.", "+7 on your 51", 'class="hov"'].every((x) => page.includes(x)), "the Readiness page has every section and hover charts");
   assert(!/id="(status|recovery|load)"|different FTP|recovery time|acute load/i.test(page), "nothing Garmin doesn't send a connected app");
-  assert((page.match(/<details class="mrow"/g) || []).length === 5, "a row per metric opens its chart");
+  assert((page.match(/<details class="mrow"/g) || []).length === 6 && page.includes('id="sleep-debt"'), "each metric opens its details, including sleep debt");
   {
     const { render: rr } = await import("./src/watts/jsx.js");
     const { Numbers } = await import("./src/watts/progresspage.js");

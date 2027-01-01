@@ -9,6 +9,7 @@
 import { intervals } from "../intervals/api.js";
 import { addDays } from "../util.js";
 import { HRV_DAYS, hrvOf, olderHrv } from "./hrv.js";
+import { learnedTarget } from "./sleep-debt.js";
 import { formOf } from "./icuready.js";
 import { nightGap } from "./night.js";
 import { typeOf } from "./activitytype.js";
@@ -65,6 +66,26 @@ export async function sentActivities(env: Env, oldest: Day, newest: Day) {
   });
 }
 
+// Use only observations near both sleep boundaries. Never infer a recharge from a long gap.
+export function nightSignals(recs: [Day, any][], day: Day) {
+  const sleep = recs.find(([d]) => d === day)?.[1].sleep;
+  if (!sleep?.start || !(sleep.secs > 0)) return null;
+  const start = sleep.start, end = start + sleep.secs + (sleep.awake || 0);
+  const span = recs.filter(([d]) => d >= addDays(day, -1) && d <= day);
+  const pts: [number, number][] = span.flatMap(([, r]) => r.stress?.pts ?? []);
+  const nearby = (t: number) => {
+    const p = pts.reduce<[number, number] | null>((best, x) =>
+      !best || Math.abs(x[0] - t) < Math.abs(best[0] - t) ? x : best, null);
+    return p && Math.abs(p[0] - t) <= WAKE_SLACK ? p[1] : null;
+  };
+  const bed = nearby(start), wake = nearby(end);
+  const readings: [number, number][] = span.flatMap(([, r]) => r.stress?.readings ?? []);
+  const values = readings.filter(([t]) => t >= start && t <= end).map(([, v]) => v);
+  // Require at least half the expected quarter-hour samples.
+  const stress = values.length >= Math.max(4, (end - start) / 1800) ? r1(avg(values)) : null;
+  return { day, wake, recharge: bed != null && wake != null ? wake - bed : null, stress };
+}
+
 // Body Battery over the last 24 hours, as [minutes from start, level]; start and the hours are the rider's local time.
 function battery(recs: [Day, any][], today: Day, sleep: any) {
   const last2 = recs.filter(([d, r]) => d >= addDays(today, -1) && r.stress?.pts?.length), pts: [number, number][] = last2.flatMap(([, r]) => r.stress.pts);
@@ -80,6 +101,7 @@ function battery(recs: [Day, any][], today: Day, sleep: any) {
     points: inside.map((p) => [at(p[0]), p[1]]),
     now: pts.at(-1)![1],
     high: whole ? todays.bbHigh : null,
+    wake: whole && night && night[1] >= start ? level(night[1]) : null,
     low: Math.min(...inside.map((p) => p[1])),
     overnight: whole && night && night[0] >= start ? level(night[1]) - level(night[0]) : null,
     sleep: night && night[1] > start ? [at(night[0]), at(night[1])] : null,
@@ -117,20 +139,23 @@ export async function sentSnapshot(env: Env, rider: any, today: Day, timed = (p:
   const values = (of: (g: any) => any, field: string) => days.map((d): [Day, number] => [d, of(garmin.get(d)) || icu.get(d)?.[field]]).filter((x) => x[1] > 0);
   const out: any = { date: today, at: new Date().toISOString() };
 
-  const nights = days
+  const history = days
     .map((d) => {
       const s = garmin.get(d)?.sleep, w = icu.get(d);
-      if (s?.secs) return { d, score: s.score ?? w?.sleepScore ?? null, quality: null, deep: mins(s.deep), light: mins(s.light), rem: mins(s.rem), awake: mins(s.awake), secs: s.secs, need: null };
-      return { d, score: w?.sleepScore ?? null, quality: null, secs: w?.sleepSecs || 0, need: null }; // no stages: how long it was is all there is
+      if (s?.secs) return { d, napSecs: s?.napSecs, score: s.score ?? w?.sleepScore ?? null, quality: null, deep: mins(s.deep), light: mins(s.light), rem: mins(s.rem), awake: mins(s.awake), secs: s.secs, need: null };
+      return { d, napSecs: s?.napSecs, score: w?.sleepScore ?? null, quality: null, secs: w?.sleepSecs || 0, need: null }; // no stages: how long it was is all there is
     })
-    .filter((n) => n.secs > 0 && n.d >= addDays(today, -6));
+    .filter(n => n.secs > 0);
+  const nights = history.filter(n => n.d >= addDays(today, -6));
   if (nights.length) out.sleep = { ...nights.at(-1)!, lastNight: nights.at(-1)!.d === today, nights };
 
+  out.recoveryNights = [3, 2, 1, 0].map(n => nightSignals(recs, addDays(today, -n))).filter(Boolean);
   const bb = battery(recs, today, garmin.get(today)?.sleep);
   if (bb) out.bb = bb;
 
   // The ranges need more nights than the four weeks shown: the older ones are Intervals.icu's.
   const hrv = hrvOf(values((g) => g?.hrv?.avg, "hrv"), olderHrv(all, from));
+  if (out.sleep && hrv) out.sleep.learned = learnedTarget(history, hrv.days, today);
   if (hrv) out.hrv = { d: hrv.d, last: hrv.last, week: hrv.week, lo: hrv.lo, hi: hrv.hi, status: null, nights: hrv.days };
 
   const rhr = series(values((g) => g?.daily?.restingHR, "restingHR"));

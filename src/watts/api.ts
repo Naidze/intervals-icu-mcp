@@ -448,6 +448,10 @@ async function changeProfile(v: Visit) {
 const again = (v: Visit, screen: string, q: URLSearchParams | Record<string, string>) => new Response(null, { status: 303, headers: { location: `${v.base}${API}${screen}?${new URLSearchParams(q)}` } });
 async function changeSettings(v: Visit): Promise<Response> {
   const o = await body(v.request), back = (q: URLSearchParams | Record<string, string>) => again(v, "settings", q);
+  if (o.do === "model") {
+    if (!v.ctx.isOwner) return json({ error: "Owner only" }, 403);
+    if (o.model !== "v1" && o.model !== "v2") return json({ error: "Unknown readiness model" }, 400);
+  }
   if (o.do === "others") return (await endOthers(v.ctx.sharedEnv, v.request, v.ctx)) ? back({ others: "1" }) : json({ error: FAILED }, 502);
   if (o.do === "delete") {
     if (v.ctx.isOwner) return json({ error: "The owner's data can't be deleted here." }, 409);

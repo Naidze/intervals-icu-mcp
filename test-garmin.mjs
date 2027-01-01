@@ -202,7 +202,12 @@ for (const withDb of [true, false]) {
   assert((await s.push({ sleeps: [SLEEP], activities: [RIDE] })).status === 200 && !writes, "the same thing sent again changes nothing");
   if (withDb) s.db.saving = null;
   await s.push({ dailies: [{ ...DAILY, durationInSeconds: 60000, steps: 9000 }, { ...DAILY, durationInSeconds: 10000, steps: 900 }], sleeps: [{ ...SLEEP, startTimeInSeconds: now - 5000, durationInSeconds: 1500 }] });
+  const nap = {napStartTimeInSeconds:now-1200, napDurationInSeconds:900};
+  await s.push({sleeps:[{userId:SLEEP.userId, calendarDate:day(), naps:[nap,nap]}]});
+  assert((await s.read("watts:gday:" + day())).sleep.napSecs === 900, "nap-only updates are deduplicated and preserve the main sleep");
+  await s.push({sleeps:[{...SLEEP, totalNapDurationInSeconds:1200, naps:[nap]}]});
   const later = await s.read("watts:gday:" + day());
+  assert(later.sleep.napSecs === 1200, "total nap duration replaces individual estimates");
   assert(later.daily.steps === 9000 && later.sleep.secs === 27000 && later.hrv.avg === 61, "a fuller summary replaces the day's, a late one or a nap doesn't");
   const before = s.kept();
   assert((await s.push({ dailies: [{ ...DAILY, userId: "stranger" }, { ...DAILY, calendarDate: "2020-01-01" }, { ...DAILY, calendarDate: "x:y" }, null, 5], activities: [{ ...RIDE, activityId: "../x" }] })).status === 200 && s.kept() === before, "strangers, old days and nonsense are answered and dropped");
@@ -301,7 +306,10 @@ for (const withDb of [true, false]) {
     }
     assert(snap.bb.now === 70 && snap.bb.high === null, "Body Battery from before the wake-up isn't taken for the morning's");
     await s.push({ stressDetails: [{ userId: "g-owner", calendarDate: T, startTimeInSeconds: now - 2000, timeOffsetBodyBatteryValues: { 0: 88, 1200: 86 } }] });
+    const stressOnly = { userId: "g-owner", calendarDate: T, startTimeInSeconds: SLEEP.startTimeInSeconds, timeOffsetStressLevelValues: Object.fromEntries([...Array.from({ length: 28 }, (_, i) => [i * 900, 41]), [25200, -1], [26100, 110]]) };
+    await s.push({ stressDetails: [stressOnly, stressOnly] });
     const { bb, ...rest } = await garminSnapshot(s.all, rider, T);
+    assert(rest.recoveryNights.at(-1)?.stress === 41, "stress-only pushes merge overnight readings and exclude invalid levels");
     snap.bb = bb;
     assert(bb.now === 86 && bb.high === 88 && bb.low === 70 && bb.points.length >= 3 && bb.sleep[1] - bb.sleep[0] === 460 && !rest.load && !rest.recovery, "with the morning's it counts, and nothing is made up for the load");
     const r = garminReadiness(snap);

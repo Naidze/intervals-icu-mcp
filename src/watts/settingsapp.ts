@@ -3,6 +3,8 @@
 //
 // Left on the website: the look of the 3D athlete, and what only the owner sees.
 
+import { activeModel, READINESS_MODELS, MODEL_NOTE } from "./readiness-model.js";
+import { clockDuration, SLEEP_NOTE, SLEEP_ERROR } from "./sleep-debt.js";
 import { appleValue, loadApple } from "./apple.js";
 import type { BarTabs, Field, Send, Setting, SettingsData } from "./apptypes.js";
 import { canEndSessions } from "./auth.js";
@@ -175,6 +177,8 @@ export function formOf({ do: what, ...o }: Record<string, unknown>): { path: str
   if (what === "pace") return { path: "/settings/pace", fields: { pace: o.pace, race: o.race, time: o.time, clear: o.clear } };
   if (what === "runby") return { path: "/settings/pace", fields: { runby: o.runby } };
   if (what === "wear") return { path: "/settings/wear", fields: { wear: o.wear } };
+  if (what === "sleepTarget") return { path: "/settings/sleep", fields: { target: o.target } };
+  if (what === "model") return { path: "/settings/model", fields: { model: o.model } };
   if (what === "source") return { path: "/settings/readiness", fields: { source: o.source } };
   if (what === "figure") return { path: "/settings/figure", fields: { body: o.body, look: o.look } };
   if (what === "device") return { path: "/devices/on", fields: { id: o.id, back: "settings" } };
@@ -199,6 +203,8 @@ export function saidOf(q: URLSearchParams, athlete: any): SettingsData["said"] {
   if (get("pace")) return get("pace") === "bad" ? bad("pace", PACE_SAID.bad) : good("pace", PACE_SAID[get("pace")]);
   if (get("runby")) return good("targets", "Saved.");
   if (get("wear")) return good("wear", "Saved.");
+  if (get("sleepTarget")) return get("sleepTarget") === "bad" ? bad("sleepTarget", SLEEP_ERROR) : good("sleepTarget", "Saved.");
+  if (get("model")) return get("model") === "retry" ? bad("model", "Saved. Refresh Today to update the score.") : good("model", "Readiness model saved.");
   if (get("readiness")) return good("source", "Readiness updated.");
   if (get("figure")) return good("figure", "Saved.");
   if (get("tabs")) return good("tabs", TABS_SAID[get("tabs")]);
@@ -215,7 +221,7 @@ export function saidOf(q: URLSearchParams, athlete: any): SettingsData["said"] {
 // ---- the answer ----
 export async function settingsData(ctx: any, sid: string | null, q: URLSearchParams, /** The app runs on an iPhone. */ ios = false): Promise<SettingsData> {
   const { env, owner, athlete, isOwner, claudeKey, today } = ctx;
-  const [plan, body, look, push, seen, before, use, fresh, got, hook, learn, apple, tabs] = await Promise.all([
+  const [plan, body, look, push, seen, before, use, fresh, got, hook, learn, apple, tabs, model] = await Promise.all([
     loadPlan(env), loadBody(env), loadLook(env), loadPush(env),
     owner ? seenIn(owner, today).catch(() => null) : null,
     athlete?.myHr ? zonesBefore(env) : null,
@@ -226,7 +232,7 @@ export async function settingsData(ctx: any, sid: string | null, q: URLSearchPar
     isOwner && webhookReady(env) ? Promise.all([webhookLink(env), env.USERS.get("watts:webhook:last")]).catch(() => null) : null,
     loadLearn(env),
     ios ? loadApple(env) : null,
-    savedTabs(env),
+    savedTabs(env), isOwner ? activeModel(env) : "v1",
   ]);
   const lessons = lessonsOn(learn);
   const v = settingValues({ ...ctx, plan, body, look }), links = (fresh || athlete)?.links || null, list = deviceList(links, seen), said = saidOf(q, athlete);
@@ -240,6 +246,7 @@ export async function settingsData(ctx: any, sid: string | null, q: URLSearchPar
         title: "Training",
         rows: [
           ...row("ftp", () => ftp(athlete)), ...row("ridetargets", () => rideTargets(athlete)), ...row("hrzones", () => hrZones(athlete, before)), ...row("pace", () => pace(athlete)), ...row("targets", () => targets(athlete)),
+          ...row("sleepTarget", () => [{ kind: "form", fields: [{ name: "target", label: "Hours and minutes", kind: "text", hint: "7:50", value: athlete.sleepTarget ? clockDuration(athlete.sleepTarget) : "auto" }], note: SLEEP_NOTE, button: "Save", send: { do: "sleepTarget" } }]),
           ...row("wear", () => wear(athlete.wears || (owner?.garminLink ? "night" : null))), ...row("source", () => source(sourceOf(plan))),
         ],
       },
@@ -255,7 +262,12 @@ export async function settingsData(ctx: any, sid: string | null, q: URLSearchPar
           ...row("claude", () => claudeRows(claudeKey, use, isOwner)),
         ],
       },
-      ...(isOwner ? [{ title: "Owner", sub: "only you see this", rows: [{ name: "Riders, usage and backups", text: "Who trains with Watts Next, and how it's running.", button: "Open", open: "/settings#manage" }] }] : []),
+      ...(isOwner ? [{ title: "Owner", sub: "only you see this", rows: [
+        { id: "model", name: "Readiness model", value: model.toUpperCase(), open: "/settings#model", inside: [
+          { kind: "choice", options: READINESS_MODELS.map(m => ({ name: m.name, text: m.text, on: model === m.id, send: { do: "model", model: m.id } })) } as Setting,
+          note(MODEL_NOTE),
+        ] },
+        { name: "Riders, usage and backups", text: "Who trains with Watts Next, and how it's running.", button: "Open", open: "/settings#manage" }] }] : []),
     ],
     account: [
       ...(canEndSessions(ctx.sharedEnv || env) ? [{ kind: "row", title: OTHERS.title, text: OTHERS.sub, button: OTHERS.button, send: { do: "others" } } as Setting] : []),

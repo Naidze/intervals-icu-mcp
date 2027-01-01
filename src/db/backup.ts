@@ -28,7 +28,7 @@ const PARTS: { table: Table; except?: string }[] = [
   { table: "chats" },
   { table: "checkins" },
   // Not what Garmin sent: a rider who disconnects Garmin has that deleted, copies included.
-  { table: "activity_data", except: "kind = 'gday'" },
+  { table: "activity_data", except: "kind IN ('gday', 'comparison')" },
   { table: "rider_settings", except: "name = 'claude-key'" },
 ];
 const where = (p: { except?: string }) => `rider_id = ?1${p.except ? ` AND NOT (${p.except})` : ""}`;

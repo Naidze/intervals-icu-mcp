@@ -133,7 +133,7 @@ const readyRow = (r: ReadyRow, to: string): Block => ({
 
 export function readinessData(ctx: { env: Env; owner?: any; athlete?: any }, plan: Plan | null, snap: any, icu: any, today: Day, check: boolean): PageData {
   const { env, owner, athlete } = ctx, { r, asks, bb, line, title, lead, reasons } = readyTop(ctx, plan, snap, today, icu), key = usesGarmin(owner);
-  const night = plan && r ? nightOffer(r) : null, rows = snap ? snapRows(snap) : icu ? icuRows(icu) : null, to = (snap || icu)?.date;
+  const night = plan && r ? nightOffer(r) : null, rows = snap ? snapRows(snap, r?.night?.ignored, athlete?.sleepTarget, r?.shadow?.signals?.training ?? icu?.sleepTraining) : icu ? icuRows(icu, r?.night?.ignored, athlete?.sleepTarget, r?.shadow?.signals?.training ?? icu?.sleepTraining) : null, to = (snap || icu)?.date;
   const kinds = bb ? bbKinds(bb).map((k) => k[2]) : [];
   const noBody = (): Block[] => {
     const { rows, connect } = noBodyRows(athlete, r, key);

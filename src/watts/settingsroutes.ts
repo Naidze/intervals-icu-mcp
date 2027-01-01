@@ -1,11 +1,14 @@
 // Settings: the rider's numbers, keys, notifications and phone tabs, and what only the owner may change.
 // Null: not one of these pages.
 
+import { MODEL_KEY } from "./readiness-model.js";
+import { clockDuration, parseTarget, SLEEP_KEY } from "./sleep-debt.js";
 import { readForm } from "../form.js";
 import { applyThresholds } from "./thresholds.js";
 import { athleteInfo, refreshAthlete, rideByOf, rideHrZones, runHrZones, setMyPace, setOwner, setRunBy } from "./owner.js";
 import { pushZones, restoreZones, withMax } from "./hrsync.js";
 import { loadPlan, removeFutureEvents, savePlan, syncPlan } from "./sync.js";
+import { suggestInputs } from "./suggest.js";
 import { refreshReadiness } from "./daily.js";
 import { report, testAlert } from "./alerts.js";
 import { settingsPage } from "./settingspage.js";
@@ -54,6 +57,27 @@ export async function settingsRoutes({ request, env, base, path, url, method, ow
       console.log("threshold update failed:", String(e?.message || e));
       return redirect(`${back}?threrr=${e?.scope ? "scope" : "failed"}${hash}`);
     }
+  }
+  if (path === "/settings/sleep" && method === "POST") {
+    const value = String((await readForm(request)).get("target") ?? "").trim().toLowerCase();
+    const target = parseTarget(value);
+    if (target) await env.USERS.put(SLEEP_KEY, clockDuration(target));
+    else if (value === "auto") await env.USERS.delete(SLEEP_KEY);
+    else return redirect(base + "/settings?sleepTarget=bad#sleepTarget");
+    return redirect(base + "/settings?sleepTarget=saved#sleepTarget");
+  }
+  if (path === "/settings/model" && method === "POST") {
+    if (!ctx.isOwner) return new Response("Forbidden", { status: 403 });
+    const model = (await readForm(request)).get("model");
+    if (model !== "v1" && model !== "v2") return new Response("Unknown readiness model", { status: 400 });
+    await env.USERS.put(MODEL_KEY, model);
+    try {
+      if (owner && !(await refreshReadiness(env, owner, today, false))) await suggestInputs(env, owner, today);
+    } catch (e) {
+      await report(env, "Refreshing readiness after model change", e);
+      return redirect(base + "/settings?model=retry#model");
+    }
+    return redirect(base + "/settings?model=saved#model");
   }
   if (path === "/settings/readiness" && method === "POST") {
     const plan = await loadPlan(env);
