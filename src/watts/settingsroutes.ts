@@ -2,14 +2,12 @@ import { saveWatch } from "./readiness-review.js";
 // Settings: the rider's numbers, keys, notifications and phone tabs, and what only the owner may change.
 // Null: not one of these pages.
 
-import { MODEL_KEY } from "./readiness-model.js";
 import { clockDuration, parseTarget, SLEEP_KEY } from "./sleep-debt.js";
 import { readForm } from "../form.js";
 import { applyThresholds } from "./thresholds.js";
 import { athleteInfo, refreshAthlete, rideByOf, rideHrZones, runHrZones, setMyPace, setOwner, setRunBy } from "./owner.js";
 import { pushZones, restoreZones, withMax } from "./hrsync.js";
 import { loadPlan, removeFutureEvents, savePlan, syncPlan } from "./sync.js";
-import { suggestInputs } from "./suggest.js";
 import { refreshReadiness } from "./daily.js";
 import { report, testAlert } from "./alerts.js";
 import { settingsPage } from "./settingspage.js";
@@ -71,20 +69,7 @@ export async function settingsRoutes({ request, env, base, path, url, method, ow
     if (!ctx.isOwner) return new Response("Forbidden", { status: 403 });
     const form = await readForm(request);
     const ok = await saveWatch(env, today, form.get("day"), form.get("score"));
-    return redirect(base + "/settings?watch=" + (ok ? "saved" : "bad") + "#model");
-  }
-  if (path === "/settings/model" && method === "POST") {
-    if (!ctx.isOwner) return new Response("Forbidden", { status: 403 });
-    const model = (await readForm(request)).get("model");
-    if (model !== "v1" && model !== "v2") return new Response("Unknown readiness model", { status: 400 });
-    await env.USERS.put(MODEL_KEY, model);
-    try {
-      if (owner && !(await refreshReadiness(env, owner, today, false))) await suggestInputs(env, owner, today);
-    } catch (e) {
-      await report(env, "Refreshing readiness after model change", e);
-      return redirect(base + "/settings?model=retry#model");
-    }
-    return redirect(base + "/settings?model=saved#model");
+    return redirect(base + "/settings?watch=" + (ok ? "saved" : "bad") + "#watch");
   }
   if (path === "/settings/readiness" && method === "POST") {
     const plan = await loadPlan(env);

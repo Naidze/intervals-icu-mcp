@@ -2,7 +2,6 @@
 // Pure functions (no I/O). Each one mutates the plan and returns a list of human-readable changes.
 
 import { addDays } from "../util.js";
-import { hrvOf, hrvVerdict } from "./hrv.js";
 import { allSessions, minutesOn } from "./planweeks.js";
 import { pickWorkout } from "./plan.js";
 import { activityIs, sportOf } from "./sport.js";
@@ -17,8 +16,6 @@ export const isHard = (s: Session) => {
   const w = workoutById(s.workoutId);
   return !!w && !["endurance", "recovery", "easy", "long", "walkrun", "openers"].includes(w.cat);
 };
-const hm = (secs: number) => `${Math.floor(secs / 3600)} h ${String(Math.round((secs % 3600) / 60)).padStart(2, "0")}`;
-
 // A sleep score under this counts as a weak signal (Garmin itself calls 60-79 "fair" and under 60 "poor").
 export const SLEEP_LOW = 70;
 
@@ -30,81 +27,7 @@ export const FEELINGS: Record<string, string> = {
   1: "Wrecked",
 };
 
-// Readiness 0-100 from:
-// - wellness: Intervals.icu daily records, oldest first, today last (hrv, restingHR, sleepSecs, sleepScore, ctl, atl, soreness, fatigue)
-// - garmin: { bodyBattery, sleepScore } for today, if available
-// - checkin: { feel: 1-5, slept: 1-3, sick: bool } from the rider, if given
-// - older: HRV of the nights before those days, for its usual range (hrv.ts)
-// noBody: no sleep, HRV or resting HR in all those days (a rider without a watch). Then the check-in is all there is to say
-// how they are, so it counts for more, and so does how they say they slept.
-// Starts at 75 and moves with each signal; every signal that counts adds a reason.
-export function readiness(wellness: any, garmin: any = null, checkin: any = null, { strength = null, run = null, older = [] }: any = {}) {
-  const days = Array.isArray(wellness) ? wellness : [];
-  const today = days[days.length - 1] || {};
-  const prior = days.slice(-29, -1);
-  const noBody = !garmin && !days.some((d) => ["hrv", "restingHR", "sleepSecs", "sleepScore"].some((k) => num(d?.[k])! > 0));
-  let score = 75;
-  const reasons: any = [];
-  const add = (delta: number, text: string) => {
-    score += delta;
-    reasons.push({ delta, text });
-  };
-
-  // Last night and the 7-day average against the rider's usual range, whichever is worse, as in garminReadiness().
-  const hrv = num(today.hrv);
-  const h = hrv! > 0 ? hrvOf([...prior, today].filter((d) => num(d.hrv)! > 0).map((d) => [d.id, d.hrv]), older) : null;
-  if (h && hrvVerdict(h)?.tone === "bad") add(h.last < h.far! ? -20 : -12, `HRV ${h.last} ms, ${hrvVerdict(h)!.text}`);
-  const rhr = num(today.restingHR);
-  const rhrBase = avg(prior.map((d) => num(d.restingHR)).filter((v) => v != null));
-  if (rhr != null && rhrBase) {
-    const diff = rhr - rhrBase;
-    if (diff >= 7) add(-20, `resting HR ${rhr}, ${Math.round(diff)} above your norm`);
-    else if (diff >= 4) add(-10, `resting HR ${rhr}, ${Math.round(diff)} above your norm`);
-  }
-  const sleep = num(today.sleepSecs);
-  if (sleep != null && sleep > 0) {
-    if (sleep < 5.5 * 3600) add(-15, `only ${hm(sleep)} of sleep`);
-    else if (sleep < 6.5 * 3600) add(-7, `${hm(sleep)} of sleep`);
-  }
-  const sleepScore = num(garmin?.sleepScore) ?? num(today.sleepScore);
-  if (sleepScore != null && sleepScore < SLEEP_LOW) add(sleepScore < 60 ? -8 : -4, `sleep score ${sleepScore}`);
-  const bb = num(garmin?.bodyBattery);
-  if (bb != null) {
-    if (bb < 40) add(-15, `Body Battery peaked at ${bb}`);
-    else if (bb < 60) add(-6, `Body Battery peaked at ${bb}`);
-    else if (bb >= 85) add(4, `Body Battery ${bb}`);
-  }
-  // Intervals.icu subjective scales: 1 = best, 4 = worst.
-  if (num(today.soreness)! >= 3) add(-8, "sore legs");
-  if (num(today.fatigue)! >= 3) add(-8, "feeling fatigued");
-
-  const ctl = num(today.ctl), atl = num(today.atl);
-  const form = ctl != null && atl != null ? ctl - atl : null;
-  if (form != null) {
-    if (form < -30) add(-20, `form ${Math.round(form)}: very loaded`);
-    else if (form < -20) add(-8, `form ${Math.round(form)}`);
-    else if (form > 5) add(3, `form +${Math.round(form)}: fresh`);
-  }
-
-  // Strength session (from the activities): yesterday's still in the legs.
-  if (strength === "yesterday") add(-8, "strength session yesterday");
-  else if (strength === "today") add(-5, "strength session today");
-  // A run yesterday (from the activities): { time, load }.
-  if (run && (num(run.load)! >= 40 || num(run.time)! >= 60 * 60)) add(num(run.load)! >= 80 ? -10 : -5, `run yesterday (${Math.round(run.time / 60)} min${run.load ? `, load ${run.load}` : ""})`);
-
-  if (checkin) {
-    const f = Number(checkin.feel);
-    const d = { 5: 10, 4: 3, 3: 0, 2: -15, 1: noBody ? -40 : -30 }[f];
-    if (d) add(d, `you feel ${FEELINGS[f].toLowerCase()}`);
-    if (noBody && checkin.slept === 1) add(-12, "you slept badly");
-    if (noBody && checkin.slept === 3) add(3, "you slept well");
-    if (checkin.sick) add(-60, "you're sick or injured");
-  }
-
-  score = Math.max(0, Math.min(100, Math.round(score)));
-  const band = checkin?.sick ? "rest" : score >= 65 ? "go" : score >= 45 ? "ease" : "rest";
-  return { score, band, reasons, form, noBody, hasData: reasons.length > 0 || hrv != null || sleep != null || (noBody && !!checkin?.feel) };
-}
+export { readiness } from "./readiness-model.js";
 
 // Resting heart rate or HRV off the rider's norm three days in a row (today included): often the first sign of an
 // illness or too much load. days: as for readiness. The norm is the average of the days before those three.

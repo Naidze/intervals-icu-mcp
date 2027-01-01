@@ -7,7 +7,7 @@ import { fmtPace, paceAt } from "./sport.js";
 import { WEAR_WORD } from "./wear.js";
 
 /** Which readiness Today and the plan go by, once Garmin is connected. */
-export const SOURCES = { garmin: "Garmin-style", watts: "Watts Next's own" };
+export const SOURCES = { garmin: "Garmin", watts: "Intervals.icu" };
 export const sourceOf = (plan: any): keyof typeof SOURCES => (plan?.readinessSource === "watts" ? "watts" : "garmin");
 /** Pace or heart rate targets for runs. Heart rate needs an LTHR in Intervals.icu's run settings. */
 export const runBy = (athlete: any) => (athlete?.runBy === "hr" && athlete?.runLthr ? "hr" : "pace");
@@ -33,7 +33,7 @@ export function settingValues({ env, athlete, owner, claudeKey, plan, body, look
   } satisfies Record<string, Row | null>;
 }
 export const NAMES = {
-  ftp: "Cycling FTP", ridetargets: "Ride targets", hrzones: "Heart rate zones", pace: "Running pace", targets: "Run targets", wear: "Watch or ring", sleepTarget: "Sleep baseline", source: "Readiness score", figure: "3D athlete", icu: "Intervals.icu", devices: "Devices and apps", garmin: "Garmin", claude: "Coach AI",
+  ftp: "Cycling FTP", ridetargets: "Ride targets", hrzones: "Heart rate zones", pace: "Running pace", targets: "Run targets", wear: "Watch or ring", sleepTarget: "Sleep baseline", source: "Readiness data", figure: "3D athlete", icu: "Intervals.icu", devices: "Devices and apps", garmin: "Garmin", claude: "Coach AI",
 };
 export const whoIs = (athlete: any, owner: any) => {
   const id = athlete?.id || owner?.athleteId || "";

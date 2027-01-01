@@ -7,12 +7,11 @@ export type Comparison = {
   at: string;
   source: string;
   usedCheckin?: boolean;
-  score: number;
-  band: string;
-  shadow: NonNullable<ReturnType<typeof readinessV2>>;
+  // Keep the original field name so existing morning readings remain usable.
+  shadow: ReturnType<typeof readinessV2>;
 };
 
-// First post-sleep, pre-activity pair. Keep the scores together across concurrent
+// First post-sleep, pre-activity score. Keep the earliest result across concurrent
 // refreshes. The comparison cache is also cleared on Garmin disconnect.
 export function saveComparison(env: Env, row: Comparison) {
   return updateRecord<Comparison>(env, "watts:comparison:" + row.date,

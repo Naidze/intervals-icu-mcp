@@ -148,7 +148,7 @@ function comparisonBlocks(history: Review): Block[] {
     }), small("Average · "+c.averages));
   }
   if (history.outcomes.length) inside.push({kind:"lines",of:history.outcomes.map(o=>({name:long(o.date),text:o.text}))});
-  return [{kind:"fold",name:"Morning comparisons",hint:history.outcomes.length+" paired",inside}];
+  return [{kind:"fold",name:"Morning comparisons",hint:history.outcomes.length+" days",inside}];
 }
 export function readinessData(ctx: { env: Env; owner?: any; athlete?: any }, plan: Plan | null, snap: any, icu: any, today: Day, check: boolean, history: Review = null): PageData {
   const { env, owner, athlete } = ctx, { r, asks, bb, line, title, lead, reasons } = readyTop(ctx, plan, snap, today, icu), key = usesGarmin(owner);
