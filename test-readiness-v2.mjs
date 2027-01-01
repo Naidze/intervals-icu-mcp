@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { garminReadiness } from "./src/watts/garminready.js";
 import { loadScore, readinessV2 } from "./src/watts/readiness-v2.js";
 import { recoveryDemand } from "./src/watts/recovery.js";
 
@@ -15,8 +14,7 @@ const snap = {
 const form = { ctl: 40, atl: 50 };
 const gym = { type: "WeightTraining", moving_time: 3600, start_date_local: d(3)+"T17:00:00" };
 const score = (patch = {}, activities = [gym], checkin = null) => readinessV2({ ...snap, ...patch }, form, activities, checkin);
-assert.equal(garminReadiness(snap).score, 65);
-assert.equal(garminReadiness(snap).band, "go");
+
 const result = score();
 assert.ok(result.score <= 59);
 assert.equal(result.caps.combined, 59);
@@ -27,7 +25,7 @@ assert.ok(score({}, [], {sick: true}).score <= 44);
 assert.ok(result.score < score({stress:null}, []).score);
 assert.equal(score({bb:{high:90, wake:31}}).parts.battery, 31);
 assert.equal(score({hrv:{...snap.hrv, d:d(3)}}).parts.hrv, undefined);
-assert.equal(score({sleep:null, hrv:null}), null);
+assert.equal(score({sleep:null, hrv:null}).confidence,"low");
 assert.ok(score({}, null).missing.includes("recovery"));
 assert.equal(score({}, null).confidence, "low");
 assert.ok(loadScore(30,40) < loadScore(80,90));
@@ -74,12 +72,12 @@ const env = {USERS:{get:async k=>saved.get(k),put:async(k,v,opts)=>{
   assert.equal(opts.expirationTtl,60*86400);
   saved.set(k,v);
 }}};
-const pair = {date,at:"08:00",source:"garmin",score:65,band:"go",shadow:trend};
+const pair = {date,at:"08:00",source:"garmin",shadow:trend};
 await saveComparison(env,pair);
-await saveComparison(env,{...pair,score:90});
+await saveComparison(env,{...pair,shadow:result});
 await saveComparison(env,{...pair,date:d(5)});
 assert.equal(saved.size,2);
-assert.equal(JSON.parse(saved.get("watts:comparison:"+date)).score,65);
+assert.equal(JSON.parse(saved.get("watts:comparison:"+date)).shadow.score,trend.score);
 console.log("Readiness trends and history passed");
 
 import { sleepDebt } from "./src/watts/sleep-debt.js";
@@ -141,13 +139,37 @@ const card = suggestion.blocks.find(b=>b.of?.id==="sleep-debt").of;
 assert.equal(card.value,"1h 20m");
 assert.equal(card.inside[0].text,"Tonight · 8h 15m");
 
-import { activeModel, selectReadiness } from "./src/watts/readiness-model.js";
-const standard = {score:65,band:"go",reasons:[],form:-10};
-assert.equal(await activeModel({USERS:{scope:"watts:u:test:",get:async()=>"v2"}}),"v1");
-assert.equal(selectReadiness("v1",standard,result),standard);
-assert.equal(selectReadiness("v2",standard,null).model,"fallback");
-const selected = selectReadiness("v2",standard,result);
-assert.equal(selected.band,"ease");
-assert.equal(selected.form,-10);
-assert.ok(selected.reasons.some(r=>r.text.includes("HRV")));
-assert.equal(selectReadiness("v2",standard,score({},[],{sick:true})).band,"rest");
+import { verdict } from "./src/watts/readiness-model.js";
+assert.equal(verdict(result).band,"ease");
+assert.ok(verdict(result).reasons.some(r=>r.text.includes("HRV")));
+assert.equal(verdict(score({},[],{sick:true})).band,"rest");
+const sparse = readinessV2({date}, {}, null);
+assert.equal(sparse.score,65);
+assert.equal(sparse.reserve,60);
+assert.equal(sparse.confidence,"low");
+assert.equal(verdict(readinessV2({date}, {}, null,{sick:true})).band,"rest");
+assert.equal(verdict(readinessV2({date}, {}, null,{feel:1})).band,"rest");
+assert.ok(readinessV2({date,sleep:{lastNight:true,score:100,nights:[]}}, {}, null).score < 80);
+import { breakdown, readinessLevel, summarize, review } from "./src/watts/readiness-review.js";
+import { addDays } from "./src/util.js";
+assert.equal(new Set([0,25,45,55,65,85].map(readinessLevel)).size,6);
+assert.equal(breakdown({shadow:trend}),null);
+assert.match(breakdown({model:"v2",shadow:sparse}).notes.join(" "),/Limited data baseline/);
+assert.ok(breakdown({model:"v2",shadow:result}).notes.some(x=>x.includes("maximum 59")));
+const trialRows = Array.from({length:60},(_,i)=>({
+  date:addDays(date,i-59),pair:[0,32,53,55,59].includes(i)?{...pair,usedCheckin:i!==59,shadow:{...trend,confidence:"medium",score:55}}:null,
+  watch:i===59?43:null,check:{feel:1}
+}));
+const trialPlan = {weeks:[{sessions:[{date,status:"done",actual:{score:8.5,rpe:6}}]}]};
+const summary = summarize(trialRows,trialPlan);
+assert.deepEqual(summary.charts.map(c=>c.lines[0].count),[3,4]);
+assert.equal(summary.charts[0].lines[0].pieces.length,3);
+assert.equal(summary.outcomes.length,5);
+assert.match(summary.outcomes[0].text,/Garmin 43.*execution 8.5.*RPE 6/);
+assert.match(summary.notes.join(" "),/1 of 1 later.*recommendations on those days · 0.*12.0 points/);
+assert.equal(await review({USERS:{scope:"rider"}},true,trialPlan,date),null);
+const view = readinessData({env:{}},{...trialPlan,readiness:{date,score:55,band:"ease",model:"v2",shadow:result}},null,null,date,false,summary);
+const graphs = view.blocks.find(b=>b.name==="Morning comparisons").inside.filter(b=>b.kind==="chart");
+assert.deepEqual(graphs.map(b=>b.chart.points.length),[7,28]);
+assert.equal(graphs[0].chart.dots.length,4);
+console.log("Owner readiness review passed");

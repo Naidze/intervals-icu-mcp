@@ -1,3 +1,4 @@
+import { review } from "./readiness-review.js";
 // What the phone app asks (app/ in this repository): one answer per screen, as JSON, below /api/v1.
 //
 //   POST /api/v1/session   {code, verifier} from the sign-in (signin.ts) → {token}
@@ -426,7 +427,7 @@ async function readiness(v: Visit) {
   const { env, owner, today: day } = v;
   const [plan, snap, icu] = await Promise.all([loadPlan(env), usesGarmin(owner) ? getSnapshot(env, day) : null, getIcuSnap(env, day)]);
   const check = !!owner && ((!!plan && readyCheckDue(plan, day, owner)) || (usesGarmin(owner) && snapDue(plan, snap, day)) || icuDue(plan, snap, icu, day));
-  return readinessData(v.ctx, plan, snap, icu, day, check);
+  return readinessData(v.ctx, plan, snap, icu, day, check, await review(env, v.ctx.isOwner, plan, day).catch(() => null));
 }
 async function progress(v: Visit) {
   const { env, owner, ctx, today: day } = v, plan = await loadPlan(env);
@@ -448,10 +449,7 @@ async function changeProfile(v: Visit) {
 const again = (v: Visit, screen: string, q: URLSearchParams | Record<string, string>) => new Response(null, { status: 303, headers: { location: `${v.base}${API}${screen}?${new URLSearchParams(q)}` } });
 async function changeSettings(v: Visit): Promise<Response> {
   const o = await body(v.request), back = (q: URLSearchParams | Record<string, string>) => again(v, "settings", q);
-  if (o.do === "model") {
-    if (!v.ctx.isOwner) return json({ error: "Owner only" }, 403);
-    if (o.model !== "v1" && o.model !== "v2") return json({ error: "Unknown readiness model" }, 400);
-  }
+  if (o.do === "watch" && !v.ctx.isOwner) return json({ error: "Owner only" }, 403);
   if (o.do === "others") return (await endOthers(v.ctx.sharedEnv, v.request, v.ctx)) ? back({ others: "1" }) : json({ error: FAILED }, 502);
   if (o.do === "delete") {
     if (v.ctx.isOwner) return json({ error: "The owner's data can't be deleted here." }, 409);

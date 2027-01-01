@@ -6,7 +6,8 @@ import { startSession } from "./src/watts/auth.js";
 import { dropGarminData, garminAccess } from "./src/watts/garminlink.js";
 import { sentSnapshot } from "./src/watts/garminsent.js";
 import { garminActivities, garminDays } from "./src/watts/garminfill.js";
-import { garminReadiness, garminSnapshot } from "./src/watts/garminready.js";
+import { readiness } from "./src/watts/readiness-model.js";
+import { garminSnapshot } from "./src/watts/garminready.js";
 import { hrvVerdict } from "./src/watts/hrv.js";
 import { readinessData } from "./src/watts/numbersdata.js";
 import { bbFrame, readinessPage } from "./src/watts/readypage.js";
@@ -312,7 +313,7 @@ for (const withDb of [true, false]) {
     assert(rest.recoveryNights.at(-1)?.stress === 41, "stress-only pushes merge overnight readings and exclude invalid levels");
     snap.bb = bb;
     assert(bb.now === 86 && bb.high === 88 && bb.low === 70 && bb.points.length >= 3 && bb.sleep[1] - bb.sleep[0] === 460 && !rest.load && !rest.recovery, "with the morning's it counts, and nothing is made up for the load");
-    const r = garminReadiness(snap);
+    const r = readiness([],null,null,{snapshot:snap,date:T});
     assert(r.score > 50 && r.score <= 100, `readiness comes from them (${r.score})`);
     const res = readinessPage({ base: "", athlete: { timezone: "UTC" }, owner: rider }, null, snap, T), html = typeof res === "string" ? res : await res.text();
     assert(html.includes("Road biking") && html.includes("Morning ride"), "the chart and list keep the Garmin sport and title");

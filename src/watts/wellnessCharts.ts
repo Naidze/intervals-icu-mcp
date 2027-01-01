@@ -176,7 +176,7 @@ function score(mask: number): Scene {
     tired = !!(mask & 2),
     sore = !!(mask & 4);
   const result = readiness(
-    [{ sleepSecs: (short ? 5 : 8) * 3600, soreness: sore ? 3 : 1 }],
+    [{ id: "2000-01-01", sleepSecs: (short ? 5 : 8) * 3600, soreness: sore ? 3 : 1 }],
     null,
     { feel: tired ? 2 : 3 },
   );
@@ -198,11 +198,7 @@ function score(mask: number): Scene {
           result.band as "rest" | "ease" | "go"
         ],
         note:
-          "Start at 75" +
-          (short ? " − 15 for short sleep" : "") +
-          (tired ? " − 15 for fatigue" : "") +
-          (sore ? " − 8 for sore legs" : "") +
-          ". " +
+          "Limited data estimate from sleep and check-in. " +
           (mask
             ? "Remove a factor to see its effect."
             : "Add a factor to see how the plan changes."),

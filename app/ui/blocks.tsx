@@ -16,9 +16,9 @@ export interface Acts {
   part?: string;
   onPart?: (y: number) => void;
 }
-export const Blocks = ({ of, ...acts }: { of: Block[] } & Acts) => <>{of.map((b, i) => <One key={i} b={b} first={!i} {...acts} />)}</>;
+export const Blocks = ({ of, ...acts }: { of: Block[] } & Acts) => <>{of.map((b, i) => <One key={i} b={b} previous={of[i - 1]} {...acts} />)}</>;
 
-function One({ b, first, ...acts }: { b: Block; first: boolean } & Acts) {
+function One({ b, previous, ...acts }: { b: Block; previous?: Block } & Acts) {
   const t = useTheme(), go = useGo();
   switch (b.kind) {
     case "chart": return <Chart c={b.chart} />;
@@ -26,7 +26,7 @@ function One({ b, first, ...acts }: { b: Block; first: boolean } & Acts) {
     case "heading": return <Title b={b} />;
     case "text": return <T kind="text" style={{ fontSize: 16, lineHeight: 23, marginBottom: 14 }}>{b.text}</T>;
     case "note": return <T kind="note" style={{ marginTop: 10, marginBottom: 10 }}>{b.text}</T>;
-    case "small": return <T kind="small" style={{ marginTop: first ? 0 : 10, marginBottom: 4, lineHeight: 19 }}>{b.text}</T>;
+    case "small": return <T kind="small" style={{ marginTop: previous ? 10 : 0, marginBottom: 4, lineHeight: 19 }}>{b.text}</T>;
     case "label": return <T kind="small" style={{ marginTop: 16, marginBottom: 4, fontWeight: "600" }}>{b.text}</T>;
     case "credit": return <Credit style={{ marginTop: -6, marginBottom: 10 }}>{b.text}</Credit>;
     case "reasons": return <Reasons of={b.of} />;
@@ -63,7 +63,7 @@ function One({ b, first, ...acts }: { b: Block; first: boolean } & Acts) {
       return (
         <>
           {b.of.map((x, i) => (
-            <View key={i} accessible style={{ flexDirection: "row", gap: 16, paddingTop: i ? 12 : 0, paddingBottom: i < b.of.length - 1 ? 12 : 0, borderTopWidth: i ? 1 : 0, borderTopColor: t.line }}>
+            <View key={i} accessible style={{ flexDirection: "row", gap: 16, paddingTop: i || (previous?.kind === "stats" && previous.line) ? 12 : 0, paddingBottom: i < b.of.length - 1 ? 12 : 0, borderTopWidth: i ? 1 : 0, borderTopColor: t.line }}>
               <View style={{ flex: 1 }}>
                 <T kind="strong" style={{ fontSize: 16, fontWeight: "700" }}>{x.name}{x.beside ? <T kind="small" style={{ fontWeight: "400" }}>{"  "}{x.beside}</T> : null}</T>
                 <T kind="small" style={{ fontSize: 14, lineHeight: 21, marginTop: 2 }}>{x.text}</T>

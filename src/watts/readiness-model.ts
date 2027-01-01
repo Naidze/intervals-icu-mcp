@@ -1,37 +1,51 @@
-import type { Env } from "../types.js";
-import type { readinessV2 } from "./readiness-v2.js";
+import { isoDay } from "../util.js";
+import { icuSnapshot } from "./icuready.js";
+import { readinessV2 } from "./readiness-v2.js";
 
-export const MODEL_KEY = "watts:readiness-model";
-export const READINESS_MODELS = [
-  { id: "v1", name: "V1 · Standard", text: "Use your usual readiness score." },
-  { id: "v2", name: "V2 · Experimental", text: "Include recovery time, sleep debt and recent trends. V1 takes over when confidence is low." },
-] as const;
-export const MODEL_NOTE = "Only your score changes now. Your next training review uses this choice. Existing calendar entries stay in place.";
-
-// The owner has the original unprefixed store. Rider requests and scheduled
-// jobs use scopedKV. Never opt a rider into the owner's experiment.
-export async function activeModel(env: Env) {
-  if ((env.USERS as any).scope) return "v1";
-  return (await env.USERS.get(MODEL_KEY).catch(() => null)) === "v2" ? "v2" : "v1";
+// One calculation for the daily plan, suggestions and the interactive explainer.
+export function readiness(
+  days: any[],
+  garmin: any = null,
+  checkin: any = null,
+  { older = [], date = days.at(-1)?.id ?? isoDay(Date.now()), snapshot = null, activities = null, manual = null }: any = {},
+) {
+  const last = days.at(-1)?.id === date ? days.at(-1) : {};
+  const icu = icuSnapshot(days, date, null, [], older);
+  const source = snapshot ?? icu ?? { date };
+  const snap = { ...source, fatigue: last.fatigue, soreness: last.soreness };
+  // Garmin can arrive in pieces. Prefer current wellness readings to stale or absent inputs.
+  if (!snap.sleep?.lastNight && icu?.sleep?.lastNight) snap.sleep = icu.sleep;
+  for (const key of ["hrv", "rhr"]) {
+    if (snap[key]?.d !== date && icu?.[key]?.d === date) snap[key] = icu[key];
+  }
+  if (garmin?.bodyBattery != null && !snap.bb) snap.bb = { wake: garmin.bodyBattery };
+  if (garmin?.sleepScore != null && !snap.sleep?.lastNight)
+    snap.sleep = { lastNight: true, score: garmin.sleepScore, nights: snap.sleep?.nights ?? [] };
+  const fit = last.ctl != null && last.atl != null ? last : (icu?.form ?? source.form ?? {});
+  const form = fit.ctl != null && fit.atl != null ? fit.ctl - fit.atl : null;
+  const detail = readinessV2(snap, fit, activities, checkin, manual);
+  const noBody = !garmin && !snap.sleep && !snap.hrv && !snap.rhr && !snap.bb && !icu?.sleep && !icu?.hrv;
+  return { ...verdict(detail), form, noBody, detail, hasData: !noBody || !!checkin || form != null };
 }
 
-type Result = ReturnType<typeof readinessV2>;
-export function selectReadiness<T extends { score: number; band: string; reasons: any[] }>(model: string, standard: T, v2: Result) {
-  if (model !== "v2") return standard;
-  if (!v2 || v2.confidence === "low") return { ...standard, model: "fallback" };
-  const { score, parts, caps, adjustment } = v2;
+export function verdict(v2: ReturnType<typeof readinessV2>) {
+  const { score, parts, caps, adjustment, signals } = v2;
   const reasons: { delta: number; text: string }[] = [];
   const warn = (text: string) => reasons.push({ delta: -1, text });
   if (caps.sick) warn("you’re sick or injured");
-  if (parts.hrv != null && parts.hrv < 60) warn("HRV below baseline");
-  if (parts.battery != null && parts.battery < 40) warn("low Body Battery after sleep");
-  if (parts.sleep != null && parts.sleep < 65) warn("poor sleep last night");
-  if (v2.signals.debt && v2.signals.debt >= 1) warn("recent sleep debt");
+  if (parts.hrv != null && parts.hrv < 60)
+    warn(`HRV ${signals.hrv} ms, ${signals.lowNights ? "" : "7-day average "}below your baseline`);
+  if (parts.battery != null && parts.battery < 40) warn(`Body Battery only reached ${signals.wakeLevel}`);
+  if (parts.sleep != null && parts.sleep < 70)
+    warn(signals.sleepScore == null && signals.sleepMinutes != null
+      ? `only ${Math.floor(signals.sleepMinutes / 60)} h ${String(signals.sleepMinutes % 60).padStart(2,"0")} of sleep`
+      : "sleep score " + signals.sleepScore);
+  if (signals.debt && signals.debt >= 1) warn("recent sleep debt");
   if (parts.stress != null && parts.stress < 60) warn("elevated stress");
   if (v2.recoveryHours && v2.recoveryHours >= 16) warn("still recovering from recent workouts");
   if (parts.load != null && parts.load < 60) warn("high training load");
   if (adjustment) reasons.push({ delta: adjustment, text: adjustment < 0 ? "you feel below par" : "you feel good" });
-  // Keep the existing app, calendar and notification thresholds in sync.
-  const band = caps.sick ? "rest" : score >= 65 ? "go" : score >= 45 ? "ease" : "rest";
-  return { ...standard, score, band, reasons, model: "v2", hasData: true };
+  reasons.push(...v2.extras);
+  const band = score >= 65 ? "go" : score >= 45 ? "ease" : "rest";
+  return { score, band, reasons, model: "v2" };
 }

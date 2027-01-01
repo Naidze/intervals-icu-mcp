@@ -1,21 +1,17 @@
-// Garmin-style readiness, for a rider who signed in at Garmin.
+// Garmin recovery data, for a rider who signed in at Garmin.
 //
 // Garmin doesn't hand out its own Training Readiness, training status, recovery time or load. It does send what it builds
 // readiness from: sleep, overnight HRV, Body Battery and daily stress (garminsent.ts). Watts Next works out the same kind
 // of score from those and the rider's form on Intervals.icu, marked as an estimate.
 //
 // The day's snapshot (sentSnapshot) is saved per day (KV watts:garmin:<date>) by the daily run and shown on Today (tiles)
-// and the Readiness page. garminReadiness() turns a snapshot (+ check-in) into the readiness score.
+// and the Readiness page.
 
-import { addDays } from "../util.js";
-import { FEELINGS, SLEEP_LOW } from "./adapt.js";
 import { bringGarminPast } from "./garminpast.js";
 import { sentSnapshot } from "./garminsent.js";
-import { hrvVerdict } from "./hrv.js";
 import { getQuiet, putQuiet, steady } from "./kvquiet.js";
 import type { Day, Env } from "../types.js";
 
-const avg = (xs: any) => (xs.length ? xs.reduce((a: any, b: any) => a + b, 0) / xs.length : null);
 
 /** What Garmin sent, condensed for `today` (the rider's local date). Null without a connection or with nothing recent. */
 export async function garminSnapshot(env: Env, rider: any, today: Day, timed = (p: Promise<any>, f: any) => p.catch(() => f)) {
@@ -58,80 +54,3 @@ export function teFor(list: any, { start = null, name = null, sport = null }: an
 }
 /** A 3-day stress average above this counts against readiness, and its dot says so. */
 export const STRESS_HIGH = 35;
-
-// Garmin-style readiness 0-100 from a snapshot: sleep score, sleep history, HRV, form and stress history, close to
-// Garmin's own factors. Needs at least two of sleep, HRV and Body Battery from last night
-// (else null and Watts Next's own readiness is used). Check-in and sick/injured work as in readiness() (adapt.js).
-// skipNight: last night is left out (night.ts): its sleep, HRV and Body Battery charge don't count, and the score
-// rests on the earlier nights, form and stress.
-export function garminReadiness(snap: any, checkin: any = null, { skipNight = false } = {}) {
-  if (!snap) return null;
-  const today = snap.date;
-  const fresh = (d: Day) => d && d >= addDays(today, -1);
-  const sleepOk = !skipNight && snap.sleep?.lastNight && snap.sleep.score != null;
-  const hrvOk = !skipNight && snap.hrv && fresh(snap.hrv.d) && snap.hrv.last != null;
-  const bbOk = !skipNight && snap.bb && snap.bb.high != null;
-  if (!skipNight && [sleepOk, hrvOk, bbOk].filter(Boolean).length < 2) return null;
-  if (skipNight && !snap.form && snap.stress?.roll == null) return null;
-
-  const parts = []; // [weight, 0-100, reason text, delta-ish sign]
-  const reasons = [];
-  const why = (good: boolean, text: string) => reasons.push({ delta: good ? 1 : -1, text });
-  if (sleepOk) {
-    const s = snap.sleep.score;
-    parts.push([0.25, s]);
-    if (s < SLEEP_LOW) why(false, `sleep score ${s}`);
-    else if (s >= 85) why(true, `sleep score ${s}`);
-  }
-  const hist = (snap.sleep?.nights || []).filter((n: any) => !skipNight || n.d !== today).slice(-3).map((n: any) => n.score).filter((v: any) => v != null);
-  if (hist.length >= 2) {
-    const h = avg(hist);
-    parts.push([0.1, h]);
-    if (h! < SLEEP_LOW) why(false, `poor sleep the last ${hist.length} nights`);
-  }
-  if (hrvOk) {
-    const { last, week, lo, hi } = snap.hrv;
-    // Last night and the 7-day average against the baseline, whichever is worse: one bad night counts today, and a
-    // good night doesn't hide a low week.
-    const against = (v: number) => (v < lo ? Math.max(15, 60 - ((lo - v) / lo) * 200) : v > hi ? 70 : 70 + Math.min(30, ((v - lo) / Math.max(1, hi - lo)) * 40));
-    parts.push([0.2, lo && hi ? Math.min(against(last), against(week ?? last)) : 75]);
-    const v = hrvVerdict(snap.hrv);
-    if (v?.tone) why(v.tone === "good", `HRV ${last} ms, ${v.text}`);
-  }
-  if (bbOk) {
-    const b = snap.bb.high;
-    parts.push([0.1, b]);
-    if (b < 40) why(false, `Body Battery only reached ${b}`);
-    else if (b >= 80) why(true, `Body Battery ${b}`);
-  }
-  // Fitness minus fatigue stands in for Garmin's recovery time and load, with the limits of readiness() (adapt.ts).
-  if (snap.form) {
-    const f = snap.form.now;
-    parts.push([0.27, f < -30 ? 20 : f < -20 ? 45 : f > 5 ? 90 : 80]);
-    if (f < -20) why(false, f < -30 ? `form ${f}: very loaded` : `form ${f}`);
-    else if (f > 5) why(true, `form +${f}: fresh`);
-  }
-  if (snap.stress?.roll != null) {
-    const r = snap.stress.roll;
-    parts.push([0.08, r <= 25 ? 90 : r <= STRESS_HIGH ? 70 : r <= 50 ? 45 : 25]);
-    if (r > STRESS_HIGH) why(false, `stress ${Math.round(r)} on average the last 3 days`);
-  }
-  const wsum = parts.reduce((t, p) => t + p[0], 0);
-  let score = parts.reduce((t, p) => t + p[0] * p[1], 0) / wsum;
-
-  if (checkin) {
-    const f = Number(checkin.feel);
-    const d = { 5: 8, 4: 3, 3: 0, 2: -15, 1: -30 }[f];
-    if (d) {
-      score += d;
-      reasons.push({ delta: d, text: `you feel ${FEELINGS[f].toLowerCase()}` });
-    }
-    if (checkin.sick) {
-      score -= 60;
-      reasons.push({ delta: -60, text: "you're sick or injured" });
-    }
-  }
-  score = Math.max(0, Math.min(100, Math.round(score)));
-  const band = checkin?.sick ? "rest" : score >= 65 ? "go" : score >= 45 ? "ease" : "rest";
-  return { score, band, reasons, hasData: true };
-}
