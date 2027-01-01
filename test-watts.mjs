@@ -2406,7 +2406,18 @@ assert(calls.filter((c) => c.url.includes("/events/bulk")).length === nb, "secon
     // in the chat: the first model makes it up, the next one answers from the plan
     const says = { "@cf/google/gemma-4-26b-a4b-it": bad, "@cf/meta/llama-4-scout-17b-16e-instruct": "Tue 22 Dec is a rest day with no ride. Want me to put an easy ride there?" };
     const ea = { USERS: {}, COACH_TIME_SCALE: 0.01, AI_RETRY_MS: 0, AI: { run: async (m) => ({ response: says[m] || bad }) } };
-    const o1 = await coachChat(ea, JSON.parse(JSON.stringify(pw)), "2026-12-15", null, [{ role: "user", text: "what's on my plan for Dec 22?" }]);
+    const logs = [], log = console.log;
+    let o1;
+    try {
+      console.log = (...args) => logs.push(...args);
+      o1 = await coachChat(ea, JSON.parse(JSON.stringify(pw)), "2026-12-15", null, [{ role: "user", text: "what's on my plan for Dec 22?" }]);
+    } finally {
+      console.log = log;
+    }
+    const events = logs.filter((v) => v?.event === "chat_fallback");
+    assert(o1.firstWhy === "Gemma 4 misread your training plan", "the backup explains the plan mismatch");
+    assert(events.length === 1 && events[0].preferred === o1.first.model && events[0].selected === o1.model && events[0].issues[0].reason === "plan_mismatch" && events[0].outcome === "answered", "the fallback log names the models and reason");
+    assert(!JSON.stringify(logs).includes("Endurance 60"), "the rejected reply stays out of logs");
     assert(o1.reply === says["@cf/meta/llama-4-scout-17b-16e-instruct"], "a chat answer with a made-up ride goes to the next model");
     says["@cf/meta/llama-4-scout-17b-16e-instruct"] = bad;
     const o2 = await coachChat(ea, JSON.parse(JSON.stringify(pw)), "2026-12-15", null, [{ role: "user", text: "what's on my plan for Dec 22?" }]);
