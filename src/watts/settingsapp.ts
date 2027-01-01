@@ -1,3 +1,4 @@
+import { watchKey, watchNote, watchError } from "./readiness-review.js";
 // Settings for the phone app: each row with what it opens to (Setting in apptypes.ts), in the website's words
 // (settingspage.tsx and its cards). A change goes back as `send`; formOf names the website's form that does it.
 //
@@ -178,6 +179,7 @@ export function formOf({ do: what, ...o }: Record<string, unknown>): { path: str
   if (what === "runby") return { path: "/settings/pace", fields: { runby: o.runby } };
   if (what === "wear") return { path: "/settings/wear", fields: { wear: o.wear } };
   if (what === "sleepTarget") return { path: "/settings/sleep", fields: { target: o.target } };
+  if (what === "watch") return { path: "/settings/watch", fields: { day: o.day, score: o.score } };
   if (what === "model") return { path: "/settings/model", fields: { model: o.model } };
   if (what === "source") return { path: "/settings/readiness", fields: { source: o.source } };
   if (what === "figure") return { path: "/settings/figure", fields: { body: o.body, look: o.look } };
@@ -204,6 +206,7 @@ export function saidOf(q: URLSearchParams, athlete: any): SettingsData["said"] {
   if (get("runby")) return good("targets", "Saved.");
   if (get("wear")) return good("wear", "Saved.");
   if (get("sleepTarget")) return get("sleepTarget") === "bad" ? bad("sleepTarget", SLEEP_ERROR) : good("sleepTarget", "Saved.");
+  if (get("watch")) return get("watch") === "bad" ? bad("model", watchError) : good("model", "Comparison updated.");
   if (get("model")) return get("model") === "retry" ? bad("model", "Saved. Refresh Today to update the score.") : good("model", "Readiness model saved.");
   if (get("readiness")) return good("source", "Readiness updated.");
   if (get("figure")) return good("figure", "Saved.");
@@ -221,7 +224,7 @@ export function saidOf(q: URLSearchParams, athlete: any): SettingsData["said"] {
 // ---- the answer ----
 export async function settingsData(ctx: any, sid: string | null, q: URLSearchParams, /** The app runs on an iPhone. */ ios = false): Promise<SettingsData> {
   const { env, owner, athlete, isOwner, claudeKey, today } = ctx;
-  const [plan, body, look, push, seen, before, use, fresh, got, hook, learn, apple, tabs, model] = await Promise.all([
+  const [plan, body, look, push, seen, before, use, fresh, got, hook, learn, apple, tabs, model, watch] = await Promise.all([
     loadPlan(env), loadBody(env), loadLook(env), loadPush(env),
     owner ? seenIn(owner, today).catch(() => null) : null,
     athlete?.myHr ? zonesBefore(env) : null,
@@ -232,7 +235,7 @@ export async function settingsData(ctx: any, sid: string | null, q: URLSearchPar
     isOwner && webhookReady(env) ? Promise.all([webhookLink(env), env.USERS.get("watts:webhook:last")]).catch(() => null) : null,
     loadLearn(env),
     ios ? loadApple(env) : null,
-    savedTabs(env), isOwner ? activeModel(env) : "v1",
+    savedTabs(env), isOwner ? activeModel(env) : "v1", isOwner ? env.USERS.get(watchKey(ctx.today)) : null,
   ]);
   const lessons = lessonsOn(learn);
   const v = settingValues({ ...ctx, plan, body, look }), links = (fresh || athlete)?.links || null, list = deviceList(links, seen), said = saidOf(q, athlete);
@@ -266,6 +269,7 @@ export async function settingsData(ctx: any, sid: string | null, q: URLSearchPar
         { id: "model", name: "Readiness model", value: model.toUpperCase(), open: "/settings#model", inside: [
           { kind: "choice", options: READINESS_MODELS.map(m => ({ name: m.name, text: m.text, on: model === m.id, send: { do: "model", model: m.id } })) } as Setting,
           note(MODEL_NOTE),
+          { kind: "form", fields: [{ name: "score", label: "Garmin readiness today", kind: "text", value: watch ?? "" }], note: watchNote, button: "Save", send: { do: "watch", day: today } } as Setting,
         ] },
         { name: "Riders, usage and backups", text: "Who trains with Watts Next, and how it's running.", button: "Open", open: "/settings#manage" }] }] : []),
     ],

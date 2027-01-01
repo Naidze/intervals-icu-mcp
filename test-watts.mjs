@@ -2299,6 +2299,10 @@ assert(JSON.parse(store.get("watts:comparison:" + tday)).shadow.score === p1.rea
   const trial = stored();
   assert(trial.model === "v2" && trial.score === trial.shadow.score && !trial.pending, "V2 is active immediately without a pending calendar update");
   assert((await flipModel("invalid")).status === 400 && stored().model === "v2", "unknown model rejected");
+  const watch = await post("/watts-next/settings/watch", {day:tday,score:"43"});
+  const comparisonPage = await (await req("/watts-next/readiness")).text();
+  assert(watch.status === 303 && comparisonPage.includes("Garmin 43") && comparisonPage.includes("How V2 scored today") && comparisonPage.includes("Weighted average") && comparisonPage.includes("28 days"), "owner sees the V2 breakdown, manual watch score and morning trends");
+  await post("/watts-next/settings/watch", {day:tday,score:""});
   delete MOCKW.at(-1).sleepScore;
   await flipModel("v1");
   assert(!stored().model && stored().score === p1.readiness.score, "switching back restores the standard score");
@@ -3545,6 +3549,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
     const envD = D1.wrap(env), page = async (p) => (await req("/watts-next" + p)).text(), shared = "watts:garmin-off";
     const flip = async (to, who = ownerCookie) => { cookie = who; const x = await post("/watts-next/settings/garminkeys", { to }); cookie = riderCookie; return x; };
     cookie = riderCookie;
+    assert((await post("/watts-next/settings/watch",{day:tday,score:"43"})).status === 403 && !(await page("/readiness")).includes("Morning comparisons"), "riders cannot read or write owner comparisons");
     assert((await post("/watts-next/settings/model", {model:"v2"})).status === 403 && !(await page("/settings")).includes('id="model"'), "riders cannot see or change the readiness model");
     await flip("off", riderCookie);
     assert(!store.has(shared) && !(await page("/settings")).includes('id="garminkeys"'), "a rider can't use the owner's Garmin switch");

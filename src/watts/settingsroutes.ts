@@ -1,3 +1,4 @@
+import { saveWatch } from "./readiness-review.js";
 // Settings: the rider's numbers, keys, notifications and phone tabs, and what only the owner may change.
 // Null: not one of these pages.
 
@@ -65,6 +66,12 @@ export async function settingsRoutes({ request, env, base, path, url, method, ow
     else if (value === "auto") await env.USERS.delete(SLEEP_KEY);
     else return redirect(base + "/settings?sleepTarget=bad#sleepTarget");
     return redirect(base + "/settings?sleepTarget=saved#sleepTarget");
+  }
+  if (path === "/settings/watch" && method === "POST") {
+    if (!ctx.isOwner) return new Response("Forbidden", { status: 403 });
+    const form = await readForm(request);
+    const ok = await saveWatch(env, today, form.get("day"), form.get("score"));
+    return redirect(base + "/settings?watch=" + (ok ? "saved" : "bad") + "#model");
   }
   if (path === "/settings/model" && method === "POST") {
     if (!ctx.isOwner) return new Response("Forbidden", { status: 403 });

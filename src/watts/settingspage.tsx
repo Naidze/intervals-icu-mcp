@@ -1,3 +1,4 @@
+import { watchKey, watchNote, watchError } from "./readiness-review.js";
 // Watts Next's Settings (the owner's and a rider's). Signing in and waiting for approval: welcomepage.tsx.
 // The handlers that save what these forms send stay in index.ts.
 
@@ -768,7 +769,7 @@ export async function settingsPage(ctx: any) {
   // Without OWNER_ATHLETE_ID the owner picks the account to train with here.
   const pick = isOwner && !env.OWNER_ATHLETE_ID;
   const q = url.searchParams;
-  const [choices, plan, use, tabs, body, look, push, before, riders, hook, learn, seen, fresh, received, model] = await Promise.all([
+  const [choices, plan, use, tabs, body, look, push, before, riders, hook, learn, seen, fresh, received, model, watch] = await Promise.all([
     pick ? ownerChoices(env) : [],
     loadPlan(env),
     claudeKey ? claudeUse(env) : null,
@@ -784,7 +785,7 @@ export async function settingsPage(ctx: any) {
     // A device connected a moment ago shows up: the connections are read again, not taken from the hourly copy.
     owner && athlete && Date.now() - (athlete.at || 0) > 60e3 ? withTimeout(refreshAthlete(env, owner), 2500, "athlete").catch(() => null) : null,
     garminReceived(env, owner, ctx.today).catch(() => null),
-    isOwner ? activeModel(env) : "v1",
+    isOwner ? activeModel(env) : "v1", isOwner ? env.USERS.get(watchKey(ctx.today)) : null,
   ]);
   const links = (fresh || athlete)?.links || null, devices = deviceList(links, seen);
   const [usage, errors, backups, garminKeys] = isOwner ? await Promise.all([usageRow(env, use, !!claudeKey), errorsRow(env, base, url), backupsRow(env, base), garminKeysRow(env, base, url)]) : [];
@@ -901,6 +902,15 @@ export async function settingsPage(ctx: any) {
               </div>
               <p class="note">{MODEL_NOTE}</p>
               <noscript><button type="submit">Save</button></noscript>
+            </form>
+            {q.get("watch") === "saved" ? <Saved>Comparison updated.</Saved> : null}
+            {q.get("watch") === "bad" ? <p class="flash err">{watchError}</p> : null}
+            <form method="post" action={base + "/settings/watch"}>
+              <input type="hidden" name="day" value={ctx.today} />
+              <label for="watch-score">Garmin readiness today</label>
+              <input id="watch-score" type="number" min="1" max="100" name="score" value={watch ?? ""} />
+              <p class="note">{watchNote}</p>
+              <button type="submit">Save</button>
             </form>
           </Row>
           {riders}

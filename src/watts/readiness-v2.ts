@@ -2,7 +2,7 @@ import { addDays } from "../util.js";
 import { sleepTrainingMinutes, sleepDebt, type Night } from "./sleep-debt.js";
 import { recoveryDemand } from "./recovery.js";
 
-const weights = { sleep: 20, history: 10, hrv: 20, battery: 15, recovery: 15, load: 10, stress: 10 };
+export const weights = { sleep: 20, history: 10, hrv: 20, battery: 15, recovery: 15, load: 10, stress: 10 };
 type Factor = keyof typeof weights;
 const factors = Object.keys(weights) as Factor[];
 const clamp = (x: number) => Math.min(100, Math.max(0, x));

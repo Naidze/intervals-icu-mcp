@@ -2,10 +2,11 @@ import { updateRecord } from "./record.js";
 import type { Env } from "../types.js";
 import type { readinessV2 } from "./readiness-v2.js";
 
-type Comparison = {
+export type Comparison = {
   date: string;
   at: string;
   source: string;
+  usedCheckin?: boolean;
   score: number;
   band: string;
   shadow: NonNullable<ReturnType<typeof readinessV2>>;

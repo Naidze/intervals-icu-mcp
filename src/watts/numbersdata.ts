@@ -1,3 +1,4 @@
+import { breakdown, type Review } from "./readiness-review.js";
 // Readiness, Progress and the athlete profile as data, for the phone app (api.ts). The words, rows and places in the graphs
 // are the pages' own (readypage.tsx, progresspage.tsx, weight.tsx, profilepage.tsx); here they become blocks the app draws
 // one under the other, so a new row or graph reaches every phone without a new version of the app.
@@ -131,8 +132,27 @@ const readyRow = (r: ReadyRow, to: string): Block => ({
   },
 });
 
-export function readinessData(ctx: { env: Env; owner?: any; athlete?: any }, plan: Plan | null, snap: any, icu: any, today: Day, check: boolean): PageData {
+function comparisonBlocks(history: Review): Block[] {
+  if (!history) return [];
+  const inside: Block[] = history.notes.map(small);
+  for (const c of history.charts) {
+    inside.push({kind:"label", text:c.name}, chart({
+      label:"Morning readiness · "+c.name, height:140,
+      lines:c.lines.map(l=>({pieces:l.pieces.filter(p=>p.length>1), paint:l.paint, width:2})),
+      dots:c.lines.flatMap(l=>l.pieces.flat().map(([x,y])=>({x,y,paint:l.paint,size:3}))),
+      scale:[0,50,100].map(n=>({y:n/100,text:String(n)})),
+      rules:[{y:0.5,dash:true}],
+      under:[{x:0,text:short(c.from)},{x:1,text:short(c.to)}],
+      legend:c.lines.map(l=>({text:l.name,paint:l.paint})),
+      points:points(c.hover.map(p=>({...p,t:long(p.t)})))
+    }), small("Average · "+c.averages));
+  }
+  if (history.outcomes.length) inside.push({kind:"lines",of:history.outcomes.map(o=>({name:long(o.date),text:o.text}))});
+  return [{kind:"fold",name:"Morning comparisons",hint:history.outcomes.length+" paired",inside}];
+}
+export function readinessData(ctx: { env: Env; owner?: any; athlete?: any }, plan: Plan | null, snap: any, icu: any, today: Day, check: boolean, history: Review = null): PageData {
   const { env, owner, athlete } = ctx, { r, asks, bb, line, title, lead, reasons } = readyTop(ctx, plan, snap, today, icu), key = usesGarmin(owner);
+  const detail = !asks && breakdown(r);
   const night = plan && r ? nightOffer(r) : null, rows = snap ? snapRows(snap, r?.night?.ignored, athlete?.sleepTarget, r?.shadow?.signals?.training ?? icu?.sleepTraining) : icu ? icuRows(icu, r?.night?.ignored, athlete?.sleepTarget, r?.shadow?.signals?.training ?? icu?.sleepTraining) : null, to = (snap || icu)?.date;
   const kinds = bb ? bbKinds(bb).map((k) => k[2]) : [];
   const noBody = (): Block[] => {
@@ -145,6 +165,8 @@ export function readinessData(ctx: { env: Env; owner?: any; athlete?: any }, pla
     head: { line, title, text: lead, ...(snap ? { credit: GARMIN_PART } : {}), ...(r && !asks ? { ring: { score: r.score, tier: readyTier(r.score) } } : {}) },
     blocks: [
       ...(reasons.length ? [{ kind: "reasons", of: reasons.map((x: any) => ({ text: x.text, good: !(x.delta < 0) })) } as Block] : []),
+      ...(detail ? [{kind:"fold",name:detail.name,hint:detail.hint,inside:detail.notes.map(small)} as Block] : []),
+      ...comparisonBlocks(history),
       ...(night ? [{ kind: "row", text: night.text, button: night.button, send: { do: "night", ignore: night.ignore ? 1 : 0, wait: BUSY_NIGHT.join("\n") } } as Block] : []),
       ...(bb ? bodyBattery(bb) : []),
       ...(rows ? [{ kind: "heading", title: "What it's made of" } as Block, ...rows.map((x) => readyRow(x, to))] : []),

@@ -139,7 +139,7 @@ async function readToday(env: Env, owner: any, today: Day, timed: Timed = (p) =>
   const ready = selectReadiness(model, standard, shadow);
   const record = { ...("model" in ready ? { model: ready.model } : {}), ...(shadow ? { shadow } : {}), date: today, waiting: waitForSleep || undefined, slept, strain: strainOf(days), at: new Date().toISOString(), score: ready.score, band: ready.band, reasons: ready.reasons, form: ready.form, ctl: num1(days[days.length - 1]?.ctl), atl: num1(days[days.length - 1]?.atl), garmin: !!garmin, source: gr ? "garmin" : undefined, sent: (owner.garminLink && !!(snap || gdays)) || undefined, checkin: checkin || null, night, ...(!gr && own.noBody ? { noBody: true } : {}) };
   if (shadow && slept && Array.isArray(acts) && !acts.some(a => String(a?.start_date_local || "").startsWith(today))) {
-    await saveComparison(env, { date: today, at: record.at, source: record.source ?? "watts", score: standard.score, band: standard.band, shadow })
+    await saveComparison(env, { date: today, at: record.at, usedCheckin: !!checkin, source: record.source ?? "watts", score: standard.score, band: standard.band, shadow })
       .catch(() => undefined); // A comparison write must never block the training plan.
   }
   return { ready, record, acts, checkin, snap };

@@ -388,7 +388,7 @@ export async function suggestInputs(env: Env, owner: any, today: string) {
       const trial = readinessV2(icu, icu.form ?? {}, Array.isArray(acts) ? list : null, checkin, await loadSleepTarget(env));
       const selected = selectReadiness(model, ready, trial);
       ready = selected;
-      if (icu.ready) Object.assign(icu.ready, { score: selected.score, band: selected.band, reasons: selected.reasons, model: "model" in selected ? selected.model : undefined });
+      if (icu.ready) Object.assign(icu.ready, { score: selected.score, band: selected.band, reasons: selected.reasons, shadow: trial, model: "model" in selected ? selected.model : undefined });
     }
     icu.sleepTraining = sleepTrainingMinutes(list, today, icu.form?.ctl);
     await putIcuSnap(env, today, icu);

@@ -151,3 +151,27 @@ assert.equal(selected.band,"ease");
 assert.equal(selected.form,-10);
 assert.ok(selected.reasons.some(r=>r.text.includes("HRV")));
 assert.equal(selectReadiness("v2",standard,score({},[],{sick:true})).band,"rest");
+
+import { breakdown, readinessLevel, summarize, review } from "./src/watts/readiness-review.js";
+import { addDays } from "./src/util.js";
+assert.equal(new Set([0,25,45,55,65,85].map(readinessLevel)).size,6);
+assert.equal(breakdown({shadow:trend}),null);
+assert.match(breakdown({model:"fallback"}).hint,/unavailable/);
+assert.ok(breakdown({model:"v2",shadow:result}).notes.some(x=>x.includes("maximum 59")));
+const trialRows = Array.from({length:60},(_,i)=>({
+  date:addDays(date,i-59),pair:[0,32,53,55,59].includes(i)?{...pair,usedCheckin:i!==59,shadow:{...trend,confidence:"medium",score:55}}:null,
+  watch:i===59?43:null,check:{feel:1}
+}));
+const trialPlan = {weeks:[{sessions:[{date,status:"done",actual:{score:8.5,rpe:6}}]}]};
+const summary = summarize(trialRows,trialPlan);
+assert.deepEqual(summary.charts.map(c=>c.lines[0].count),[3,4]);
+assert.equal(summary.charts[0].lines[0].pieces.length,3);
+assert.equal(summary.outcomes.length,5);
+assert.match(summary.outcomes[0].text,/Garmin 43.*execution 8.5.*RPE 6/);
+assert.match(summary.notes.join(" "),/1 of 1 later.*V1 1 · V2 0.*V1 22.0 points · V2 12.0.*8.5\/10/);
+assert.equal(await review({USERS:{scope:"rider"}},true,trialPlan,date),null);
+const view = readinessData({env:{}},{...trialPlan,readiness:{date,score:55,band:"ease",model:"v2",shadow:result}},null,null,date,false,summary);
+const graphs = view.blocks.find(b=>b.name==="Morning comparisons").inside.filter(b=>b.kind==="chart");
+assert.deepEqual(graphs.map(b=>b.chart.points.length),[7,28]);
+assert.equal(graphs[0].chart.dots.length,7);
+console.log("Owner readiness review passed");
