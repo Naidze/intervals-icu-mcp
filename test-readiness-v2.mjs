@@ -29,6 +29,7 @@ assert.equal(score({bb:{high:90, wake:31}}).parts.battery, 31);
 assert.equal(score({hrv:{...snap.hrv, d:d(3)}}).parts.hrv, undefined);
 assert.equal(score({sleep:null, hrv:null}), null);
 assert.ok(score({}, null).missing.includes("recovery"));
+assert.equal(score({}, null).confidence, "low");
 assert.ok(loadScore(30,40) < loadScore(80,90));
 assert.ok(loadScore(22,42) - loadScore(22,43) < 3);
 assert.equal(loadScore(0,0), 80);
@@ -139,3 +140,14 @@ const suggestion = readinessData({env:{},athlete:{timezone:"UTC",sleepTarget:470
 const card = suggestion.blocks.find(b=>b.of?.id==="sleep-debt").of;
 assert.equal(card.value,"1h 20m");
 assert.equal(card.inside[0].text,"Tonight · 8h 15m");
+
+import { activeModel, selectReadiness } from "./src/watts/readiness-model.js";
+const standard = {score:65,band:"go",reasons:[],form:-10};
+assert.equal(await activeModel({USERS:{scope:"watts:u:test:",get:async()=>"v2"}}),"v1");
+assert.equal(selectReadiness("v1",standard,result),standard);
+assert.equal(selectReadiness("v2",standard,null).model,"fallback");
+const selected = selectReadiness("v2",standard,result);
+assert.equal(selected.band,"ease");
+assert.equal(selected.form,-10);
+assert.ok(selected.reasons.some(r=>r.text.includes("HRV")));
+assert.equal(selectReadiness("v2",standard,score({},[],{sick:true})).band,"rest");

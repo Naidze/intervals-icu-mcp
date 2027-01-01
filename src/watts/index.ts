@@ -47,7 +47,7 @@ import type { Env } from "../types.js";
 const PUBLIC_GET = new Set(["/offline", "/connect", "/figure.js", "/skel.js", "/sw.js", "/manifest.webmanifest"]);
 // What every page reads: the plan and the settings loadPlan reads with it, the athlete info, the phone tabs (side
 // nav) and the owner's saved Claude key.
-const PAGE_KEYS = ["watts:plan", "watts:athlete", "watts:runpace", "watts:runby", "watts:rideby", "watts:hrzones", "watts:wear", "watts:sleep-target", "watts:tabs", "watts:claude-key"];
+const PAGE_KEYS = ["watts:plan", "watts:athlete", "watts:runpace", "watts:runby", "watts:rideby", "watts:hrzones", "watts:wear", "watts:readiness-model", "watts:sleep-target", "watts:tabs", "watts:claude-key"];
 
 // And what each page reads on top. day: today where the rider is; a wrong guess only costs a read.
 function pageKeys(path: string, day: string) {

@@ -1,6 +1,7 @@
 // Watts Next's Settings (the owner's and a rider's). Signing in and waiting for approval: welcomepage.tsx.
 // The handlers that save what these forms send stay in index.ts.
 
+import { activeModel, READINESS_MODELS, MODEL_NOTE } from "./readiness-model.js";
 import { clockDuration, SLEEP_NOTE, SLEEP_ERROR } from "./sleep-debt.js";
 import { canEndSessions } from "./auth.js";
 import { dayLabel } from "./days.js";
@@ -767,7 +768,7 @@ export async function settingsPage(ctx: any) {
   // Without OWNER_ATHLETE_ID the owner picks the account to train with here.
   const pick = isOwner && !env.OWNER_ATHLETE_ID;
   const q = url.searchParams;
-  const [choices, plan, use, tabs, body, look, push, before, riders, hook, learn, seen, fresh, received] = await Promise.all([
+  const [choices, plan, use, tabs, body, look, push, before, riders, hook, learn, seen, fresh, received, model] = await Promise.all([
     pick ? ownerChoices(env) : [],
     loadPlan(env),
     claudeKey ? claudeUse(env) : null,
@@ -783,6 +784,7 @@ export async function settingsPage(ctx: any) {
     // A device connected a moment ago shows up: the connections are read again, not taken from the hourly copy.
     owner && athlete && Date.now() - (athlete.at || 0) > 60e3 ? withTimeout(refreshAthlete(env, owner), 2500, "athlete").catch(() => null) : null,
     garminReceived(env, owner, ctx.today).catch(() => null),
+    isOwner ? activeModel(env) : "v1",
   ]);
   const links = (fresh || athlete)?.links || null, devices = deviceList(links, seen);
   const [usage, errors, backups, garminKeys] = isOwner ? await Promise.all([usageRow(env, use, !!claudeKey), errorsRow(env, base, url), backupsRow(env, base), garminKeysRow(env, base, url)]) : [];
@@ -887,6 +889,20 @@ export async function settingsPage(ctx: any) {
       </Group>
       {isOwner ? (
         <Group id="manage" title="Owner" sub="only you see this">
+          <Row id="model" title="Readiness model" value={model.toUpperCase()}>
+            {q.get("model") === "saved" ? <Saved>Readiness model saved.</Saved> : null}
+            {q.get("model") === "retry" ? <p class="flash err">Saved. Refresh Today to update the score.</p> : null}
+            <form method="post" action={`${base}/settings/model`}>
+              <div class="opts">
+                {READINESS_MODELS.map(m => <label class="opt">
+                  <input type="radio" name="model" value={m.id} checked={model === m.id} onchange="this.form.requestSubmit()" />
+                  <span><b>{m.name}</b><small>{m.text}</small></span>
+                </label>)}
+              </div>
+              <p class="note">{MODEL_NOTE}</p>
+              <noscript><button type="submit">Save</button></noscript>
+            </form>
+          </Row>
           {riders}
           {garminKeys}
           {usage}

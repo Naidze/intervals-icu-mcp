@@ -24,7 +24,7 @@ type Snapshot = {
   stress?: { days: [string, number, number][] };
 };
 
-// Experimental comparison only. Never pass this result to the adaptation engine.
+// Calculated alongside V1. Only selectReadiness can activate it for the owner.
 export function readinessV2(snap: Snapshot, form: { ctl?: number; atl?: number },
   activities: Parameters<typeof recoveryDemand>[0], checkin?: { feel?: number; sick?: boolean } | null, manual?: number | null) {
   const { date, sleep, hrv, bb } = snap;
@@ -102,7 +102,7 @@ export function readinessV2(snap: Snapshot, form: { ctl?: number; atl?: number }
   }
   if (checkin?.sick) caps.sick = limits.rest;
   const score = Math.round(clamp(Math.min(raw + adjustment, ...Object.values(caps))));
-  const confidence = weight < 60 || sleep?.score == null || parts.sleep == null || parts.hrv == null ? "low" :
+  const confidence = weight < 60 || parts.recovery == null || sleep?.score == null || parts.sleep == null || parts.hrv == null ? "low" :
     missing.length || stress.length < 3 || (night ? night.wake : bb?.wake) == null || overnight == null || recharge == null ? "medium" : "high";
   return { version: 2, revision: 3, score, parts, missing, confidence, caps, adjustment,
     signals: { baseline, training, lowNights, short, debt, debtNights: balance?.count, recharge, falling, overnight, wakeLevel },

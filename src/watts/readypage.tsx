@@ -659,7 +659,7 @@ export function readyTop({ athlete }: any, plan: any, snap: any, today: string, 
   const asks = asksFirst(r);
   return {
     r, asks, bb: snap?.bb,
-    line: `${day}${when ? ` · ${when}` : ""}`,
+    line: `${day}${when ? ` · ${when}` : ""}${r?.model === "v2" ? " · V2" : r?.model === "fallback" ? " · V1 (limited V2 data)" : ""}`,
     title: asks ? "How are you today?" : r ? BAND_WORD[r.band] : "Readiness",
     lead: asks ? "Say how you slept and feel, and your readiness follows." : snap || !icu || r?.night?.ignored ? readyLead(snap, r) : icuLead(icu),
     reasons: (r?.reasons || []).filter((x: any) => x.delta < 0 || !shown || !IN_ROWS.test(x.text)),

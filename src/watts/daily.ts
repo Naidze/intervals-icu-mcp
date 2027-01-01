@@ -2,6 +2,7 @@
 // Runs when last night's data comes in (the webhook, or the hourly check), when the Today page opens on a new day, after
 // a check-in, and on the scheduled morning check.
 
+import { activeModel, selectReadiness } from "./readiness-model.js";
 import { loadSleepTarget } from "./sleep-debt.js";
 import { intervals } from "../intervals/api.js";
 import { usesGarmin } from "./account.js";
@@ -72,14 +73,14 @@ async function readToday(env: Env, owner: any, today: Day, timed: Timed = (p) =>
   // Garmin (when the rider connected it): Body Battery and sleep score for readiness, and a backup for whatever
   // Intervals.icu leaves out (garminfill.js). HRV and activities are asked for only when they're missing.
   // The Garmin snapshot (garminready.js) feeds the Readiness page and, by default, Garmin-style readiness.
-  const [wellness, acts0, gdays, checkin, snap, apple, sleepTarget] = await Promise.all([
+  const [wellness, acts0, gdays, checkin, snap, apple, sleepTarget, model] = await Promise.all([
     timed(intervals(owner.cred, `/athlete/0/wellness?oldest=${addDays(today, -HRV_DAYS)}&newest=${today}`).catch(() => null), null),
     timed(intervals(owner.cred, `/athlete/0/activities?oldest=${addDays(today, -7)}&newest=${today}`).catch(() => null), null),
     timed(garminDays(env, owner, addDays(today, -28), today).catch(() => null), null),
     getCheckin(env, today),
     garminSnapshot(env, owner, today, (p, f) => timed(p.catch(() => f), f)).catch(() => null),
     loadApple(env),
-    loadSleepTarget(env),
+    loadSleepTarget(env), activeModel(env),
   ]);
   if (snap) await putSnapshot(env, today, snap).catch(() => null);
   const from = addDays(today, -28), all = (Array.isArray(wellness) ? wellness : []).filter((d) => d && d.id <= today).sort((a, b) => String(a.id).localeCompare(String(b.id)));
@@ -123,7 +124,7 @@ async function readToday(env: Env, owner: any, today: Day, timed: Timed = (p) =>
   const own = readiness(days, garmin, checkin, { strength, run, older });
   // Riders with Garmin connected get Garmin-style readiness unless they picked Watts Next's own in Settings.
   const gr = plan?.readinessSource !== "watts" ? garminReadiness(snap, checkin, { skipNight }) : null;
-  const ready = gr ? { ...gr, form: own.form } : own;
+  const standard = gr ? { ...gr, form: own.form } : own;
   // night: what the card shows (left out or not, why, and whether it was the rider's choice or auto-detect).
   const night = leftOut || autoNight || choice === false ? { ignored: leftOut, auto: autoNight, choice } : undefined;
   // slept: last night's sleep has come in (or was left out), so the morning message can go (reminders.ts).
@@ -135,9 +136,10 @@ async function readToday(env: Env, owner: any, today: Day, timed: Timed = (p) =>
   const source = snap ?? icu;
   const shadow = !skipNight && !waitForSleep && source?.date === today
     ? readinessV2(source, last, Array.isArray(acts) ? acts : null, checkin, sleepTarget) : null;
-  const record = { ...(shadow ? { shadow } : {}), date: today, waiting: waitForSleep || undefined, slept, strain: strainOf(days), at: new Date().toISOString(), score: ready.score, band: ready.band, reasons: ready.reasons, form: ready.form, ctl: num1(days[days.length - 1]?.ctl), atl: num1(days[days.length - 1]?.atl), garmin: !!garmin, source: gr ? "garmin" : undefined, sent: (owner.garminLink && !!(snap || gdays)) || undefined, checkin: checkin || null, night, ...(!gr && own.noBody ? { noBody: true } : {}) };
+  const ready = selectReadiness(model, standard, shadow);
+  const record = { ...("model" in ready ? { model: ready.model } : {}), ...(shadow ? { shadow } : {}), date: today, waiting: waitForSleep || undefined, slept, strain: strainOf(days), at: new Date().toISOString(), score: ready.score, band: ready.band, reasons: ready.reasons, form: ready.form, ctl: num1(days[days.length - 1]?.ctl), atl: num1(days[days.length - 1]?.atl), garmin: !!garmin, source: gr ? "garmin" : undefined, sent: (owner.garminLink && !!(snap || gdays)) || undefined, checkin: checkin || null, night, ...(!gr && own.noBody ? { noBody: true } : {}) };
   if (shadow && slept && Array.isArray(acts) && !acts.some(a => String(a?.start_date_local || "").startsWith(today))) {
-    await saveComparison(env, { date: today, at: record.at, source: record.source ?? "watts", score: ready.score, band: ready.band, shadow })
+    await saveComparison(env, { date: today, at: record.at, source: record.source ?? "watts", score: standard.score, band: standard.band, shadow })
       .catch(() => undefined); // A comparison write must never block the training plan.
   }
   return { ready, record, acts, checkin, snap };
@@ -164,7 +166,7 @@ export const readyCheckDue = (plan: Plan | null, today: Day, owner: any = null, 
   !!plan?.readiness && plan.readiness.date === today && !plan.readiness.pending && (garminLeft(plan, owner) || !(now - Date.parse(plan.readiness.checkedAt || plan.readiness.at || "") < READY_CHECK_MS));
 // Today's readiness still goes by Garmin, which isn't there any more: worked out again at once.
 const garminLeft = (plan: Plan, owner: any) => !!owner && !usesGarmin(owner) && !!(plan.readiness.garmin || plan.readiness.source === "garmin");
-const readySig = (r: any) => JSON.stringify([r?.score, r?.band, (r?.reasons || []).map((x: any) => x.text), r?.night || null, !!r?.noBody, !!r?.slept, r?.strain || null]);
+const readySig = (r: any) => JSON.stringify([r?.model, r?.score, r?.band, (r?.reasons || []).map((x: any) => x.text), r?.night || null, !!r?.noBody, !!r?.slept, r?.strain || null]);
 // Returns whether readiness changed, and the Garmin snapshot it read (null when it wasn't time to check again).
 export async function checkReadiness(env: Env, owner: any, today: Day): Promise<{ changed: boolean; snap: any }> {
   const plan = await loadPlan(env);
@@ -180,11 +182,11 @@ export async function checkReadiness(env: Env, owner: any, today: Day): Promise<
 
 // Refresh, first part (the rider waits for it): today's readiness from the latest data, saved straight away and
 // marked pending; runDaily then finishes in the background (adjustments and the coach's note).
-export async function refreshReadiness(env: Env, owner: any, today: Day) {
+export async function refreshReadiness(env: Env, owner: any, today: Day, pending = true) {
   const plan = await loadPlan(env);
   if (!plan || !owner) return plan;
   const { record } = await readToday(env, owner, today, timer(8000), plan);
-  plan.readiness = record.waiting ? { waitingOn: today, at: record.at, pending: true } : { ...record, by: plan.readiness?.date === today ? plan.readiness.by : undefined, pending: true };
+  plan.readiness = record.waiting ? { waitingOn: today, at: record.at, pending } : { ...record, by: plan.readiness?.date === today ? plan.readiness.by : undefined, pending };
   await savePlan(env, plan, { background: true });
   return plan;
 }

@@ -2289,6 +2289,21 @@ assert(!allSessions(p1).some((s) => s.date === tday && s.status === "skipped" &&
 assert(p1.adaptedOn === tday && p1.readiness.band === "rest" && html.includes("Recover today") && html.includes("HRV 44 ms"), "opening Today runs the daily update and shows readiness with reasons");
 assert(p1.readiness.shadow?.version === 2 && p1.readiness.shadow.confidence === "low", "incomplete recovery data gets a separate low-confidence shadow score");
 assert(JSON.parse(store.get("watts:comparison:" + tday)).shadow.score === p1.readiness.shadow.score, "the first pre-activity pair is kept separately");
+{
+  const flipModel = model => post("/watts-next/settings/model", {model});
+  const stored = () => JSON.parse(store.get("watts:plan")).readiness;
+  await flipModel("v2");
+  assert(stored().model === "fallback" && stored().score === p1.readiness.score, "low confidence keeps V1 when the owner selects V2");
+  MOCKW.at(-1).sleepScore = 52;
+  await flipModel("v2");
+  const trial = stored();
+  assert(trial.model === "v2" && trial.score === trial.shadow.score && !trial.pending, "V2 is active immediately without a pending calendar update");
+  assert((await flipModel("invalid")).status === 400 && stored().model === "v2", "unknown model rejected");
+  delete MOCKW.at(-1).sleepScore;
+  await flipModel("v1");
+  assert(!stored().model && stored().score === p1.readiness.score, "switching back restores the standard score");
+  assert(JSON.parse(store.get("watts:comparison:" + tday)).score === p1.readiness.score, "switches preserve the first V1 comparison");
+}
 const todays1 = allSessions(p1).find((s) => s.date === tday);
 // A rest-band day takes today's ride off (a rest day); otherwise it is eased to an easy one.
 assert(!todays1 || todays1.status === "skipped" || !isHardId(todays1.workoutId), "today's ride is easy or off on a bad day");
@@ -3529,6 +3544,8 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
     const { wattsLink } = await import("./src/bridge/watts.js");
     const envD = D1.wrap(env), page = async (p) => (await req("/watts-next" + p)).text(), shared = "watts:garmin-off";
     const flip = async (to, who = ownerCookie) => { cookie = who; const x = await post("/watts-next/settings/garminkeys", { to }); cookie = riderCookie; return x; };
+    cookie = riderCookie;
+    assert((await post("/watts-next/settings/model", {model:"v2"})).status === 403 && !(await page("/settings")).includes('id="model"'), "riders cannot see or change the readiness model");
     await flip("off", riderCookie);
     assert(!store.has(shared) && !(await page("/settings")).includes('id="garminkeys"'), "a rider can't use the owner's Garmin switch");
     const bar = async () => { const h = await page("/settings"), ids = [...h.match(/id="setnav"[\s\S]*?<\/nav>/)[0].matchAll(/href="#(\w+)"/g)].map((x) => x[1]); return [ids, [...h.matchAll(/<section class="setgrp" id="(\w+)"/g)].map((x) => x[1])]; };
