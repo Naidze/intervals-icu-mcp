@@ -24,7 +24,7 @@ type Snapshot = {
   stress?: { days: [string, number, number][] };
 };
 
-// Calculated alongside V1. Only selectReadiness can activate it for the owner.
+// Calculated alongside V1. selectReadiness keeps V1 when confidence is low.
 export function readinessV2(snap: Snapshot, form: { ctl?: number; atl?: number },
   activities: Parameters<typeof recoveryDemand>[0], checkin?: { feel?: number; sick?: boolean } | null, manual?: number | null) {
   const { date, sleep, hrv, bb } = snap;

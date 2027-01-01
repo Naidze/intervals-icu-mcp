@@ -785,7 +785,7 @@ export async function settingsPage(ctx: any) {
     // A device connected a moment ago shows up: the connections are read again, not taken from the hourly copy.
     owner && athlete && Date.now() - (athlete.at || 0) > 60e3 ? withTimeout(refreshAthlete(env, owner), 2500, "athlete").catch(() => null) : null,
     garminReceived(env, owner, ctx.today).catch(() => null),
-    isOwner ? activeModel(env) : "v1", isOwner ? env.USERS.get(watchKey(ctx.today)) : null,
+    isOwner ? activeModel(env) : "v2", isOwner ? env.USERS.get(watchKey(ctx.today)) : null,
   ]);
   const links = (fresh || athlete)?.links || null, devices = deviceList(links, seen);
   const [usage, errors, backups, garminKeys] = isOwner ? await Promise.all([usageRow(env, use, !!claudeKey), errorsRow(env, base, url), backupsRow(env, base), garminKeysRow(env, base, url)]) : [];

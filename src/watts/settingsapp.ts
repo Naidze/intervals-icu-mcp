@@ -235,7 +235,7 @@ export async function settingsData(ctx: any, sid: string | null, q: URLSearchPar
     isOwner && webhookReady(env) ? Promise.all([webhookLink(env), env.USERS.get("watts:webhook:last")]).catch(() => null) : null,
     loadLearn(env),
     ios ? loadApple(env) : null,
-    savedTabs(env), isOwner ? activeModel(env) : "v1", isOwner ? env.USERS.get(watchKey(ctx.today)) : null,
+    savedTabs(env), isOwner ? activeModel(env) : "v2", isOwner ? env.USERS.get(watchKey(ctx.today)) : null,
   ]);
   const lessons = lessonsOn(learn);
   const v = settingValues({ ...ctx, plan, body, look }), links = (fresh || athlete)?.links || null, list = deviceList(links, seen), said = saidOf(q, athlete);

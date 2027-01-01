@@ -143,7 +143,9 @@ assert.equal(card.inside[0].text,"Tonight · 8h 15m");
 
 import { activeModel, selectReadiness } from "./src/watts/readiness-model.js";
 const standard = {score:65,band:"go",reasons:[],form:-10};
-assert.equal(await activeModel({USERS:{scope:"watts:u:test:",get:async()=>"v2"}}),"v1");
+assert.equal(await activeModel({USERS:{scope:"watts:u:test:",get:async()=>"v1"}}),"v2");
+assert.equal(await activeModel({USERS:{get:async()=>null}}),"v2");
+assert.equal(await activeModel({USERS:{get:async()=>"v1"}}),"v1");
 assert.equal(selectReadiness("v1",standard,result),standard);
 assert.equal(selectReadiness("v2",standard,null).model,"fallback");
 const selected = selectReadiness("v2",standard,result);

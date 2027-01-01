@@ -3,16 +3,16 @@ import type { readinessV2 } from "./readiness-v2.js";
 
 export const MODEL_KEY = "watts:readiness-model";
 export const READINESS_MODELS = [
-  { id: "v1", name: "V1 · Standard", text: "Use your usual readiness score." },
-  { id: "v2", name: "V2 · Experimental", text: "Include recovery time, sleep debt and recent trends. V1 takes over when confidence is low." },
+  { id: "v1", name: "V1 · Classic", text: "Use the previous readiness model." },
+  { id: "v2", name: "V2 · Default", text: "Include recovery time, sleep debt and recent trends. V1 takes over when confidence is low." },
 ] as const;
-export const MODEL_NOTE = "Only your score changes now. Your next training review uses this choice. Existing calendar entries stay in place.";
+export const MODEL_NOTE = "This setting changes only your own score. Your next training review uses this choice. Existing calendar entries stay in place.";
 
 // The owner has the original unprefixed store. Rider requests and scheduled
-// jobs use scopedKV. Never opt a rider into the owner's experiment.
+// jobs use scopedKV. The owner's personal override never applies to other riders.
 export async function activeModel(env: Env) {
-  if ((env.USERS as any).scope) return "v1";
-  return (await env.USERS.get(MODEL_KEY).catch(() => null)) === "v2" ? "v2" : "v1";
+  if ((env.USERS as any).scope) return "v2";
+  return (await env.USERS.get(MODEL_KEY).catch(() => null)) === "v1" ? "v1" : "v2";
 }
 
 type Result = ReturnType<typeof readinessV2>;
