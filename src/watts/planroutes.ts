@@ -38,10 +38,10 @@ import { usesGarmin } from "./account.js";
 import { getSnapshot, getTE } from "./garminready.js";
 import { dayAction, dayPage } from "./daypages.js";
 import { dayCard, sharePage } from "./share.js";
-import { DATE_RE } from "../util.js";
+import { redirect, DATE_RE } from "../util.js";
 import { checkYears, loadYears, pastYearsPage, yearPage, yearStory, yearsDue } from "./year.js";
 import { changeFocus, profilePage } from "./profilepage.js";
-import { redirect, type Visit } from "./visit.js";
+import { type Visit } from "./visit.js";
 
 /** What a setup form starts from. first: a first plan or first suggestions, filled in from the last 90 days on Intervals.icu. */
 export async function setupAsks(ctx: any, first: boolean, today: string) {

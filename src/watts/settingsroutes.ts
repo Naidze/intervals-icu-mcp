@@ -40,7 +40,8 @@ import { addDevice, dropDevices, loadPush, sendAll, validSub } from "./push.js";
 import { TEST, kindsOn, saveKinds } from "./pushdata.js";
 import { keyPage } from "./setup.js";
 import { checkClaudeKey, setOwnerClaudeKey } from "./claude.js";
-import { redirect, type Visit } from "./visit.js";
+import { type Visit } from "./visit.js";
+import { redirect } from "../util.js";
 
 export async function settingsRoutes({
   request,

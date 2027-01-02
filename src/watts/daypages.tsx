@@ -54,8 +54,8 @@ import { noNumbers } from "./wear.js";
 import { ZonesFold } from "./zonescard.js";
 import { scoreClass, scoreText } from "./score.js";
 import { Fold, Hero, HeroStats, WorkoutFolds } from "./pageparts.js";
+import { redirect } from "../util.js";
 
-const redirect = (to: string) => new Response(null, { status: 303, headers: { location: to } });
 export const STATUS = { planned: "Planned", done: "Done", missed: "Missed", skipped: "Skipped" };
 
 function AltList({

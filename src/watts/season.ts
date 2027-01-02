@@ -2,16 +2,15 @@
 // real one when the rider applies it. Rules only (no AI), so what the page shows is exactly what Apply does.
 // Pure functions (no I/O); the page and its form handlers are in seasonpage.tsx.
 
-import { daysBetween } from "./days.js";
+import { weekday, daysBetween } from "./days.js";
 import { addDays } from "../util.js";
 import { ease, isHard, strengthNear } from "./adapt.js";
-import { allSessions, carryEvents, daysOfWeek, weekOf } from "./planweeks.js";
+import { isAway, allSessions, carryEvents, daysOfWeek, weekOf } from "./planweeks.js";
 import { mondayOf, rebuildWeek, weekLoad, weekTime } from "./plan.js";
 import { isRunGoal } from "./methods.js";
 import { workoutById } from "./workouts.js";
 import type { Day, Plan, Session, Week } from "../types.js";
 
-const isoDow = (day: Day) => ((new Date(day + "T12:00:00Z").getUTCDay() + 6) % 7) + 1;
 const clone = <T>(x: T): T => JSON.parse(JSON.stringify(x));
 
 // ---- fitness to race day ----
@@ -70,7 +69,7 @@ export const usualHours = (plan: Plan) => usualMinutes(plan.days) / 60;
 /** Weekdays without a ride in the usual week. */
 export const freeDows = (plan: Plan) => [1, 2, 3, 4, 5, 6, 7].filter((d) => !(plan.days[d] >= 30));
 // Changes to the usual week start on a Monday: the week under way stays as it is.
-const nextWeekStart = (today: Day) => (isoDow(today) === 1 ? today : addDays(mondayOf(today), 7));
+const nextWeekStart = (today: Day) => (weekday(today) === 1 ? today : addDays(mondayOf(today), 7));
 
 // "Skip this week": from today (tomorrow once today's ride is done) to Sunday; next week when nothing is left in this one.
 export function skipRange(plan: Plan, today: Day): { from: Day; to: Day; next: boolean } {
@@ -143,12 +142,11 @@ export function scaleDays(days: Record<string, number>, hours: number): Record<s
 // plan.timeOff: [{ from, to }], the days the rider is away. The weeks themselves carry it in week.days (no time on
 // those days), so the daily adjustments and the coach leave them alone; the list is for showing it, for rebuilding
 // the plan around it (keepTimeOff) and for cancelling it.
-const inOff = (plan: Plan, d: Day) => (plan.timeOff || []).some((o) => d >= o.from && d <= o.to);
 export const isTimeOff = (plan: Plan, d: Day) =>
-  inOff(plan, d) && !allSessions(plan).some((s) => s.date === d && s.status !== "skipped");
+  isAway(plan, d) && !allSessions(plan).some((s) => s.date === d && s.status !== "skipped");
 const overlaps = (w: Week, o: { from: Day; to: Day }) => w.start <= o.to && addDays(w.start, 6) >= o.from;
 const minusOff = (plan: Plan, w: Week, days: Record<string, number>) =>
-  Object.fromEntries(Object.entries(days).filter(([d]) => !inOff(plan, addDays(w.start, Number(d) - 1))));
+  Object.fromEntries(Object.entries(days).filter(([d]) => !isAway(plan, addDays(w.start, Number(d) - 1))));
 
 // Rebuild one week from `from` on with this riding time. One-off strength days stay without a ride.
 function refit(plan: Plan, w: Week, days: Record<string, number>, from: Day) {

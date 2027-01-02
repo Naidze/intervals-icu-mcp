@@ -27,7 +27,7 @@ import { exerciseById } from "./exercises.js";
 import { canRecord, cleanLog, loadWeights, recordGym, saveWeights } from "./gymlog.js";
 import { loadPlan, savePlan, syncPlan } from "./sync.js";
 import { followPage } from "./gymfollow.js";
-import { DATE_RE, addDays } from "../util.js";
+import { redirect, DATE_RE, addDays } from "../util.js";
 import { workoutById } from "./workouts.js";
 import { localDay } from "./visit.js";
 import type { Env, Plan, Workout } from "../types.js";
@@ -35,7 +35,7 @@ import { SPORTS, sportOf } from "./sport.js";
 import { intervals } from "../intervals/api.js";
 import { weekOf } from "./planweeks.js";
 import { logChanges } from "./adapt.js";
-import { redirect, type Visit } from "./visit.js";
+import { type Visit } from "./visit.js";
 
 export async function workoutRoutes({
   request,

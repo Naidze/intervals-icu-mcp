@@ -15,6 +15,7 @@ import {
 import { allSessions } from "./planweeks.js";
 import { powerBests, powerCurves } from "./powerbests.js";
 import { withTimeout } from "./timeout.js";
+import { dayLabel } from "./days.js";
 
 export type DebriefData = { highlights?: string[]; d: DebriefT; cmp: Compare | null } | null;
 
@@ -79,14 +80,6 @@ const TROPHY =
 export const debriefPins = (data: DebriefData) =>
   (data?.d.moments || []).map((m, i) => ({ seg: m.seg, at: m.at, n: i + 1, tone: m.tone }));
 
-const day = (d: Day) =>
-  new Date(d + "T12:00:00Z").toLocaleDateString("en-GB", {
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-    timeZone: "UTC",
-  });
-
 // Many short reps are shown in groups ("Reps 1–5") with their average, so the list stays at a glance.
 const MAX_ROWS = 6;
 function rows(reps: Rep[]) {
@@ -136,7 +129,7 @@ export const debriefLines = ({ d, cmp, highlights }: NonNullable<DebriefData>, d
   reps: repLines(d),
   last: cmp && {
     title: `Against ${cmp.same ? "the last time you did it" : "your last ride like it"}`,
-    text: `${cmp.same ? "" : `${cmp.name}, `}${day(cmp.date)}`,
+    text: `${cmp.same ? "" : `${cmp.name}, `}${dayLabel(cmp.date)}`,
     rows: cmp.rows.map(([name, value, better]) => ({ name, value, better: !!better })),
   },
   tip: d.tip,
@@ -170,7 +163,7 @@ export function Reps({ d }: { d: DebriefT }) {
 
 /** The coach page with a question about this ride filled in. */
 const askText = (date: Day) =>
-  `Let's talk about my ride on ${day(date)}. What went well, and what should I do differently next time?`;
+  `Let's talk about my ride on ${dayLabel(date)}. What went well, and what should I do differently next time?`;
 export const askHref = (base: string, date: Day) => `${base}/coach?ask=${encodeURIComponent(askText(date))}`;
 
 // short: the moments, the ride before and the tip; the day page has the reps and Ask in rows of their own.

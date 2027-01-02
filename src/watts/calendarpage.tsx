@@ -2,7 +2,7 @@
 // Intervals.icu calendar (sent from the library, by another app or added there) can be moved, changed or deleted here.
 
 import { intervals } from "../intervals/api.js";
-import { DATE_RE, addDays, hm } from "../util.js";
+import { redirect, DATE_RE, addDays, hm } from "../util.js";
 import type { Day, Env, Plan } from "../types.js";
 import type { CalendarData } from "./apptypes.js";
 import { dayLabel, daysBetween } from "./days.js";
@@ -14,7 +14,6 @@ import { allSessions } from "./planweeks.js";
 import { SportIcon, signOf, type SportSign } from "./sporticon.js";
 import { loadSuggest, saveSuggest } from "./suggest.js";
 import { loadPlan } from "./sync.js";
-import { redirect } from "./visit.js";
 import { NeedOwner } from "./workoutpages.js";
 
 const MONTHS = 12; // this month and the next 11

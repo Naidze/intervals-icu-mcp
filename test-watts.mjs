@@ -15338,6 +15338,7 @@ const testEnv = env;
 // --- notifications (push.ts, notify.ts) ---
 {
   const push = await import("./src/watts/push.js");
+  const { b64url } = await import("./src/util.js");
   const tell = await import("./src/watts/notify.js");
   const { readFileSync } = await import("node:fs");
   const u = push.unb64url;
@@ -15345,8 +15346,8 @@ const testEnv = env;
   const jwk = (pub, d) => ({
     kty: "EC",
     crv: "P-256",
-    x: push.b64url(u(pub).slice(1, 33)),
-    y: push.b64url(u(pub).slice(33)),
+    x: b64url(u(pub).slice(1, 33)),
+    y: b64url(u(pub).slice(33)),
     ...(d ? { d } : {}),
   });
   const ec = (j, use) => crypto.subtle.importKey("jwk", j, { name: "ECDH", namedCurve: "P-256" }, true, use);
@@ -15364,7 +15365,7 @@ const testEnv = env;
     { pair, salt: u("DGv6ra1nlYgDCS1FRnbzlw") },
   );
   assert(
-    push.b64url(body) ===
+    b64url(body) ===
       "DGv6ra1nlYgDCS1FRnbzlwAAEABBBP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A_yl95bQpu6cVPTpK4Mqgkf1CXztLVBSt2Ks3oZwbuwXPXLWyouBWLVWGNWQexSgSxsj_Qulcy4a-fN",
     "push: encrypts exactly as the RFC 8291 example",
   );

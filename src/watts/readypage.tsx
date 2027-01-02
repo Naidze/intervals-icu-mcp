@@ -20,18 +20,12 @@ import { type Child } from "../jsx.js";
 import { GarminSkeleton } from "./skeleton.js";
 import { appleWords } from "./apple.js";
 import { NoBody, asksFirst, bodyIn, noNights } from "./wear.js";
+import { daysBetween, dayLabel } from "./days.js";
 
 const r1 = (n: number) => Math.round(n * 10) / 10;
 export const hm = (m: number) => `${Math.floor(m / 60)}h ${String(Math.round(m % 60)).padStart(2, "0")}m`;
 /** "55m", "2h 30m". */
 const hmShort = (m: number) => (m < 60 ? `${Math.round(m)}m` : hm(m));
-export const dShort = (d: string) =>
-  new Date(d + "T12:00:00Z").toLocaleDateString("en-GB", {
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-    timeZone: "UTC",
-  });
 const clockAt = (ms: number) => new Date(ms).toISOString().slice(11, 16);
 const cap = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1).toLowerCase() : "");
 
@@ -41,8 +35,6 @@ export const stressWord = (v: number | null | undefined) =>
 const hrvSub = (h: any) =>
   `${cap(hrvVerdict(h)?.text || "") || "Too few nights to compare"}${h.week ? `, average ${h.week}` : ""}`;
 // Days from a to b (YYYY-MM-DD).
-const dayGap = (a: string, b: string) =>
-  Math.round((Date.parse(b + "T12:00:00Z") - Date.parse(a + "T12:00:00Z")) / 864e5);
 // One value per day for the n days up to `to`, null where there's no row: [[date, value, ...]] by date, so missing
 // days stay empty in the small graphs instead of the nights either side sitting next to each other.
 export const byDay = (rows: any[], to: string, n = 14, k = 1) => {
@@ -70,7 +62,7 @@ export function sparkLines(vals: (number | null)[]) {
 export const linePieces = <P extends { d: string }>(pts: P[]) => {
   const out: P[][] = [];
   pts.forEach((p, i) => {
-    if (!i || dayGap(pts[i - 1].d, p.d) > 2) out.push([]);
+    if (!i || daysBetween(pts[i - 1].d, p.d) > 2) out.push([]);
     out[out.length - 1].push(p);
   });
   return out;
@@ -442,8 +434,8 @@ const Chart = ({
 );
 const Ends = ({ from, to }: { from: string; to: string }) => (
   <div class="chx" aria-hidden="true">
-    <span>{dShort(from)}</span>
-    <span>{dShort(to)}</span>
+    <span>{dayLabel(from)}</span>
+    <span>{dayLabel(to)}</span>
   </div>
 );
 // A zero-length line with round ends: a dot that stays round when the drawing stretches.
@@ -494,7 +486,7 @@ export function sleepWeek(nights: any[], to: string) {
       return {
         d,
         mid,
-        day: dShort(d).slice(0, 2),
+        day: dayLabel(d).slice(0, 2),
         parts: !x
           ? []
           : !staged(x)
@@ -503,7 +495,7 @@ export function sleepWeek(nights: any[], to: string) {
         hover: x
           ? {
               x: mid,
-              t: dShort(d),
+              t: dayLabel(d),
               r: [
                 ["Score", x.score == null ? "–" : String(x.score), "z3"],
                 ["Asleep", hm(staged(x) ? x.deep + x.light + x.rem : inBed(x)), "z1"],
@@ -600,15 +592,15 @@ export function lineFrame(
     n = rows.length;
   const end = to && to > rows[n - 1][0] ? to : rows[n - 1][0];
   const start = to ? [rows[0][0], addDays(end, 1 - days)].sort()[0] : rows[0][0];
-  const span = Math.max(1, dayGap(start, end));
+  const span = Math.max(1, daysBetween(start, end));
   // A little room on every side, so the outer dots aren't cut off.
-  const x = (d: string) => (5 + (n > 1 || to ? dayGap(start, d) / span : 0.5) * (W - 10)) / W,
+  const x = (d: string) => (5 + (n > 1 || to ? daysBetween(start, d) / span : 0.5) * (W - 10)) / W,
     y = (v: number) => (6 + ((v - lo) / (hi - lo)) * 88) / 100;
   // The range from half a day before its first night to half a day after its last. A week without a night breaks it.
   const half = (0.5 * (W - 10)) / W / span,
     runs: any[][] = [];
   ranged.forEach((r, i) => {
-    if (!i || dayGap(ranged[i - 1][0], r[0]) > 7) runs.push([]);
+    if (!i || daysBetween(ranged[i - 1][0], r[0]) > 7) runs.push([]);
     runs[runs.length - 1].push(r);
   });
   const bands = !band
@@ -636,7 +628,7 @@ export function lineFrame(
     now: rows[n - 1][1] == null ? null : { x: x(rows[n - 1][0]), y: y(rows[n - 1][1]) },
     hover: rows.map((r) => ({
       x: x(r[0]),
-      t: dShort(r[0]),
+      t: dayLabel(r[0]),
       r: [
         [name, r[1] == null ? "–" : `${Math.round(r[1])}${unit}`, "z3"],
         ...(avgName && r[2] != null ? [[avgName, `${Math.round(r[2])}${unit}`, "z1"]] : []),
@@ -683,13 +675,13 @@ function LineChart({ rows, cls = "", ...o }: { rows: any[] } & LineOpts) {
 /** One slot per calendar day (first day to `to`), so days without stress data stay empty. Places from 0 to 1. */
 export function stressFrame(days: any[], to = "") {
   const end = to && to > days[days.length - 1][0] ? to : days[days.length - 1][0],
-    n = dayGap(days[0][0], end) + 1;
+    n = daysBetween(days[0][0], end) + 1;
   const max = Math.max(40, ...days.flatMap((d) => [d[1], d[2]])),
     y = (v: number) => ((v / max) * 96) / 100;
   // The first bar starts at the left edge and the last one ends at the right edge.
   const width = Math.min(18, (W / n) * 0.6) / W,
     gap = n > 1 ? (1 - width * n) / (n - 1) : 0;
-  const left = (d: string) => dayGap(days[0][0], d) * (width + gap),
+  const left = (d: string) => daysBetween(days[0][0], d) * (width + gap),
     mid = (d: string) => left(d) + width / 2;
   return {
     width,
@@ -699,7 +691,7 @@ export function stressFrame(days: any[], to = "") {
     line: linePieces(days.map((d) => ({ d: d[0] as string, x: mid(d[0]), y: y(d[2]) }))),
     hover: days.map((d) => ({
       x: mid(d[0]),
-      t: dShort(d[0]),
+      t: dayLabel(d[0]),
       r: [
         ["Day average", String(d[1]), "z2"],
         ["3-day average", String(Math.round(d[2])), "z1"],
@@ -797,7 +789,7 @@ export interface ReadyRow extends Pick<Stat, "id" | "v" | "u" | "t" | "g" | "lin
   stages?: any;
 }
 
-const lastOn = (d: string) => `Last on ${dShort(d)}`;
+const lastOn = (d: string) => `Last on ${dayLabel(d)}`;
 /** Value, unit and dot as in Today's grid; an old night's number isn't today's, so the row says when it was. */
 const rowsFrom = (stats: Stat[]) => {
   const cell = Object.fromEntries(stats.map((x) => [x.id, x]));
@@ -847,12 +839,12 @@ const band = (h: any): LineOpts => ({
 export function debtFrame({ days, status }: DebtTrend, baseline: number) {
   const from = days[0].d,
     to = days[days.length - 1].d,
-    span = dayGap(from, to) * 1440;
+    span = daysBetween(from, to) * 1440;
   const most = Math.max(120, ...days.map((x) => x.debt)),
     step = most > 480 ? 4 : most > 240 ? 2 : 1,
     top = Math.ceil(most / 60 / step) * step;
   // In minutes, as smooth() wants them. A little room at both ends and above, so today's dot isn't cut off.
-  const at = (d: string) => dayGap(from, d) * 1440,
+  const at = (d: string) => daysBetween(from, d) * 1440,
     x = (m: number) => 0.017 + (m / span) * 0.966,
     y = (m: number) => (m / 60 / top) * 0.95;
   const last = days[days.length - 1];
@@ -867,7 +859,7 @@ export function debtFrame({ days, status }: DebtTrend, baseline: number) {
     now: { x: x(at(last.d)), y: y(last.debt) },
     hover: days.map((p) => ({
       x: x(at(p.d)),
-      t: dShort(p.d),
+      t: dayLabel(p.d),
       r: [
         ["Sleep debt", hmShort(p.debt), "z2"],
         ...(p.slept == null

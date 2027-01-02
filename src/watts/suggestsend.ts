@@ -2,7 +2,7 @@
 
 import { withTimeout } from "./timeout.js";
 import { intervals } from "../intervals/api.js";
-import { addDays } from "../util.js";
+import { redirect, addDays } from "../util.js";
 import {
   gymInstead,
   gymToday,
@@ -21,7 +21,6 @@ import { aboutFor, exportBy, toIntervalsText, workoutById } from "./workouts.js"
 import { SPORTS, sportOf } from "./sport.js";
 import { thrAt, type Place } from "./place.js";
 import { markStep } from "./firststeps.js";
-import { redirect } from "./visit.js";
 
 // ---------- daily suggestions (suggest.ts) ----------
 // The last 90 days of activities, read once for the setup forms. Null when there's too little or the read fails.

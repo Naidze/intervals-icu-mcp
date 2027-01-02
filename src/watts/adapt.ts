@@ -1,7 +1,7 @@
 // Adapting the plan to the rider: readiness from recovery data, completed and missed rides, and how hard rides felt.
 // Pure functions (no I/O). Each one mutates the plan and returns a list of human-readable changes.
 
-import { addDays } from "../util.js";
+import { num, addDays } from "../util.js";
 import { allSessions, minutesOn } from "./planweeks.js";
 import { pickWorkout } from "./plan.js";
 import { activityIs, sportOf } from "./sport.js";
@@ -9,8 +9,8 @@ import { libraryFor, workoutById } from "./workouts.js";
 import { LIMITS } from "./methods.js";
 import { zonesOf } from "./zones.js";
 import type { Day, Plan, Session } from "../types.js";
+import { weekday } from "./days.js";
 
-const num = (v: number) => (typeof v === "number" && isFinite(v) ? v : null);
 const avg = (xs: any) => (xs.length ? xs.reduce((a: any, b: any) => a + b, 0) / xs.length : null);
 export const isHard = (s: Session) => {
   const w = workoutById(s.workoutId);
@@ -740,16 +740,15 @@ export function logChanges(plan: Plan, changes: any, at: string) {
 // Strength days: ISO weekdays in plan.strength (every week), plus one-off dates in plan.strengthDates
 // ({ "YYYY-MM-DD": { ride } }, made from a single day; ride is what was planned there, to bring back).
 // plan.strengthOff ({ "YYYY-MM-DD": true }) skips one weekly strength day: that date is a normal day.
-const isoDow = (day: Day) => ((new Date(day + "T12:00:00Z").getUTCDay() + 6) % 7) + 1;
 // One that Watts Next plans (plan.gymAuto) is off on a day to rest, and from two days before the event.
 const isAutoOff = (plan: Plan, day: Day) =>
-  !!plan.gymAuto?.days?.includes(isoDow(day)) &&
+  !!plan.gymAuto?.days?.includes(weekday(day)) &&
   (plan.gymRest === day || (plan.goal.type === "event" && day >= addDays(plan.goal.date!, -2)));
 export const isWeeklyStrength = (plan: Plan, day: Day) =>
-  (plan.strength || []).includes(isoDow(day)) && !plan.strengthOff?.[day] && !isAutoOff(plan, day);
+  (plan.strength || []).includes(weekday(day)) && !plan.strengthOff?.[day] && !isAutoOff(plan, day);
 // A weekly strength weekday the rider skipped this once.
 export const isStrengthSkipped = (plan: Plan, day: Day) =>
-  !!plan.strengthOff?.[day] && (plan.strength || []).includes(isoDow(day));
+  !!plan.strengthOff?.[day] && (plan.strength || []).includes(weekday(day));
 export const isStrengthDay = (plan: Plan, day: Day) => isWeeklyStrength(plan, day) || !!plan.strengthDates?.[day];
 // A strength day, or the day after one.
 export const strengthNear = (plan: Plan, day: Day) => isStrengthDay(plan, day) || isStrengthDay(plan, addDays(day, -1));
