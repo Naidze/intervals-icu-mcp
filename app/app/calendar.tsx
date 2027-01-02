@@ -50,8 +50,7 @@ export default function Calendar({
     [moving, setMoving] = useState<Item | null>(null), // its new day is tapped next
     [pulled, setPulled] = useState(false),
     scroll = useRef<ScrollViewInstance>(null),
-    page = useRef<ViewInstance>(null),
-    form = useRef<ViewInstance>(null);
+    arrive = useRef(false);
   const d = data?.state === "plan" ? data : null,
     day = d ? (within(d, turned) ? turned : d.today) : "",
     there = !!d && (day.slice(0, 7) >= d.today.slice(0, 7) || day.slice(0, 7) === d.month), // an earlier month comes by itself
@@ -61,13 +60,15 @@ export default function Calendar({
     setOpen("");
     turn(to.slice(0, 7));
   };
-  // Tapped in the calendar: what to change shows under it.
+  // Tapped in the calendar: what to change shows under it. Once it's laid out, the page goes there.
   const show = (id: string) => {
+    arrive.current = id !== open;
     setOpen(id);
-    setTimeout(() => {
-      if (page.current)
-        form.current?.measureLayout(page.current, (_x, y) => scroll.current?.scrollTo({ y, animated: true }));
-    }, 60);
+  };
+  const arrived = (y: number) => {
+    if (!arrive.current) return;
+    arrive.current = false;
+    setTimeout(() => scroll.current?.scrollTo({ y: y + 8, animated: true }), 300); // the sheet is gone by then
   };
   const pull = async () => {
     setPulled(true);
@@ -113,7 +114,7 @@ export default function Calendar({
             refreshControl={<RefreshControl refreshing={pulled} onRefresh={pull} tintColor={t.muted} />}
           >
             {d ? (
-              <View ref={page} collapsable={false}>
+              <View>
                 <T kind="title" accessibilityRole="header" style={{ marginBottom: 12 }}>
                   Calendar
                 </T>
@@ -153,7 +154,7 @@ export default function Calendar({
                   {view === "month" || view === "two" ? d.hint : d.plus}
                 </T>
                 {edited ? (
-                  <View ref={form} collapsable={false} style={{ marginTop: 24 }}>
+                  <View onLayout={(e) => arrived(e.nativeEvent.layout.y)} style={{ marginTop: 24 }}>
                     <Change
                       key={edited.id}
                       w={edited}
