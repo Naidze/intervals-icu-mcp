@@ -42,7 +42,6 @@ assert.equal(remaining([{}]), null);
 console.log("Readiness V2 shadow replay passed", result.score);
 
 import { nightSignals } from "./src/watts/garminsent.js";
-import { saveComparison } from "./src/watts/readiness-history.js";
 const rows = [[d(2), 50, 55, 53, 93], [d(3), 49, 54, 53, 93]];
 const sustained = score({hrv:{...snap.hrv, nights: rows}});
 assert.equal(sustained.signals.lowNights, 3);
@@ -67,17 +66,6 @@ const trend = score({recoveryNights});
 assert.ok(trend.signals.falling && trend.parts.battery < result.parts.battery);
 assert.ok(trend.parts.stress < result.parts.stress);
 assert.equal(score({recoveryNights:recoveryNights.slice(1)}).signals.falling,false);
-const saved = new Map();
-const env = {USERS:{get:async k=>saved.get(k),put:async(k,v,opts)=>{
-  assert.equal(opts.expirationTtl,60*86400);
-  saved.set(k,v);
-}}};
-const pair = {date,at:"08:00",source:"garmin",shadow:trend};
-await saveComparison(env,pair);
-await saveComparison(env,{...pair,shadow:result});
-await saveComparison(env,{...pair,date:d(5)});
-assert.equal(saved.size,2);
-assert.equal(JSON.parse(saved.get("watts:comparison:"+date)).shadow.score,trend.score);
 console.log("Readiness trends and history passed");
 
 import { sleepDebt } from "./src/watts/sleep-debt.js";
@@ -150,26 +138,7 @@ assert.equal(sparse.confidence,"low");
 assert.equal(verdict(readinessV2({date}, {}, null,{sick:true})).band,"rest");
 assert.equal(verdict(readinessV2({date}, {}, null,{feel:1})).band,"rest");
 assert.ok(readinessV2({date,sleep:{lastNight:true,score:100,nights:[]}}, {}, null).score < 80);
-import { breakdown, readinessLevel, summarize, review } from "./src/watts/readiness-review.js";
-import { addDays } from "./src/util.js";
+import { readinessLevel } from "./src/watts/readiness-model.js";
 assert.equal(new Set([0,25,45,55,65,85].map(readinessLevel)).size,6);
-assert.equal(breakdown({shadow:trend}),null);
-assert.match(breakdown({model:"v2",shadow:sparse}).notes.join(" "),/Limited data baseline/);
-assert.ok(breakdown({model:"v2",shadow:result}).notes.some(x=>x.includes("maximum 59")));
-const trialRows = Array.from({length:60},(_,i)=>({
-  date:addDays(date,i-59),pair:[0,32,53,55,59].includes(i)?{...pair,usedCheckin:i!==59,shadow:{...trend,confidence:"medium",score:55}}:null,
-  watch:i===59?43:null,check:{feel:1}
-}));
-const trialPlan = {weeks:[{sessions:[{date,status:"done",actual:{score:8.5,rpe:6}}]}]};
-const summary = summarize(trialRows,trialPlan);
-assert.deepEqual(summary.charts.map(c=>c.lines[0].count),[3,4]);
-assert.equal(summary.charts[0].lines[0].pieces.length,3);
-assert.equal(summary.outcomes.length,5);
-assert.match(summary.outcomes[0].text,/Garmin 43.*execution 8.5.*RPE 6/);
-assert.match(summary.notes.join(" "),/1 of 1 later.*recommendations on those days · 0.*12.0 points/);
-assert.equal(await review({USERS:{scope:"rider"}},true,trialPlan,date),null);
-const view = readinessData({env:{}},{...trialPlan,readiness:{date,score:55,band:"ease",model:"v2",shadow:result}},null,null,date,false,summary);
-const graphs = view.blocks.find(b=>b.name==="Morning comparisons").inside.filter(b=>b.kind==="chart");
-assert.deepEqual(graphs.map(b=>b.chart.points.length),[7,28]);
-assert.equal(graphs[0].chart.dots.length,4);
-console.log("Owner readiness review passed");
+const view = readinessData({env:{}},{weeks:[],readiness:{date,score:55,band:"ease",model:"v2",shadow:result}},null,null,date,false);
+assert.ok(!view.blocks.some(b=>/calculated|comparison/i.test(b.name)));

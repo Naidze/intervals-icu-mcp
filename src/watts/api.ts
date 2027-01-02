@@ -1,4 +1,3 @@
-import { review } from "./readiness-review.js";
 // What the phone app asks (app/ in this repository): one answer per screen, as JSON, below /api/v1.
 //
 //   POST /api/v1/session   {code, verifier} from the sign-in (signin.ts) → {token}
@@ -431,7 +430,7 @@ async function readiness(v: Visit) {
   const { env, owner, today: day } = v;
   const [plan, snap, icu] = await Promise.all([loadPlan(env), usesGarmin(owner) ? getSnapshot(env, day) : null, getIcuSnap(env, day)]);
   const check = !!owner && ((!!plan && readyCheckDue(plan, day, owner)) || (usesGarmin(owner) && snapDue(plan, snap, day)) || icuDue(plan, snap, icu, day));
-  return readinessData(v.ctx, plan, snap, icu, day, check, await review(env, v.ctx.isOwner, plan, day).catch(() => null));
+  return readinessData(v.ctx, plan, snap, icu, day, check);
 }
 async function progress(v: Visit) {
   const { env, owner, ctx, today: day } = v, plan = await loadPlan(env);
