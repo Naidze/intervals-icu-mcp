@@ -34,8 +34,9 @@ async function rideHighlights(env: Env, owner: any, date: Day, id: string) {
   const data = await withTimeout(powerCurves(owner, date), 1800, "data");
   const best = powerBests(data, date, id);
   const lines = best?.highlights || [];
-  // A fresh upload may still be missing from the power curves.
-  await env.USERS.put(key, JSON.stringify(lines), { expirationTtl: best ? 86400 * 30 : 60 }).catch(() => null);
+  // A fresh upload may still be missing from the power curves: then it's asked again in a minute.
+  const known = !!data?.curves?.some((c: any) => String(c.id) === id);
+  await env.USERS.put(key, JSON.stringify(lines), { expirationTtl: known ? 86400 * 30 : 60 }).catch(() => null);
   return lines;
 }
 

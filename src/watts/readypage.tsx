@@ -611,7 +611,7 @@ export function icuRows(icu: any, ignored = false, manual?: number | null, train
   const week = sleep?.nights.filter((n: any) => n.secs && n.d > addDays(to, -7)) || [];
   return [
     ...(sleep
-      ? [row("sleep", "Sleep", !sleep.lastNight ? lastOn(sleep.d) : sleep.score != null && sleep.secs ? hm(sleep.secs / 60) : "Last night", week.length ? [{ title: "Last 7 nights" }, { week }, { note: `${week.some((n: any) => n.score != null) ? `${scoreNote} ` : ""}Bars = hours of sleep. Under 6 h 30 lowers readiness.` }] : [])]
+      ? [row("sleep", "Sleep", !sleep.lastNight ? lastOn(sleep.d) : sleep.score != null && sleep.secs ? hm(sleep.secs / 60) : "Last night", week.length ? [{ title: "Last 7 nights" }, { week }, { note: `${week.some((n: any) => n.score != null) ? `${scoreNote} ` : ""}Bars = hours of sleep. Less than your sleep baseline lowers readiness.` }] : [])]
       : missing("sleep", "Sleep")),
     ...debtRow(icu, ignored, manual, training),
     ...(hrv

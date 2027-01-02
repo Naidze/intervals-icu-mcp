@@ -443,6 +443,12 @@ await settle();
   assert((await me("coach", "POST", { do: "save", id: "picks01", pick: "rec-30", date: today })).status === 409 && s.get("watts:plan") === planBeforeChoices, "coach choices: a stale preview can't save a different selection");
   r = await me("coach", "POST", { do: "save", id: "picks01", pick: "rec-45", date: today });
   assert(last().card.status === "saved" && sess()?.workoutId === "rec-45" && (await me("coach", "POST", { do: "options", id: "picks01", pick: "rec-45" })).status === 409, "coach choices: Save adds the selected workout and closes the choices");
+  // Advice that names a workout: the coach's words stay, and the one already on that day is no suggestion.
+  for (const [name, cid] of [["Easy spin 45", "advice1"], ["Easy spin 30", "advice2"]]) {
+    env.AI = { run: async () => ({ response: `Yes, do ${name}. Your legs need it.` }) };
+    r = await me("coach", "POST", { do: "ask", text: "Do you recommend doing a workout today?", cid });
+    assert(JSON.stringify(last().lines).includes("Your legs need it") && !!last().choices === (cid === "advice2"), "coach choices: advice keeps its words: " + name);
+  }
   env.AI = model;
 
   // previews

@@ -1874,6 +1874,7 @@ assert(aip.readiness.aiTries === 1 && html.includes("It will try again in a few 
   const phases = { weeks: [{ sessions: [session] }], readiness: { date: tdN } };
   phases.note = noteFor(phases, tdN, "Morning advice");
   phases.readiness.checkin = { feel: 4 };
+  assert(phaseNotes(phases, tdN).before?.text === "Morning advice", "after the check-in, Before shows the morning's note until it has its own");
   phases.note = noteFor(phases, tdN, "Ride advice");
   session.status = "done";
   phases.note = noteFor(phases, tdN, "Recap");
@@ -5366,6 +5367,8 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   assert(ctxSeen.includes("Library for today") && ctxSeen.includes("40% of suggestions runs"), "daily coach: sees the library and your preferences");
   html = await (await req("/watts-next/coach")).text();
   assert(html.includes("Sure, a short easy run today.") && html.includes("Remembered"), "daily coach: the answer and the remembered note show in the chat");
+  r = await post("/watts-next/coach", { q: "My knee is sore again, anything short today?", cid: "remember1" }, { accept: "application/json" });
+  assert((await r.json()).memNote?.startsWith("Remembered"), "daily coach: and at once, without opening the chat again");
   // A made-up id or one too long for the day doesn't change anything.
   G.planFn = (text, body) => body.systemInstruction.parts[0].text.includes("don't follow a plan") ? JSON.stringify({ reply: "Here you go.", workout_id: "no-such-ride" }) : savedFn(text, body);
   await post("/watts-next/coach", { q: "give me something else" });
@@ -5559,6 +5562,17 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   const kv = { async get(k) { return k === "watts:ride:2026-12-01" ? { step: 30, ftp: FTP, w: [], d: df } : null; }, async put() { writes++; } };
   const ld = await loadDebrief({ USERS: kv }, plan, "2026-12-15", { step: 30, ftp: FTP, w: [1], d: de });
   assert(ld.cmp.date === "2026-12-01" && ld.cmp.same && writes === 0, "debrief: opening a ride compares it and writes nothing");
+  {
+    // Its power curve is in and has no best: kept, so the page doesn't ask Intervals.icu on every visit. Not in yet: asked again soon.
+    const keepFetch = globalThis.fetch, ttl = [], kv2 = { get: async () => null, put: async (k, v, o) => void ttl.push(o.expirationTtl) };
+    const ride = { ...cur, actual: { ...cur.actual, ride: { id: "r1" } } }, its = { weeks: [{ sessions: [ride] }] };
+    for (const id of ["r1", "other"]) {
+      globalThis.fetch = async () => Response.json({ secs: [60], curves: [{ id, start_date_local: ride.date + "T08:00:00", watts: [300] }] });
+      await loadDebrief({ USERS: kv2 }, its, ride.date, { step: 30, ftp: FTP, w: [1], d: de }, { cred: "k" });
+    }
+    globalThis.fetch = keepFetch;
+    assert(ttl.join() === 86400 * 30 + ",60", "debrief: no best is remembered once the ride's curve is in: " + ttl);
+  }
   assert((await loadDebrief({ USERS: kv }, plan, "2026-12-20", null)) === null, "debrief: none for a ride still to do");
   // Today's After view: the same debrief, its pins as HTML above the stretched graph
   {
@@ -6152,6 +6166,19 @@ const testEnv = env;
       const { runDaily } = await import("./src/watts/daily.js");
       await runDaily(noAI, { cred: "k" }, T, { force: true });
       assert(planNow().readiness.waitingOn === T && planNow().adaptedOn === Y && !planNow().sleptRun && !(await night(8)), "HRV before sleep leaves the review pending");
+      // A rider whose app sends HRV but never sleep: nothing more is coming, also after a day that waited.
+      const waited = store.get("watts:plan");
+      MOCKW = [3, 2, 1, 0].map((n) => ({ id: addD(T, -n), restingHR: 50, hrv: 60 }));
+      put({ ...planNow(), readiness: { waitingOn: Y, at: new Date().toISOString() } });
+      await runDaily(noAI, { cred: "k" }, T, { force: true });
+      assert(planNow().adaptedOn === T && !planNow().readiness.waitingOn, "HRV without any sleep data: the plan doesn't wait for sleep");
+      const rider = riderEnv(noAI, "i2"), now = [{ id: T, restingHR: 50, hrv: 60, sleepSecs: 27000 }];
+      MOCKW = now;
+      await rider.USERS.put("watts:plan", JSON.stringify({ ...planNow(), readiness: null }));
+      await runDaily(rider, { cred: "k" }, T, { force: true });
+      assert(JSON.parse(await rider.USERS.get("watts:plan")).readiness.slept && !(await rider.USERS.get("watts:comparison:" + T)), "a rider's readiness isn't kept for the owner's comparison");
+      await rider.USERS.delete("watts:plan");
+      store.set("watts:plan", waited);
       MOCKW = [{ id: T, restingHR: 50, hrv: 60, sleepSecs: 27000 }];
       const pendingNight = planNow();
       assert((await night(15)) && planNow().sleptRun === T && !sent.length, "late sleep finishes a waiting review without a morning message");

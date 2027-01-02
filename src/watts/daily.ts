@@ -119,13 +119,16 @@ async function readToday(env: Env, owner: any, today: Day, timed: Timed = (p) =>
   // slept: last night's sleep has come in (or was left out), so the morning message can go (reminders.ts).
   const last = days[days.length - 1], slept = leftOut || hasSleep(last) || (snap?.sleep?.lastNight && snap.sleep.score != null) || undefined;
   const wears = !slept && !checkin ? await loadWears(env) : null;
+  // HRV alone says sleep is on its way only when there are no earlier nights to judge by: some apps send HRV and never sleep.
+  const onlyHrv = days.slice(0, -1).some((d) => d.hrv > 0);
   const expectsSleep = wears === "night" || usesGarmin(owner) ||
-    plan?.readiness?.waitingOn || days.some(hasSleep) || last.hrv > 0 || (!Array.isArray(wellness) && plan?.sleptRun);
+    (plan && waitingForSleep(plan, today)) || days.some(hasSleep) || (last.hrv > 0 && !onlyHrv) || (!Array.isArray(wellness) && plan?.sleptRun);
   const waitForSleep = !slept && !checkin && !noNights({ wears }) && !!expectsSleep;
   const source = !skipNight && snap?.date === today && plan?.readinessSource !== "watts" ? snap : null;
   const ready = readiness(days, garmin, checkin, {date:today, older, snapshot:source ?? icu, activities:Array.isArray(acts) ? acts : null, manual:sleepTarget});
   const record = { model: ready.model, shadow: ready.detail, date: today, waiting: waitForSleep || undefined, slept, strain: strainOf(days), at: new Date().toISOString(), score: ready.score, band: ready.band, reasons: ready.reasons, form: ready.form, ctl: num1(days[days.length - 1]?.ctl), atl: num1(days[days.length - 1]?.atl), garmin: !!garmin, source: source ? "garmin" : undefined, sent: (owner.garminLink && !!(snap || gdays)) || undefined, checkin: checkin || null, night, ...(ready.noBody ? { noBody: true } : {}) };
-  if (!skipNight && slept && Array.isArray(acts) && !acts.some(a => String(a?.start_date_local || "").startsWith(today))) {
+  // Only the owner has a page that compares these (readiness-review.ts), so nobody else's are kept.
+  if (!(env.USERS as any).scope && !skipNight && slept && Array.isArray(acts) && !acts.some(a => String(a?.start_date_local || "").startsWith(today))) {
     await saveComparison(env, { date: today, at: record.at, usedCheckin: !!checkin, source: record.source ?? "watts", shadow: ready.detail })
       .catch(() => undefined); // A comparison write must never block the training plan.
   }
@@ -400,6 +403,8 @@ export function phaseNotes(plan: Plan, today: Day, completion = "") {
     if (text) notes[key] = { text: [plainDates(text, today), key === "after" && completion].filter(Boolean).join(" "), stale: false };
   }
   if (noteStale(plan, today)) notes[notePhase(plan, today)] = { text: "Coach is reviewing your updated plan…", stale: true };
+  // Until Before has a note of its own (the plan didn't change after the check-in), it shows the morning's.
+  if (!notes.before && notes.morning) notes.before = notes.morning;
   return notes;
 }
 // 20 min after the plain note, then 40, 80 and 160 min after each try that got no answer, then not again that day
