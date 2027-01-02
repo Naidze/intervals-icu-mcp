@@ -8,6 +8,7 @@ import { sentActivities, sentDays } from "./garminsent.js";
 import type { Env } from "../types.js";
 
 // Garmin's daily figures for a date range: { "<date>": { bodyBattery, sleepScore, sleepSecs, restingHR, hrv } }.
+// earlyHR: today's resting HR is still from the middle of the night, so it's left out (garminsent.ts).
 export const garminDays = async (env: Env, rider: any, oldest: string, newest: string) => (rider?.garminLink ? sentDays(env, oldest, newest) : null);
 
 const WELLNESS_FIELDS = ["hrv", "restingHR", "sleepSecs", "sleepScore"];

@@ -30,11 +30,23 @@ async function sentRecords(env: Env, oldest: Day, newest: Day): Promise<[Day, an
   return days.map((d, i): [Day, any] => [d, recs[i]]).filter((x) => x[1]);
 }
 
+// Garmin works the resting heart rate out from the lowest stretch of the day so far. The watch can sync in the middle of
+// the night, and the value from then is often too high: it counts once the day's summary reaches the wake-up (06:00
+// when no sleep is in).
+const MORNING = 6 * 3600;
+export function earlyRestingHR(r: any): boolean {
+  const d = r?.daily, upTo = d?.worn?.at(-1)?.[1] ?? d?.secs;
+  if (!d?.restingHR || d.start == null || upTo == null) return false;
+  const s = r.sleep, wake = s?.start && s.secs ? s.start + s.secs + (s.awake || 0) - WAKE_SLACK : d.start + MORNING;
+  return d.start + upTo < wake;
+}
+
 /** As garminDays, HRV included. */
 export async function sentDays(env: Env, oldest: Day, newest: Day) {
   const out: Record<string, any> = {};
   for (const [d, r] of await sentRecords(env, oldest, newest)) {
-    const x = { bodyBattery: r.stress?.bbHigh, sleepScore: r.sleep?.score, sleepSecs: r.sleep?.secs, restingHR: r.daily?.restingHR, hrv: r.hrv?.avg };
+    const early = earlyRestingHR(r);
+    const x = { bodyBattery: r.stress?.bbHigh, sleepScore: r.sleep?.score, sleepSecs: r.sleep?.secs, restingHR: early ? undefined : r.daily?.restingHR, hrv: r.hrv?.avg, earlyHR: early || undefined };
     const has = Object.entries(x).filter(([, v]) => v != null);
     if (has.length) out[d] = Object.fromEntries(has);
   }
@@ -158,7 +170,8 @@ export async function sentSnapshot(env: Env, rider: any, today: Day, timed = (p:
   if (out.sleep && hrv) out.sleep.learned = learnedTarget(history, hrv.days, today);
   if (hrv) out.hrv = { d: hrv.d, last: hrv.last, week: hrv.week, lo: hrv.lo, hi: hrv.hi, status: null, nights: hrv.days };
 
-  const rhr = series(values((g) => g?.daily?.restingHR, "restingHR"));
+  const early = earlyRestingHR(garmin.get(today)); // Intervals.icu has the same early value then
+  const rhr = series(values((g) => g?.daily?.restingHR, "restingHR").filter(([d]) => d !== today || !early));
   if (rhr) out.rhr = { d: rhr.d, now: rhr.now, norm: rhr.norm && Math.round(rhr.norm), days: rhr.days };
 
   const st = recs.filter(([d, r]) => d >= addDays(today, -13) && r.daily?.stressAvg != null).map(([d, r]): [Day, number] => [d, r.daily.stressAvg]);
