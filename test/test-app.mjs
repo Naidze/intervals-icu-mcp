@@ -2592,5 +2592,14 @@ await settle();
     .map(([id]) => id);
   assert(!off.length, `app/figure/boxes.json is old (npx tsx app/tools/boxes.mjs): ${off}`);
 }
+// ---- TestFlight's notes ----
+{
+  const { plain } = await import("../app/tools/testnotes.mjs");
+  assert(
+    plain("- Did (✓) and missed (✕), 🎉 3×8 – “x” ❤️.\n\n- Next") === "- Did and missed, 3×8 – “x”.\n\n- Next",
+    "the notes go without the signs Apple refuses",
+  );
+}
+
 console.log(`all ${n} app tests passed`);
 process.exit(0);

@@ -32,6 +32,14 @@ export function sections(text) {
   return out;
 }
 
+/** The notes as Apple takes them: it refuses all of them over one emoji or sign like ✓, so those are left out. */
+export const plain = (text) =>
+  text
+    .replace(/[\p{So}\p{Cs}\u200d\ufe0f]/gu, "")
+    .replace(/ ?\( *\)/g, "")
+    .replace(/(\S) {2,}/g, "$1 ")
+    .replace(/ +([.,;:!?)]|$)/gm, "$1");
+
 const b64 = (x) => Buffer.from(typeof x === "string" ? x : JSON.stringify(x)).toString("base64url");
 function token() {
   const dir = process.env.ASC_KEYS || join(homedir(), ".appstoreconnect/private_keys"),
@@ -58,7 +66,8 @@ async function ask(path, method = "GET", data) {
   return (await r.json()).data;
 }
 
-async function put(app, build, text, wait) {
+async function put(app, build, notes, wait) {
+  const text = plain(notes);
   if (text.length > MOST) stop(`The notes for ${build} are longer than Apple's ${MOST} characters.`);
   // A build shows up some minutes after it was sent.
   for (let left = wait ? 40 : 1; left; left--) {
