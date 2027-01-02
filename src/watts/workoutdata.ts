@@ -173,12 +173,15 @@ export function othersOn(
     }),
   ];
 }
+/** The hint of that row: which session, or how many, and their time. */
+export const alsoHint = (l: any[]) =>
+  `${l.length === 1 ? l[0].name || "1 session" : `${l.length} sessions`} · ${longDur(l.reduce((t, x) => t + (x.time || 0), 0))}`;
 /** The row the day's own rides, runs and sessions fold into. */
 export function alsoRow(plan: any, date: string, open: (x: any) => boolean) {
   const l = sessionsOn(plan, date);
   return l.length
     ? {
-        hint: `${l.length === 1 ? l[0].name || "1 session" : `${l.length} sessions`} · ${longDur(l.reduce((t, x) => t + (x.time || 0), 0))}`,
+        hint: alsoHint(l),
         open: l.some(open),
       }
     : undefined;

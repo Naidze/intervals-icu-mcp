@@ -42,7 +42,7 @@ import { textCalls, toTools, toolCalls, replyText } from "./src/watts/workersai.
 import { checkWeek, keyTarget, parseReply, polishWeek, repairWeek, softProblem } from "./src/watts/aiplan.js";
 import { absDays, aiAdapt, windowProblems } from "./src/watts/aidaily.js";
 import { changeText, raceOutlook } from "./src/watts/planpages.js";
-import { adaptedNote, momentOf } from "./src/watts/todaypage.js";
+import { easedOffer, momentOf } from "./src/watts/todayrules.js";
 import { dayPage } from "./src/watts/daypages.js";
 import { fuelFor } from "./src/watts/fuel.js";
 import {
@@ -5684,12 +5684,6 @@ await post("/watts-next/plan/end", {});
     markCompletion(q, [{ ...ride, moving_time: 1500, icu_training_load: 10 }], d);
     assert(q.weeks[0].sessions[0].status === "done", "a ride of most of the planned time does");
   }
-  html = adaptedNote(
-    { log: [] },
-    [{ date: d, workoutId: "rec-30", original: "th-3x10", adapted: "rest", status: "planned" }],
-    d,
-  );
-  assert(!html.includes("Bring back"), "no Put back button without a base");
   {
     const dp = {
       start: "2026-11-30",
@@ -8163,7 +8157,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
     adapted: "manual",
     status: "planned",
   };
-  assert(adaptedNote(same, [s1], "2026-12-02") === "", "no Adjusted from note when the ride is the planned one");
+  assert(easedOffer(same, [s1], "2026-12-02") === null, "no Adjusted from note when the ride is the planned one");
   const s2 = { ...s1, workoutId: easy.id };
   const stale = {
     log: [
@@ -8174,9 +8168,9 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
       },
     ],
   };
-  const h2 = adaptedNote(stale, [s2], "2026-12-02");
+  const h2 = easedOffer(stale, [s2], "2026-12-02").text;
   assert(
-    h2.includes(`Adjusted from <b>${tempo.name}</b>.`) && !h2.includes("strength"),
+    h2.includes(`Adjusted from ${tempo.name}.`) && !h2.includes("strength"),
     "a reason about another change isn't shown",
   );
   const fresh = {
@@ -8188,9 +8182,9 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
       },
     ],
   };
-  const h3 = adaptedNote(fresh, [s2], "2026-12-02");
+  const h3 = easedOffer(fresh, [s2], "2026-12-02").text;
   assert(
-    h3.includes("Had strength Mon 30 Nov.") && h3.includes(`Adjusted from <b>${tempo.name}</b>.`),
+    h3.includes("Had strength Mon 30 Nov.") && h3.includes(`Adjusted from ${tempo.name}.`),
     "the reason for today's ride is shown with a plain date",
   );
 }

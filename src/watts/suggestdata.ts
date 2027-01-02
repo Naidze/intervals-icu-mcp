@@ -1,7 +1,7 @@
 // Today without a plan as data, for the phone app (api.ts): the day's suggestion and what can be done with it, in the
 // words of its page (suggestpage.tsx dailyHome). Every `send` ends up in suggestAction (suggestsend.ts).
 
-import { busyRefresh } from "./todaypage.js";
+import { busyRefresh } from "./todayrules.js";
 import type { DailyData, Offer, Send, Sign } from "./apptypes.js";
 import { FEELINGS } from "./adapt.js";
 import { readyTier } from "./cards.js";
