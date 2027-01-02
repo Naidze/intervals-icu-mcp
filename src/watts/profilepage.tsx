@@ -197,6 +197,9 @@ const everyText = (n: number) => (n === 2 ? "Every two or three weeks" : "About 
 
 const DONE_DAYS = 7; // the last finished one is still shown this long, once there is nothing left to train
 interface Swap { day: string; name: string; was: string; completion?: string; path: string }
+/** Once the last one is behind the rider: how many they did. */
+const allDone = (did: number, all: number, one: string, what: string) =>
+  did < all ? `You did ${did} of the ${all} suggested ${one}s for ${what}. No more are coming up in this plan.` : all === 1 ? `✓ You did the suggested ${one} for ${what}. Well done!` : `✓ You did all ${all} suggested ${one}s for ${what}. Well done!`;
 /** The card about the plan: what trains the weak spot, or could. note: under the list. */
 export interface FocusPart { title: string; lead: string; swaps: Swap[]; note: string; forms: { id: string; text: string; button: string }[]; link: { text: string; button: string; path: string } | null }
 export function focusPart(plan: Plan | null, p: ProfileBase | null, today: Day, run: boolean): FocusPart | null {
@@ -219,10 +222,10 @@ export function focusPart(plan: Plan | null, p: ProfileBase | null, today: Day, 
     return {
       ...none,
       title: "In your plan",
-      lead: `${everyText(plan.focus!.every)} one key ${one} trains ${on.about}.`,
+      lead: !next.length && done.length ? allDone(done.length, sessions.length, one, on.name.toLowerCase()) : `${everyText(plan.focus!.every)} one key ${one} trains ${on.about}.`,
       swaps,
-      note: next.length ? "" : `No more of these ${one}s are coming up in this plan.`,
-      forms: [...(weak && weak.id !== on.id ? [{ id: weak.id, text: `Your weak spot is now ${weak.about}.`, button: "Switch to it" }] : []), { id: "", text: `The ${one}s from before come back.`, button: "Take them out" }],
+      note: next.length || done.length ? "" : `No more of these ${one}s are coming up in this plan.`,
+      forms: [...(weak && weak.id !== on.id ? [{ id: weak.id, text: `Your weak spot is now ${weak.about}.`, button: "Switch to it" }] : []), ...(next.length ? [{ id: "", text: `The ${one}s from before come back.`, button: "Take them out" }] : [])],
     };
   }
   if (!weak) return null;
