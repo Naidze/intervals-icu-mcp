@@ -7,11 +7,11 @@ import { workoutById } from "./workouts.js";
 import { replyText } from "./workersai.js";
 import { loadBrain } from "./brain.js";
 import type { Day, Env, Plan } from "../types.js";
-import { dayWords, liftBits, planContext } from "./aicontext.js";
+import { dayWords, liftBits, momentLine, planContext } from "./aicontext.js";
 import { AIFailed, claudeOnce, liveSteps, noteFail, outOfNeurons, stepName, stepTime, workersOnce } from "./ai.js";
 
 const NOTE_PROMPT =
-  "You are a friendly, concise cycling coach. Write 2-3 short sentences for the rider about today, going by the TODAY line: what the session is for and how to ride it, " +
+  "You are a friendly, concise cycling coach. Write 2-3 short sentences for the rider about today, going by the TODAY line: what the session is for and how to ride it (when there is a NOTE MOMENT line, write what it asks for), " +
   "and if today's plan was adjusted, why. If TODAY says the ride is already done, it is a riding day, never a rest day: say how it went from the numbers and give a recovery tip. If TODAY says the strength session is already done, the note is about that session: start with warm credit for it, say how hard it was from the heart rate and load given, then a recovery tip and the next ride. If TODAY names a strength or mobility session planned by Watts Next or from the library that isn't done yet, mention it by its name with what it does for the rider's riding or running, going by the words after its name; never add exercises, sets or weights. Never comment on a physio session. If TODAY says there is no ride and no finished session (a rest or strength day), don't describe a ride: say it's a rest or strength day, give a tip for it and mention the next ride. " +
   "Sound like a warm, encouraging coach who is on the rider's side, not a report. With a finished ride, start with honest praise that fits the workout score (out of 10): 8 or more, a real \"Well done!\" or \"Great job!\"; 6 to 8, credit for getting it done and one thing to take from it; under 6 or no score, kind words for showing up, never a scolding. Vary the words. With a ride still to do, add a line of encouragement. In one sentence say what sessions like this do for the rider, going by \"What it is good for\" in the TODAY line (e.g. \"Rides like this build...\" or \"Sessions like this help...\"), without making up other benefits. " +
   "Sessions and changes from earlier days are background only. Write dates like \"Wed 2 Dec\" or \"tomorrow\", never as YYYY-MM-DD. Use the numbers given. When you name another day, use the weekday written next to its date in the data, never work one out yourself, and only mention a session where the data shows it. No greetings (\"Hi\", \"Good morning\"), no lists, no markdown, no medical advice.";
@@ -19,7 +19,7 @@ const NOTE_PROMPT =
 // Today's note. Returns text or null. The AIs in order; the next one when one fails, says nothing, or calls a
 // ride day a rest day.
 export async function dailyNote(env: Env, plan: Plan, today: string, athlete: any, { timeoutMs = 0 }: any = {}) {
-  const ctx = planContext(plan, today, athlete, { brain: await loadBrain(env).catch(() => null) });
+  const ctx = planContext(plan, today, athlete, { brain: await loadBrain(env).catch(() => null) }) + momentLine(plan, today);
   const end = timeoutMs ? Date.now() + timeoutMs : 0;
   const { steps, skipped } = await liveSteps(env, "background");
   const fails = [...skipped];
@@ -116,6 +116,11 @@ const helpsTxt = (w: any) => {
   const t = w && (w.sport === "run" ? RUN_HELPS : HELPS)[w.cat];
   return t ? ` ${t}` : "";
 };
+/** A few words about the workout still to do, from the library. */
+export const beforeNote = (w: any) => {
+  const run = w?.sport === "run";
+  return w ? `Today's ${run ? "run" : "ride"} is ${w.name}.${helpsTxt(w)} ${run ? "Run" : "Ride"} it as planned and keep the easy parts easy. You've got this!` : "";
+};
 export function plainNote(plan: Plan, today: Day) {
   const ss = allSessions(plan).filter((s) => s.date === today && (s.status === "planned" || s.status === "done"));
   const next = allSessions(plan).find((s) => s.date > today && s.status === "planned");
@@ -127,10 +132,7 @@ export function plainNote(plan: Plan, today: Day) {
     const w = workoutById(done.workoutId);
     return `${praiseFor(a.score, today)} ${w?.name} is done${bits.length ? ` (${bits.join(", ")})` : ""}.${helpsTxt(w)} Eat and drink well to recover for the rest of the day.${nextTxt}`;
   }
-  if (ss.length) {
-    const w = workoutById(ss[0].workoutId);
-    return `Today's ride is ${w?.name}.${helpsTxt(w)} Ride it as planned and keep the easy parts easy. You've got this!`;
-  }
+  if (ss.length) return beforeNote(workoutById(ss[0].workoutId));
   // No ride today: a strength or rest day, and what comes next (a note that got tomorrow wrong lands here).
   const lift = plan.lifts?.[today];
   if (lift) return `Nice work getting your strength session done${liftBits(lift) ? ` (${liftBits(lift)})` : ""}! Eat well and keep the rest of the day easy so your legs recover.${nextTxt}`;

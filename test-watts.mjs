@@ -1874,7 +1874,26 @@ assert(aip.readiness.aiTries === 1 && html.includes("It will try again in a few 
   const phases = { weeks: [{ sessions: [session] }], readiness: { date: tdN } };
   phases.note = noteFor(phases, tdN, "Morning advice");
   phases.readiness.checkin = { feel: 4 };
-  assert(phaseNotes(phases, tdN).before?.text === "Morning advice", "after the check-in, Before shows the morning's note until it has its own");
+  const { noteDue, renewNote } = await import("./src/watts/daily.js");
+  {
+    const p = { goal: { type: "fitness" }, start: tdN, days: {}, log: [], strength: [], weeks: [{ n: 1, start: tdN, phase: "base", sessions: [{ date: tdN, workoutId: "vo2-5x3", status: "planned", role: "quality" }] }], readiness: { date: tdN, score: 80, band: "go", reasons: [], at: new Date().toISOString() } };
+    p.note = noteFor(p, tdN, "Morning advice");
+    assert(!noteDue(p, tdN), "before the check-in the morning's note is enough");
+    const own = phaseNotes(p, tdN).before.text;
+    assert(own !== "Morning advice" && /Today's ride is /.test(own), "Before never repeats the morning's note: it's about the workout until it has its own");
+    assert(phaseNotes({ ...p, note: { ...p.note, sig: "old" } }, tdN).before.stale, "a changed workout says the coach is at it on Before too, also without a check-in");
+    p.readiness.checkin = { feel: 4 };
+    assert(noteDue(p, tdN), "after the check-in, Before's own note is due");
+    const kv = new Map([["watts:plan", JSON.stringify(p)]]), asked = [];
+    const USERS = { get: async (k, t) => (kv.has(k) ? (t === "json" ? JSON.parse(kv.get(k)) : kv.get(k)) : null), put: async (k, v) => void kv.set(k, v), delete: async (k) => void kv.delete(k) };
+    await renewNote({ USERS, AI: { run: async (_, q) => (asked.push(JSON.stringify(q)), { response: "Start the first rep a touch easy. Have a banana before." }) } }, tdN, null);
+    const after = JSON.parse(kv.get("watts:plan")), two = phaseNotes(after, tdN);
+    assert(two.before.text.startsWith("Start the first rep") && two.morning.text === "Morning advice" && !noteDue(after, tdN), "Before gets its own note and the morning's stays");
+    assert(asked[0].includes("NOTE MOMENT: after the check-in") && asked[0].includes("fuelling") && asked[0].includes("Morning advice"), "the AI knows which note it writes, how to fuel, and what it said before");
+    kv.set("watts:plan", JSON.stringify(p));
+    await renewNote({ USERS, AI: { run: async () => { throw new Error("busy"); } } }, tdN, null);
+    assert(!noteDue(JSON.parse(kv.get("watts:plan")), tdN), "no AI answer: not asked again on every visit");
+  }
   phases.note = noteFor(phases, tdN, "Ride advice");
   session.status = "done";
   phases.note = noteFor(phases, tdN, "Recap");
@@ -1898,6 +1917,14 @@ assert(aip.readiness.aiTries === 1 && html.includes("It will try again in a few 
   pn.note = { ...pn.note, text: "Obsolete workout advice", sig: "something else" };
   store.set("watts:plan", JSON.stringify(pn));
   const htmlN = await (await req("/watts-next/")).text();
+  {
+    // changed twice in a row: the page that waits for the note starts the next one itself
+    const kept = store.get("watts:plan"), jobs = [], ask = () => worker.fetch(new Request(O + "/watts-next/refresh/status?note=1", { headers: { cookie } }), env, { waitUntil: (p) => jobs.push(p) });
+    const first = await (await ask()).json();
+    await Promise.all(jobs);
+    assert(!first.done && jobs.length && (await (await ask()).json()).done && !/Obsolete/.test(JSON.parse(store.get("watts:plan")).note.text), "waiting for the note also gets it written");
+    store.set("watts:plan", kept);
+  }
   assert(htmlN.includes("Coach is reviewing your updated plan") && !htmlN.includes("Obsolete workout advice"), "Today says the note is being updated");
 }
 // switch it off
@@ -6223,6 +6250,11 @@ const testEnv = env;
       MOCKW = [{ id: T, restingHR: 50, hrv: 60, sleepSecs: 27000 }];
       const pendingNight = planNow();
       assert((await night(15)) && planNow().sleptRun === T && !sent.length, "late sleep finishes a waiting review without a morning message");
+      // Checked in before the night came in, so the note went by a readiness without it.
+      const words = { ...noAI, AI: { run: async () => ({ response: "You slept well, enjoy it." }) } }, early = planNow();
+      put({ ...early, sleptRun: undefined, nightAt: undefined, aiDaily: false, note: { ...early.note, date: T, text: "Low readiness, take it easy.", phases: undefined, plain: undefined, v: 5, sig: (await import("./src/watts/daily.js")).noteSig(early, T) } });
+      await runDaily(words, { cred: "k" }, T, { force: true });
+      assert(planNow().note.text === "You slept well, enjoy it.", "sleep that comes in after a check-in gets a new note too: " + planNow().note.text);
       put(pendingNight);
       assert(!(await night(3)) && planNow().adaptedOn === Y, "night: sleep in the middle of the night isn't the whole night");
       assert((await night(11)) && sent.length === 1 && (await last()).title.startsWith("Readiness ") && planNow().sleptRun === T, "night: its data coming in updates the plan and sends the message, also after 10");

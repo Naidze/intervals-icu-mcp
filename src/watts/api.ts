@@ -585,7 +585,7 @@ export async function apiRoutes(v: Visit): Promise<Response> {
     // A day's own refusals are sentences for the rider ("That day can't be changed.").
     if (form.path.startsWith("/day/") && q.get("err")) return json({ error: q.get("err") }, 409);
     if (!ok) return json({ error: q.has("syncerr") ? UNSYNCED : q.get("threrr") === "scope" ? "Intervals.icu didn't let Watts Next change your settings. Sign out and in again to allow it, then try again." : FAILED }, 502);
-    if (form.path.startsWith("/day/")) renew(v);
+    if (form.path.startsWith("/day/") || form.path === "/checkin") renew(v);
     return json({ ...(await today(v, false)), ...(q.has("refreshing") ? { updating: Number(q.get("refreshing")) } : {}) });
   }
   if (path === API + "readiness" && method === "GET") return json(await readiness(v));

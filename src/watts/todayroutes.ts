@@ -181,6 +181,8 @@ export async function todayRoutes({ request, env, base, path, exec, url, method,
     const plan = await loadPlan(env);
     if (url.searchParams.has("note")) {
       const done = !plan || (!waitingForSleep(plan, today) && !noteStale(plan, today) && !plan.readiness?.pending);
+      // Changed again while the last note was being written: start the next one, this page is waiting for it.
+      if (!done && owner && exec?.waitUntil && noteStale(plan, today)) exec.waitUntil(renewNote(env, today, athlete).catch((e) => report(env, "Writing today's note", e)));
       return Response.json({ done }, { headers: { "cache-control": "no-store" } });
     }
     const since = Number(url.searchParams.get("since") || 0);
