@@ -540,19 +540,16 @@ function DebtChart({ debt: { days, status, why }, baseline }: { debt: DebtTrend;
 }
 
 function debtRow(snap: any, ignored: boolean, manual?: number | null, training = 0): ReadyRow[] {
-  const { trend: way, baseline, source, debt, catchUp, hrvExtra, tonight } = sleepAdvice(snap, manual, ignored, training);
+  const { trend: way, baseline, debt, catchUp, hrvExtra, tonight } = sleepAdvice(snap, manual, ignored, training);
   if (!debt) return [];
   const extras = [catchUp && `${catchUp}m for sleep debt`, training && `${training}m for training`, hrvExtra && `${hrvExtra}m for low HRV`].filter(Boolean);
   return [{
     id: "sleep-debt", name: "Sleep debt", v: debt.minutes < 60 ? `${debt.minutes}m` : hm(debt.minutes), u: "", t: way?.tone ?? "",
     sub: way?.status || `${debt.count} of 7 nights`, ...(way ? trend(byDay(way.days.map((x) => [x.d, x.debt]), snap.date), "debts") : {}),
     parts: [
-      ...(way ? [{ debt: way, baseline }, { note: `Each point = what you were short over the 7 nights before, next to ${hm(baseline)} a night (${debt.count} of 7 nights recorded this week). Lower is better.` }] : []),
+      ...(way ? [{ debt: way, baseline }] : []),
       { title: `Tonight · ${hm(tonight)}` },
-      { note: `${source} baseline of ${hm(baseline)}.${extras.length ? " Allowances include " + extras.join(", ") + "." : ""} Tonight’s estimate is capped at 12 hours and never increases tomorrow’s debt.` },
-      { title: `Average overnight sleep · ${hm(debt.average)}` },
-      { note: `${debt.naps ? hm(debt.naps) + " of recorded naps counted. " : ""}Longer nights and naps offset shorter nights this week. Missing nights are left out.` },
-      { note: "Watts Next estimates your sleep needs. Change your baseline in Settings. This estimate does not change your current training plan." },
+      { note: `${[`${hm(baseline)} you need`, ...extras].join(" + ")}.${debt.count < 7 ? ` ${debt.count} of the last 7 nights recorded.` : ""}` },
     ],
   }];
 }
