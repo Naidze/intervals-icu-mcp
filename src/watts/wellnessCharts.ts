@@ -69,8 +69,8 @@ function debt(catchUp: boolean): Scene {
           (i < 6
             ? " Tap the next nights and watch the debt."
             : catchUp
-              ? " Three longer nights won back part of the week."
-              : " No night looked terrible, and still most of a night is missing."),
+              ? " Three longer nights won back most of it."
+              : " No night looked terrible, and still hours of sleep are missing."),
       };
     }),
   };

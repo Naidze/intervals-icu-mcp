@@ -1,5 +1,5 @@
 import { readinessLevel } from "./readiness-model.js";
-import { sleepAdvice, type DebtTrend } from "./sleep-debt.js";
+import { DEBT_NIGHTS, sleepAdvice, type DebtTrend } from "./sleep-debt.js";
 // Readiness from Garmin: the compact stats on Today (ReadyMini) and the Readiness page (/readiness):
 // Body Battery as the big graph, then a row per metric that opens its chart. Drawn from the day's Garmin snapshot
 // (garminready.js), or without one from what Intervals.icu has (icuready.js): sleep, HRV, resting HR and form.
@@ -923,6 +923,8 @@ function DebtChart({ debt, baseline }: { debt: DebtTrend; baseline: number }) {
   );
 }
 
+const DEBT_NOTE =
+  "Each night counts a little less every day: an hour missing adds 60m the next morning, about 30m a week later and nothing after two weeks. Extra sleep pays debt back and fades the same way.";
 function debtRow(snap: any, ignored: boolean, manual?: number | null, training = 0): ReadyRow[] {
   const { trend: way, baseline, debt, catchUp, hrvExtra, tonight } = sleepAdvice(snap, manual, ignored, training);
   if (!debt) return [];
@@ -938,7 +940,7 @@ function debtRow(snap: any, ignored: boolean, manual?: number | null, training =
       v: hmShort(debt.minutes),
       u: "",
       t: way?.tone ?? "",
-      sub: way?.status || `${debt.count} of 7 nights`,
+      sub: way?.status || `${debt.count} of ${DEBT_NIGHTS} nights`,
       ...(way
         ? trend(
             byDay(
@@ -950,9 +952,10 @@ function debtRow(snap: any, ignored: boolean, manual?: number | null, training =
         : {}),
       parts: [
         ...(way ? [...(way.why ? [{ note: way.why }] : []), { debt: way, baseline }] : []),
+        { note: DEBT_NOTE },
         { title: `Tonight · ${hm(tonight)}` },
         {
-          note: `${[`${hm(baseline)} you need`, ...extras].join(" + ")}.${debt.count < 7 ? ` ${debt.count} of the last 7 nights recorded.` : ""}`,
+          note: `${[`${hm(baseline)} you need`, ...extras].join(" + ")}.${debt.count < DEBT_NIGHTS ? ` ${debt.count} of the last ${DEBT_NIGHTS} nights recorded.` : ""}`,
         },
       ],
     },

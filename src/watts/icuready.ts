@@ -6,7 +6,7 @@
 // once. ready: the score for a rider without a plan (with one, it's on the plan).
 
 import { addDays } from "../util.js";
-import { learnedTarget } from "./sleep-debt.js";
+import { debtFrom, learnedTarget } from "./sleep-debt.js";
 import { hrvOf } from "./hrv.js";
 import { getQuiet, putQuiet, steady } from "./kvquiet.js";
 import type { Signal } from "./apple.js";
@@ -67,6 +67,7 @@ export function formOf(list: any[]) {
 
 // days: Intervals.icu's wellness records up to today, oldest first. Null when there is nothing to show.
 // apple: which of them are Apple Health's (apple.ts).
+// all: the records before those 28 days too, for the sleep debt graph (sleep-debt.ts).
 // older: HRV of the nights before those 28 days, for its ranges (hrv.ts).
 export function icuSnapshot(
   days: any,
@@ -74,6 +75,7 @@ export function icuSnapshot(
   ready: any = null,
   apple: Signal[] = [],
   older: [Day, number][] = [],
+  all: any[] = [],
 ) {
   const list = (Array.isArray(days) ? days : []).filter((x) => x?.id && x.id <= today && x.id >= addDays(today, -28));
   const out: any = { date: today, at: new Date().toISOString() };
@@ -87,7 +89,15 @@ export function icuSnapshot(
     }));
   if (nights.length) {
     const last = nights[nights.length - 1];
-    out.sleep = { ...last, lastNight: last.d === today, nights };
+    const before = all
+      .filter((x) => x?.id >= debtFrom(today) && x.id < addDays(today, -28) && pos(x.sleepSecs) != null)
+      .map((x) => ({ d: x.id, secs: x.sleepSecs }));
+    out.sleep = {
+      ...last,
+      lastNight: last.d === today,
+      nights,
+      month: [...before, ...nights.map(({ d, secs }) => ({ d, secs }))],
+    };
   }
   const hrv = hrvOf(
     list.filter((x) => pos(x.hrv) != null).map((x) => [x.id, x.hrv]),

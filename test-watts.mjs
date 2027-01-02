@@ -6766,6 +6766,14 @@ assert(
       "icu numbers: it stops in a gap, and an older page keeps a flat one",
     );
   }
+  {
+    const old = Array.from({ length: 50 }, (_, i) => ({ id: day(i - 49), sleepSecs: 25200 })),
+      m = icuSnapshot(old.slice(-29), tday, null, [], [], old).sleep;
+    assert(
+      m.month.length === 34 && m.month[0].d === day(-33) && m.nights.length === 29,
+      "the sleep debt graph has the nights before its first morning too",
+    );
+  }
   s = icuSnapshot([...month.slice(0, -1), { id: tday, ctl: 40, atl: 45 }], tday);
   assert(
     !s.sleep.lastNight && s.hrv.d === day(-2) && s.form.now === -5,

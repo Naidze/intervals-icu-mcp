@@ -1900,7 +1900,7 @@ await settle();
     assert(
       chart("debt")
         .scenes.map((s) => s.points[6].detail)
-        .join() === "Debt 7 h 30 min,Debt 2 h 30 min",
+        .join() === "Debt 5 h 45 min,Debt 1 h 4 min",
       "sleep debt adds up, and longer nights pay some back",
     );
     assert(

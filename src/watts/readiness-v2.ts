@@ -22,7 +22,7 @@ type Snapshot = {
   rhr?: { d: string; now: number; norm?: number | null };
   soreness?: number;
   fatigue?: number;
-  sleep?: { lastNight: boolean; score?: number; learned?: number | null; nights: Night[] };
+  sleep?: { lastNight: boolean; score?: number; learned?: number | null; nights: Night[]; month?: Night[] };
   hrv?: { d: string; last: number; week?: number; lo?: number; hi?: number; nights?: HrvNight[]; days?: HrvNight[] };
   bb?: { high?: number; overnight?: number; wake?: number; start?: number; sleep?: number[] };
   stress?: { days: [string, number, number][] };
@@ -49,8 +49,8 @@ export function readinessV2(
   const shortfall = (secs: number) => Math.max(0, baseline / 60 - secs / 3600);
   const last = sleep?.nights?.find((n) => n.d === date);
   const short = last?.secs && last.secs > 0 ? shortfall(last.secs) : null;
-  // Last night is scored separately, so only the preceding six nights affect history.
-  const balance = sleepDebt(sleep?.nights ?? [], date, true, baseline);
+  // Last night is scored separately, so only the nights before it affect history.
+  const balance = sleepDebt(sleep?.month ?? sleep?.nights ?? [], date, true, baseline);
   const debt = balance ? balance.minutes / 60 : null;
   if (sleep?.lastNight && sleep.score != null) put("sleep", sleep.score - Math.min(15, (short ?? 0) * 5));
   else if (sleep?.lastNight && short != null) put("sleep", 80 - 12 * short);

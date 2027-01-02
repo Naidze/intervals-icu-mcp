@@ -591,7 +591,7 @@ export async function suggestInputs(env: Env, owner: any, today: string) {
           manual: await loadSleepTarget(env),
         })
       : null;
-  const icu = icuSnapshot(wellness, today, ready && { ...ready, checkin }, used, older);
+  const icu = icuSnapshot(wellness, today, ready && { ...ready, checkin }, used, older, all);
   if (icu) {
     if (icu.ready && ready) Object.assign(icu.ready, { shadow: ready.detail, model: ready.model });
     icu.sleepTraining = sleepTrainingMinutes(list, today, icu.form?.ctl);
