@@ -22,10 +22,11 @@ export const PAGES: Record<string, Page> = {
   "/readiness": { name: "Readiness", file: "readiness-tab", tab: "/readiness-tab", alone: "/readiness" },
   "/profile": { name: "Athlete profile", file: "profile-tab", tab: "/profile-tab", alone: "/profile" },
   "/workouts": { name: "Workouts", file: "workouts-tab", tab: "/workouts-tab", alone: "/library" },
+  "/calendar": { name: "Calendar", file: "calendar-tab", tab: "/calendar-tab", alone: "/calendar" },
   "/about-you": { name: "About you", file: "about-tab", tab: "/about-tab", alone: "/about" },
   "/learn": { name: "Learn", file: "learn-tab", tab: "/learn-tab", alone: "/learn" },
 };
-const DEFAULT: BarTabs = { bar: ["/", "/plan", "/coach", "/progress"], more: ["/readiness", "/profile", "/workouts", "/about-you", "/learn", "/settings"] };
+const DEFAULT: BarTabs = { bar: ["/", "/plan", "/coach", "/progress"], more: ["/readiness", "/profile", "/workouts", "/calendar", "/about-you", "/learn", "/settings"] };
 
 let now: BarTabs = pref("tabs") || DEFAULT;
 const told = new Set<() => void>();

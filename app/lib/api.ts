@@ -1,6 +1,6 @@
 // Everything the app asks the server (src/watts/api.ts).
 import { Platform } from "react-native";
-import type { AboutData, BuildData, BuildDef, Built, ChatData, DailyData, DayData, ExerciseData, FormPage, FormSent, HealthData, LearnData, LibraryData, NoToday, PageData, PlanData, PushData, SeasonData, Send, SessionData, SettingsData, SetupData, ShareData, TabsData, TodayData, WorkoutPageData, YearData, YearsData } from "../../src/watts/apptypes";
+import type { AboutData, BuildData, BuildDef, Built, CalendarData, ChatData, DailyData, DayData, ExerciseData, FormPage, FormSent, HealthData, LearnData, LibraryData, NoToday, PageData, PlanData, PushData, SeasonData, Send, SessionData, SettingsData, SetupData, ShareData, TabsData, TodayData, WorkoutPageData, YearData, YearsData } from "../../src/watts/apptypes";
 import type { Night } from "./nights";
 import { setLook } from "./look";
 import { setTabs } from "./tabs";
@@ -52,6 +52,7 @@ export const tap = (token: string, send: Send) => ask<Today>("today", token, "PO
 export const sendGate = (token: string, what: Record<string, string>) => ask<{ state: string }>("gate", token, "POST", what);
 export const getPlan = (token: string) => ask<PlanData | NoToday>("plan", token);
 export const getDay = (token: string, date: string) => ask<DayData | NoToday>("day/" + date, token);
+export const getCalendar = (token: string) => ask<CalendarData | NoToday>("calendar", token);
 export const getSeason = (token: string, asked: Record<string, string>) => ask<SeasonData | NoToday>("season?" + new URLSearchParams(asked).toString(), token);
 export const getForm = (token: string, id: string) => ask<FormPage | NoToday>("form/" + id, token);
 /** The AI coach takes up to a minute to build a plan. */

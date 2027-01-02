@@ -2,10 +2,10 @@
 import { useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert } from "react-native";
-import type { AboutData, DayData, ExerciseData, HealthData, Left, NoToday, PlanData, PushData, SeasonData, Send, SettingsData, TabsData } from "../../src/watts/apptypes";
+import type { AboutData, CalendarData, DayData, ExerciseData, HealthData, Left, NoToday, PlanData, PushData, SeasonData, Send, SettingsData, TabsData } from "../../src/watts/apptypes";
 import rest from "../sample-more.json";
 import sample from "../sample-plan.json";
-import { change, getAbout, getDay, getExercise, getHealth, getPlan, getPush, getSeason, getSettings, getTabs, lookForNews, Trouble } from "./api";
+import { change, getAbout, getCalendar, getDay, getExercise, getHealth, getPlan, getPush, getSeason, getSettings, getTabs, lookForNews, Trouble } from "./api";
 import { changed, changes } from "./changes";
 import { keep, kept } from "./kept";
 import { SAMPLE, useSession } from "./session";
@@ -13,7 +13,7 @@ import { during } from "./wait";
 
 const AGAIN_MS = 60000;
 const samples = sample as unknown as { plan: PlanData; days: Record<string, DayData>; season: Record<string, SeasonData> };
-const more = rest as unknown as { settings: SettingsData; push: PushData; health: HealthData; about: AboutData; exercise: Record<string, ExerciseData> };
+const more = rest as unknown as { settings: SettingsData; push: PushData; health: HealthData; about: AboutData; calendar: CalendarData; exercise: Record<string, ExerciseData> };
 export const NOT_SAMPLE = "This is a sample day. Sign in to use it with your own training.";
 
 /** A screen of its own from the server, and the taps on it. */
@@ -83,6 +83,12 @@ export function useDay(from: string) {
       return x;
     }
   );
+}
+
+/** Every workout ahead, and changing those that aren't the plan's. */
+export function useCalendar() {
+  const { token } = useSession();
+  return useAsked<CalendarData>(() => (token === SAMPLE ? more.calendar : null), getCalendar, (t, s) => change<CalendarData>("calendar", t, s));
 }
 
 /** What a change would do to the season. try: another change, as the server wrote it. */

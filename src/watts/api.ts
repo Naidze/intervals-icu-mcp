@@ -14,6 +14,8 @@
 //   GET  /api/v1/form/plan   a form of the website to fill in (formdata.ts): plan (a new one) | week | thisweek | strength | daily
 //   POST /api/v1/form/plan   its values → {state: "sent"}: what was done and where to go; an error names what is missing. Building a
 //                          plan with the AI coach takes up to a minute
+//   GET  /api/v1/calendar  the workouts ahead, the plan's and all others (calendarpage.tsx)
+//   POST /api/v1/calendar  {do: "save", id, date, name, text} | {do: "delete", id}: one that isn't the plan's → the same, as it is then
 //   GET  /api/v1/season?do=off&days=7   what a change to the plan would do (seasondata.ts)
 //   POST /api/v1/season    {do: "off" | "skip" | "add" | "hours", ...} | {do: "undo"} | {do: "cancel", from} → the same, as it is then
 //   GET  /api/v1/coach     the coach chat (chatdata.ts)
@@ -63,6 +65,7 @@ import { hasCoachAI } from "./ai.js";
 import { report } from "./alerts.js";
 import { openAppCode } from "./appcode.js";
 import { endSession, getSession, newSession, sessionHash } from "./auth.js";
+import { calendarData, calendarSays } from "./calendarpage.js";
 import { chatData } from "./chatdata.js";
 import { CHAT_KEY, CHOICE_MISSING, chooseWorkout, coachPost, settleDraft } from "./coachpage.js";
 import { aiRetryDue, dailyDue, getLiftTraces, getRideTrace, noteDue, readyCheckDue, refreshReadiness, renewNote, ridesCheckDue, RUN_BUDGET_MS, runDaily, waitingForSleep } from "./daily.js";
@@ -356,7 +359,7 @@ async function changeKit(v: Visit, kit: unknown) {
   await saveKit(v.env, picked);
   await kitChanged(v.env, v.owner, picked, v.today);
 }
-const added = (date: string) => `Added to your Intervals.icu calendar on ${dayLabel(date)}.`, GONE = "This isn't in the library any more.";
+const onCalendar = (date: string) => ({ message: `Added to your Intervals.icu calendar on ${dayLabel(date)}.`, see: { button: "Open calendar", open: `/calendar?m=${date.slice(0, 7)}` } }), GONE = "This isn't in the library any more.";
 
 async function workout(v: Visit, id: string) {
   const plan = await loadPlan(v.env), w = workoutFor(plan, id), thr = v.ctx.thr;
@@ -366,7 +369,7 @@ async function workout(v: Visit, id: string) {
   const { do: what, date } = await body(v.request), day = String(date || "");
   if (what === "send") {
     const error = v.owner ? await sendWorkout(v.ctx, w, day) : FAILED;
-    return error ? json({ error }, 502) : json(workoutPageData(w, thr, v.today, { message: added(day), planned }));
+    return error ? json({ error }, 502) : json(workoutPageData(w, thr, v.today, { ...onCalendar(day), planned }));
   }
   if (what !== "put" || !plan) return json({ error: OLD_APP }, 400);
   if (!DATE_RE.test(day)) return json({ error: "Pick a date." }, 409);
@@ -396,7 +399,7 @@ async function session(v: Visit, id: string) {
   if (o.do !== "put") return json({ error: OLD_APP }, 400);
   const put = await putSession(v.ctx, got, date, v.today);
   if ("error" in put) return json({ error: put.error }, 409);
-  return put.owner ? json({ error: FAILED }, 502) : show(got, put.sent ? { message: added(date) } : { message: plainDates(put.text!, v.today), to: date });
+  return put.owner ? json({ error: FAILED }, 502) : show(got, put.sent ? onCalendar(date) : { message: plainDates(put.text!, v.today), to: date });
 }
 
 /** The session builder. */
@@ -520,6 +523,13 @@ export async function apiRoutes(v: Visit): Promise<Response> {
   if (path === API + "plan" && method === "POST") return changePlan(v);
   const asked = ["GET", "POST"].includes(method) && path.match(/^\/api\/v1\/form\/([a-z]+)$/)?.[1];
   if (asked && Object.hasOwn(FORM_PATH, asked)) return method === "GET" ? json(await form(v, asked)) : sendForm(v, asked);
+  if (path === API + "calendar" && method === "GET") return json(await calendarData(v.ctx, v.today));
+  if (path === API + "calendar" && method === "POST") {
+    const { do: what, id, date, name, text } = await body(request);
+    if (what !== "save" && what !== "delete") return json({ error: OLD_APP }, 400);
+    const said = calendarSays((await post(v, "/calendar", { do: what, id, date, name, text })).to.searchParams);
+    return "error" in said ? json({ error: said.error }, 409) : json(await calendarData(v.ctx, v.today, said.message));
+  }
   if (path === API + "season" && method === "GET") return json(await season(v));
   if (path === API + "season" && method === "POST") return changeSeason(v);
   if (path === API + "coach" && method === "GET") return json(await coach(v));
