@@ -20,9 +20,9 @@ import {
   testWeeks,
 } from "./methods.js";
 import type { Day, Plan, Session, Week } from "../types.js";
+import { weekday } from "./days.js";
 
 const hardW = (w: any) => !!w && isHardCat(w.cat);
-const weekdayOf = (day: Day) => ((new Date(day + "T12:00:00Z").getUTCDay() + 6) % 7) + 1;
 const mins = (w: any) => Math.round(w.duration / 60);
 
 // Most hard rides a week may have: the goal profile's limit, the same one the rules use (methods.js).
@@ -169,7 +169,7 @@ export function softProblem(
       );
   }
   for (const d of days) {
-    const wd = weekdayOf(d);
+    const wd = weekday(d);
     if (prev[1]?.[wd] === picks[d] && prev[2]?.[wd] === picks[d])
       return P("repeat", d, `${picks[d]} on ${WEEKDAYS[wd - 1]} three weeks running (vary it)`);
   }
@@ -226,7 +226,7 @@ export function polishWeek(
     const slot = byDate[d];
     const w = workoutById(picks[d]);
     if (!slot || !w) continue;
-    const wd = weekdayOf(d);
+    const wd = weekday(d);
     const avoid = [prev[1]?.[wd]].filter(Boolean);
     if (!hardW(w)) {
       const want = easyMinutes(plan, week, slot, picks, hardDates);
@@ -346,7 +346,7 @@ function prompt(plan: Plan, todo: any, athlete: any, today: Day, retry = "") {
           : isStrengthDay(plan, addDays(s.date, -1))
             ? "day after strength: easy only"
             : "";
-        return `${WEEKDAYS[weekdayOf(s.date) - 1]} ${s.date} up to ${s.strength ? Math.min(s.minutes, LIMITS.strengthRideMax) : s.minutes} min${why ? ` (${why})` : ""}`;
+        return `${WEEKDAYS[weekday(s.date) - 1]} ${s.date} up to ${s.strength ? Math.min(s.minutes, LIMITS.strengthRideMax) : s.minutes} min${why ? ` (${why})` : ""}`;
       })
       .join("; ");
     const rest = restDays(daysOfWeek(plan, w), plan.strength || [], w.recovery).map((d) => WEEKDAYS[d - 1]);
@@ -429,7 +429,7 @@ export async function aiFillPlan(env: any, plan: Plan, from: Day, athlete: any, 
         pw.sessions.filter((s: any) => s.status !== "skipped").map((s: any) => [s.date, s.workoutId]),
       );
       if (todo.has(pw.n)) Object.assign(ids, picksFor(over, pw));
-      out[back] = Object.fromEntries(Object.entries(ids).map(([d, id]) => [weekdayOf(d), id]));
+      out[back] = Object.fromEntries(Object.entries(ids).map(([d, id]) => [weekday(d), id]));
     }
     return out;
   };

@@ -5,6 +5,7 @@
 
 import type { Message } from "./push.js";
 import type { Env } from "../types.js";
+import { b64url } from "../util.js";
 
 interface Account {
   project_id: string;
@@ -23,11 +24,6 @@ export const fcmReady = (env: Env) => !!account(env);
 /** An Android phone's address. Google doesn't say how long it can be. */
 export const isFcmToken = (x: unknown): x is string => typeof x === "string" && /^[\w:-]{20,1000}$/.test(x);
 
-const b64url = (b: Uint8Array) =>
-  btoa(String.fromCharCode(...b))
-    .replace(/\+/g, "-")
-    .replace(/\//g, "_")
-    .replace(/=+$/, "");
 const part = (o: unknown) => b64url(new TextEncoder().encode(JSON.stringify(o)));
 
 // Google's pass is good for an hour.

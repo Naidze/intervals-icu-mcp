@@ -5,7 +5,7 @@
 // Apple Health, and then for all 28 days. Its HRV is measured another way (SDNN, not RMSSD), and its resting heart rate over
 // the whole day, so a norm made of both would mean nothing.
 
-import { addDays } from "../util.js";
+import { listed, addDays } from "../util.js";
 import type { HealthData } from "./apptypes.js";
 import { garminDays } from "./garminfill.js";
 import { intervals } from "../intervals/api.js";
@@ -104,12 +104,11 @@ export function fillApple(days: any[], apple: Apple | null, today: Day): Signal[
   return used;
 }
 
-const and = (l: string[]) => (l.length > 1 ? `${l.slice(0, -1).join(", ")} and ${l.at(-1)}` : l[0] || "");
 /** "Your sleep and HRV come from Apple Health." for the Readiness page. */
 export const appleWords = (used: Signal[] | undefined) => {
   if (!used?.length) return "";
   const names = SIGNALS.filter(([k]) => used.includes(k)).map(([k, , name]) => (k === "h" ? name : name.toLowerCase()));
-  return `Your ${and(names)} ${names.length > 1 ? "come" : "comes"} from Apple Health.${used.includes("h") ? " Its HRV is measured another way, so it can't be compared with a Garmin's." : ""}`;
+  return `Your ${listed(names)} ${names.length > 1 ? "come" : "comes"} from Apple Health.${used.includes("h") ? " Its HRV is measured another way, so it can't be compared with a Garmin's." : ""}`;
 };
 
 // ---------- the app's screen ----------

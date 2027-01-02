@@ -6,10 +6,10 @@ import { SportIcon } from "./sporticon.js";
 import { KnownFields, MeterFields, planNumbers, planRidesBy, targetsOf } from "./ridetargets.js";
 import { rideByOf, setRideBy, wearsOf, type Wears } from "./owner.js";
 import { WearCard, saveWear } from "./wear.js";
-import { addDays, plainDates } from "../util.js";
+import { redirect, addDays, plainDates } from "../util.js";
 import { longDur } from "./graph.js";
 import { ActRow, OpenRow, wattsPage } from "./layout.js";
-import { Fold, HeroStats, ThisWeek } from "./pageparts.js";
+import { Radio, Fold, HeroStats, ThisWeek } from "./pageparts.js";
 import { unitsOf } from "./sport.js";
 import { StartChoices } from "./suggestpage.js";
 import { howOf, placeStart } from "./starttest.js";
@@ -54,7 +54,6 @@ import { UNDO_DAYS, canUndo, keepTimeOff, projectFitness } from "./season.js";
 import { workoutById } from "./workouts.js";
 import type { Plan, Week, Day } from "../types.js";
 
-const redirect = (to: string) => new Response(null, { status: 303, headers: { location: to } });
 const goalTitle = (plan: any) => goalName(plan.goal);
 
 // Race countdown (event goals): days to go, where the plan is, when the taper starts, and fitness and form on race
@@ -706,28 +705,6 @@ const GOAL_JS = `
   far();
 })();
 `;
-
-const Radio = ({
-  name,
-  value,
-  label,
-  checked,
-  hint = "",
-}: {
-  name: string;
-  value: string;
-  label: string;
-  checked: boolean;
-  hint?: string;
-}) => (
-  <label class="opt">
-    <input type="radio" name={name} value={value} checked={checked} />
-    <span>
-      <b>{label}</b>
-      {hint ? <small>{hint}</small> : null}
-    </span>
-  </label>
-);
 
 export function newPlanPage(
   base: string,

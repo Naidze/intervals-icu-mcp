@@ -3,7 +3,7 @@
 // saved, on the plan (plan.focus, see applyFocus in plan.ts).
 
 import { intervals } from "../intervals/api.js";
-import { addDays } from "../util.js";
+import { redirect, addDays } from "../util.js";
 import { logChanges } from "./adapt.js";
 import { withTimeout } from "./timeout.js";
 import { Hover } from "./graph.js";
@@ -18,17 +18,7 @@ import { fmtPace } from "./sport.js";
 import { loadPlan, savePlan, syncPlan } from "./sync.js";
 import { workoutById } from "./workouts.js";
 import type { Day, Plan } from "../types.js";
-
-const redirect = (to: string) => new Response(null, { status: 303, headers: { location: to } });
-const dShort = (d: Day) =>
-  new Date(d + "T12:00:00Z").toLocaleDateString("en-GB", {
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-    timeZone: "UTC",
-  });
-const dDay = (d: Day) =>
-  new Date(d + "T12:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+import { shortDay, dayLabel } from "./days.js";
 
 /** The best power of every ride in the last half year, as a profile. Throws when Intervals.icu doesn't answer. */
 export const BUSY_FOCUS = ["Updating your plan", "Changing the key sessions…", "Updating your Intervals.icu calendar…"];
@@ -130,7 +120,7 @@ export function curveFrame({ dots, labels, edge, least, words }: CurveOf) {
             q.tested ? diff(q.rel, words) : "not yet",
             `pf-${tone}`,
           ],
-          ["Set on", dDay(q.day), "pf-none"],
+          ["Set on", shortDay(q.day), "pf-none"],
           ...(q.recent ? [["Last 6 weeks", q.recent, "pf-none"]] : []),
         ],
       };
@@ -263,8 +253,8 @@ export const raceLines = (list: RaceTime[]): ProfileLine[] =>
     text: !r.from
       ? "Estimate from your threshold pace"
       : r.from.own
-        ? `Your best, ${dDay(r.from.day)}`
-        : `Estimate from your ${r.from.name} on ${dDay(r.from.day)}`,
+        ? `Your best, ${shortDay(r.from.day)}`
+        : `Estimate from your ${r.from.name} on ${shortDay(r.from.day)}`,
     big: clock(r.secs),
     small: pace(r.m, r.secs),
   }));
@@ -337,7 +327,7 @@ export function focusPart(plan: Plan | null, p: ProfileBase | null, today: Day, 
   const swap =
     (path: (c: { date: Day; to: string }) => string) =>
     (c: { date: Day; from: string; to: string }): Swap => ({
-      day: dShort(c.date),
+      day: dayLabel(c.date),
       name: workoutById(c.to)?.name || "",
       was: workoutById(c.from)?.name || "",
       path: path(c),
@@ -371,7 +361,7 @@ export function focusPart(plan: Plan | null, p: ProfileBase | null, today: Day, 
       tone = p?.ready ? p.abilities.find((a) => a.id === on.id)?.tone : "weak";
     if (latest && ((next.length && tone === "weak") || latest.date > addDays(today, -DONE_DAYS)))
       swaps.unshift({
-        day: dShort(latest.date),
+        day: dayLabel(latest.date),
         name: workoutById(latest.workoutId)?.name || "",
         path: `/day/${latest.date}`,
         was: "",

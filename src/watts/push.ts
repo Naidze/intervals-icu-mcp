@@ -10,7 +10,7 @@
 import { WATTS_HOST } from "../config.js";
 import { sendApns } from "./apns.js";
 import { sendFcm } from "./fcm.js";
-import { openSecret, sealSecret } from "../util.js";
+import { b64url, openSecret, sealSecret } from "../util.js";
 import { updateRecord } from "./record.js";
 import type { Env } from "../types.js";
 
@@ -96,11 +96,6 @@ export const REMIND_HOURS = [6, 21]; // the first and last hour to pick from
 // ---------- bytes ----------
 
 const utf8 = (s: string) => new TextEncoder().encode(s);
-export const b64url = (b: Uint8Array) =>
-  btoa(String.fromCharCode(...b))
-    .replace(/\+/g, "-")
-    .replace(/\//g, "_")
-    .replace(/=+$/, "");
 export const unb64url = (s: string) =>
   Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
 function join(...parts: Uint8Array[]) {

@@ -23,7 +23,8 @@ import {
   targetLevel,
   testWeeks,
 } from "./methods.js";
-import { allSessions, enduranceFor, minutesOn, weekday } from "./planweeks.js";
+import { allSessions, enduranceFor, minutesOn } from "./planweeks.js";
+import { weekday, daysBetween } from "./days.js";
 
 // Goal types and event kinds live in methods.js (the goal profiles); re-exported for the pages.
 // [label, hint]
@@ -55,8 +56,6 @@ const MIN_WEEKS = 4,
   DEFAULT_WEEKS = LIMITS.defaultWeeks;
 export const MAX_WEEKS = 24;
 export const mondayOf = (day: Day) => addDays(day, 1 - weekday(day));
-const daysBetween = (a: string, b: string) =>
-  Math.round((Date.parse(b + "T12:00:00Z") - Date.parse(a + "T12:00:00Z")) / 864e5);
 const longDay = (day: Day) =>
   new Date(day + "T12:00:00Z").toLocaleDateString("en-GB", {
     day: "numeric",

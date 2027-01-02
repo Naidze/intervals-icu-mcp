@@ -1,7 +1,7 @@
 // Watts Next (/watts-next): the training coach's router and the handlers behind its forms. The pages are JSX
 // components in the *page.tsx / *pages.tsx files.
 
-import { localDay, redirect } from "./visit.js";
+import { localDay } from "./visit.js";
 import { sendSuggestion } from "./suggestsend.js";
 import type { Visit } from "./visit.js";
 import { todayRoutes } from "./todayroutes.js";
@@ -13,7 +13,7 @@ import { deleteMyData, endOthers, settingsRoutes } from "./settingsroutes.js";
 import { readForm } from "../form.js";
 import { pwaResponse } from "./pwa.js";
 import { BASE_PATH } from "../config.js";
-import { addDays, hm, sameOrigin } from "../util.js";
+import { redirect, addDays, hm, sameOrigin } from "../util.js";
 import { canEndSessions, checkToken, endSession, hasSession, getSession, sessionHash, startSession } from "./auth.js";
 import { takeAI, riderClaudeKey, riderEnv, touchRider } from "./rider.js";
 import { ownerClaudeKey } from "./claude.js";

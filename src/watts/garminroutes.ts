@@ -12,8 +12,9 @@ import {
 import { challengeOf } from "./appcode.js";
 import { garminOffered } from "./garmincard.js";
 import { disconnectGarmin, getGarminHistory, pauseGarmin, saveGarminLink } from "./garminlink.js";
-import { redirect, type Visit } from "./visit.js";
+import { type Visit } from "./visit.js";
 import type { Env } from "../types.js";
+import { redirect } from "../util.js";
 
 /** Keeps the connection and asks for the month before it. Returns what went wrong, if anything. */
 async function link(

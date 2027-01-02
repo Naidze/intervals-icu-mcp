@@ -100,6 +100,16 @@ export const HeroStats = ({ items }: { items: ([Child, Child, string?] | null)[]
       ))}
   </dl>
 );
+/** The name under a number of a workout: TSS says what it is when tapped. */
+export const statName = (name: string): Child =>
+  name === "TSS" ? (
+    <>
+      TSS
+      <TssTip />
+    </>
+  ) : (
+    name
+  );
 /** A row that opens: its name left, a short fact right. */
 export const Fold = ({
   name,
@@ -386,3 +396,26 @@ export const tight = (secs: number) => {
   const m = Math.round(secs / 60);
   return m < 60 ? `${m}m` : `${Math.floor(m / 60)}h${m % 60 ? String(m % 60).padStart(2, "0") : ""}`;
 };
+
+/** One choice in a form. */
+export const Radio = ({
+  name,
+  value,
+  label,
+  checked,
+  hint = "",
+}: {
+  name: string;
+  value: string;
+  label: string;
+  checked: boolean;
+  hint?: string;
+}) => (
+  <label class="opt">
+    <input type="radio" name={name} value={value} checked={checked} />
+    <span>
+      <b>{label}</b>
+      {hint ? <small>{hint}</small> : null}
+    </span>
+  </label>
+);

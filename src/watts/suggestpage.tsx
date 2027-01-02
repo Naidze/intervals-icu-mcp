@@ -9,7 +9,7 @@ import { wattsPage } from "./layout.js";
 import { PowerGraph, summaryLine, longDur } from "./graph.js";
 import { ReadyRing, TssTip } from "./cards.js";
 import { fuelFor } from "./fuel.js";
-import { CheckinForm, Hero, HeroStats, WorkoutFolds } from "./pageparts.js";
+import { Radio, CheckinForm, Hero, HeroStats, WorkoutFolds } from "./pageparts.js";
 import { WearCard, asksFirst, noNumbers } from "./wear.js";
 import { feelLine } from "./starttest.js";
 import type { Wears } from "./owner.js";
@@ -29,28 +29,6 @@ import {
   type Recent,
   type SuggestState,
 } from "./suggest.js";
-
-const Radio = ({
-  name,
-  value,
-  label,
-  checked,
-  hint = "",
-}: {
-  name: string;
-  value: string;
-  label: string;
-  checked: boolean;
-  hint?: string;
-}) => (
-  <label class="opt">
-    <input type="radio" name={name} value={value} checked={checked} />
-    <span>
-      <b>{label}</b>
-      {hint ? <small>{hint}</small> : null}
-    </span>
-  </label>
-);
 
 // The run share slider shows its words as it moves ("40% runs · 60% rides").
 const SETUP_JS = `

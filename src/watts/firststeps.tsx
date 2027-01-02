@@ -8,7 +8,7 @@
 import { usesGarmin } from "./account.js";
 import { garminOffered } from "./garmincard.js";
 import { rideHrZones, refreshAthlete } from "./owner.js";
-import { addDays } from "../util.js";
+import { listed, upper, addDays } from "../util.js";
 import { WATTS_HOST } from "../config.js";
 import { intervals } from "../intervals/api.js";
 import { withTimeout } from "./timeout.js";
@@ -461,8 +461,6 @@ export const countActs = (acts: any[]) => ({
 });
 
 const count = (n: number, one: string) => (n ? `${n} ${one}${n === 1 ? "" : "s"}` : "");
-const and = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}` : xs[0] || "");
-const upper = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** Most activities are Strava's and nothing else is connected. With a device connected, new ones come in by themselves. */
 const onlyStrava = (acts: Seen["acts"], athlete: any) =>
@@ -483,7 +481,7 @@ export const SetupCard = ({ base, athlete, seen }: { base: string; athlete: any;
       {onlyStrava(seen.acts, athlete)
         ? "Your activities come from Strava, which doesn't let Intervals.icu pass them on. Connect your watch or bike computer directly. The guide shows each step."
         : incoming(athlete?.links).length
-          ? `${and(incoming(athlete.links))} ${incoming(athlete.links).length > 1 ? "are" : "is"} connected. The guide shows what's left.`
+          ? `${listed(incoming(athlete.links))} ${incoming(athlete.links).length > 1 ? "are" : "is"} connected. The guide shows what's left.`
           : "Connect Garmin, Wahoo, MyWhoosh or what you use, so your training comes in and your workouts go out. The guide shows each step."}
     </p>
     <a class="btn small" href={`${base}/setup`}>
@@ -539,7 +537,7 @@ export function SeenRows({
   // Which numbers matter: the sport they do, or either one while that's unknown.
   const runner = !!a?.runs && !a.rides,
     rider = !!a?.rides && !a.runs;
-  const has = and([runner ? "" : ftp, rider ? "" : pace].filter(Boolean));
+  const has = listed([runner ? "" : ftp, rider ? "" : pace].filter(Boolean));
   return (
     <section class="seenlist">
       <h2>What Watts Next can see</h2>
@@ -549,7 +547,10 @@ export function SeenRows({
           You can start your plan now.
         </Item>
       ) : total ? (
-        <Item ok title={`${and([count(a.rides, "ride"), count(a.runs, "run")].filter(Boolean))} in the last 90 days`}>
+        <Item
+          ok
+          title={`${listed([count(a.rides, "ride"), count(a.runs, "run")].filter(Boolean))} in the last 90 days`}
+        >
           {total < 4
             ? "A short history is fine. You pick your days and level yourself."
             : "Your days and level are filled in from them."}
@@ -557,7 +558,7 @@ export function SeenRows({
       ) : on.length ? (
         <Item
           ok
-          title={`${and(on)} ${on.length > 1 ? "are" : "is"} connected`}
+          title={`${listed(on)} ${on.length > 1 ? "are" : "is"} connected`}
           href={older === "open" || older === "asked" ? `${base}/setup#history` : undefined}
           button={older === "asked" ? "Next step" : "Get older ones"}
         >
@@ -591,7 +592,7 @@ export function SeenRows({
         </Item>
       )}
       {!seen.body ? null : seen.body.length ? (
-        <Item ok title={upper(and(seen.body))}>
+        <Item ok title={upper(listed(seen.body))}>
           Your plan can ease off after a bad night.
         </Item>
       ) : noNights(athlete) ? (

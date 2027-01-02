@@ -16,6 +16,7 @@ import { fmtPace, sportOf, zoneIn } from "./sport.js";
 import { flatten, workoutById } from "./workouts.js";
 import { scoreText } from "./score.js";
 import type { Env } from "../types.js";
+import { dayLabel } from "./days.js";
 
 export type { ShareCard };
 
@@ -26,13 +27,6 @@ export const MAX_STATS = 6;
 // The numbers there are, in card order; the first four are on by default.
 const pick = (list: (string[] | null)[]): [string, string, boolean][] =>
   list.filter(Boolean).map((x, i) => [x![0], x![1], i < 4]);
-const dateText = (d: string) =>
-  new Date(d + "T12:00:00Z").toLocaleDateString("en-GB", {
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-    timeZone: "UTC",
-  });
 // 1:57 (h:mm), or 45 min under an hour.
 const timeText = (s: number) => {
   const m = Math.round((s || 0) / 60);
@@ -141,7 +135,7 @@ export function shareCard(plan: any, date: string, trace: any, traces: any, id =
     ]);
     return {
       sport: run ? "run" : "ride",
-      kicker: `${run ? "Run" : l.commute ? "Commute" : "Ride"} · ${dateText(date)}`,
+      kicker: `${run ? "Run" : l.commute ? "Commute" : "Ride"} · ${dayLabel(date)}`,
       title: String(l.name || "").trim() || (run ? "Run" : l.commute ? "Commute" : "Ride"),
       stats,
       ...shareBars(traces?.[l.id], null, run ? "run" : "ride"),
@@ -169,7 +163,7 @@ export function shareCard(plan: any, date: string, trace: any, traces: any, id =
   ]);
   return {
     sport: run ? "run" : "ride",
-    kicker: `${run ? "Run" : "Ride"} · ${dateText(date)}`,
+    kicker: `${run ? "Run" : "Ride"} · ${dayLabel(date)}`,
     title: w?.name || r.name || (run ? "Run" : "Ride"),
     stats,
     ...shareBars(trace, w, run ? "run" : "ride"),
@@ -209,7 +203,7 @@ function sessionCard(l: any, date: string, traces: any): ShareCard {
   ]);
   return {
     sport: "session",
-    kicker: `${kind} · ${dateText(date)}`,
+    kicker: `${kind} · ${dayLabel(date)}`,
     title: String(l.name || "").trim() || kind,
     stats,
     ...shareBars(traces?.[l.id], null, "ride"),

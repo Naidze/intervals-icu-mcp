@@ -25,6 +25,7 @@ import {
   ZONE_CHECK,
   workoutById,
 } from "./workouts.js";
+import { weekday } from "./days.js";
 
 export type How = "new" | "test" | "skip";
 export const howOf = (form: any): How => (["new", "test"].includes(form?.get?.("known")) ? form.get("known") : "skip");
@@ -33,7 +34,6 @@ export const isNew = (plan: any) => plan?.intro?.how === "new";
 const FIRST_EASY = 2; // workouts a new rider does before the test
 const WINDOW = 14; // days from the start the test has to fit in
 const isRunId = (id: string) => workoutById(id)?.sport === "run";
-const weekday = (d: Day) => ((new Date(d + "T12:00:00Z").getUTCDay() + 6) % 7) + 1;
 
 // The tests for that day, the best one first; the first that fits the day's time is used.
 function testsFor(plan: Plan, date: Day): string[] {

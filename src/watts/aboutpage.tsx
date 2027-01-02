@@ -18,8 +18,7 @@ import {
   type Brain,
   type BranchId,
 } from "./brain.js";
-
-const redirect = (to: string) => new Response(null, { status: 303, headers: { location: to } });
+import { redirect } from "../util.js";
 
 // Branch colours: the zone colours, so the map matches the rest of the app in light and dark mode.
 export const COLOR: Record<BranchId, Paint> = {

@@ -21,6 +21,7 @@ import { loadSleepTarget, sleepTrainingMinutes } from "./sleep-debt.js";
 import { getCheckin } from "./checkin.js";
 import { withTimeout } from "./timeout.js";
 import type { Env } from "../types.js";
+import { weekday } from "./days.js";
 
 export const SUGGEST_KEY = "watts:suggest";
 export const MINUTE_CHOICES = [0, 30, 45, 60, 75, 90, 120, 150, 180];
@@ -149,7 +150,6 @@ const LEVEL_CAP = { beginner: 5, intermediate: 8, advanced: 10 };
 const LEVEL_AIM = { beginner: 3, intermediate: 5, advanced: 7 };
 const HARD_PER_WEEK = { beginner: 1, intermediate: 2, advanced: 3 };
 const WD_NAME = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
-const isoDow = (d: string) => ((new Date(d + "T12:00:00Z").getUTCDay() + 6) % 7) + 1;
 const hash = (s: string) => {
   let h = 2166136261;
   for (const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
@@ -194,7 +194,7 @@ export function pickKind(
   checkin: any,
   today: string,
 ): { kind: Pick["kind"]; why: string } {
-  const dow = isoDow(today);
+  const dow = weekday(today);
   const minutes = prefs.minutes[dow] || 0;
   const y = addDays(today, -1),
     y2 = addDays(today, -2);
@@ -251,7 +251,7 @@ export function pickWorkout(
   seed = 0,
 ) {
   if (kind === "rest") return null;
-  const dayMin = prefs.minutes[isoDow(today)] || 45;
+  const dayMin = prefs.minutes[weekday(today)] || 45;
   // A run of the same purpose is shorter than a ride.
   const mins = sport === "run" ? Math.min(kind === "long" ? 120 : 70, Math.round(dayMin * 0.75)) : dayMin;
   let cats: string[];
@@ -497,7 +497,7 @@ export function historyScan(acts: any[], today: string): History | null {
   const byDow: Record<number, number[]> = {};
   const perDay = new Map<string, number>();
   for (const a of list) perDay.set(dayOf(a), (perDay.get(dayOf(a)) || 0) + (Number(a.moving_time) || 0) / 60);
-  for (const [d, m] of perDay) (byDow[isoDow(d)] ||= []).push(m);
+  for (const [d, m] of perDay) (byDow[weekday(d)] ||= []).push(m);
   const minutes: Record<string, number> = {};
   for (let d = 1; d <= 7; d++) {
     const ms = (byDow[d] || []).sort((a, b) => a - b);
@@ -524,7 +524,7 @@ export function historyScan(acts: any[], today: string): History | null {
     (a) => /WeightTraining/.test(a?.type || "") && dayOf(a) >= from && dayOf(a) < today,
   );
   const liftDays: Record<number, Set<string>> = {};
-  for (const a of lifts) (liftDays[isoDow(dayOf(a))] ||= new Set()).add(dayOf(a));
+  for (const a of lifts) (liftDays[weekday(dayOf(a))] ||= new Set()).add(dayOf(a));
   const strength = Object.entries(liftDays)
     .filter(([, ds]) => ds.size >= weeks / 3)
     .map(([d]) => Number(d))

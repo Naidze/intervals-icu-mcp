@@ -10,7 +10,7 @@
 // https://naidzinavicius.dev/intervals-mcp/intervals/callback, which INTERVALS_REDIRECT_URI overrides.
 
 import { MCP_BASE } from "../config.js";
-import { cookieOf, isSealed, openSecret, randomToken, sealSecret, sha256, timingSafeEqual } from "../util.js";
+import { b64url, cookieOf, isSealed, openSecret, randomToken, sealSecret, sha256, timingSafeEqual } from "../util.js";
 import { intervals } from "./api.js";
 import type { Env } from "../types.js";
 
@@ -32,12 +32,6 @@ const browserCookie = (stateHash: string) => "__Host-icu_" + stateHash.slice(0, 
 export const intervalsOAuthReady = (env: Partial<Env>) => !!(env.INTERVALS_CLIENT_ID && env.INTERVALS_CLIENT_SECRET);
 export const callbackUri = (request: Request, base: string, env: Env) =>
   (base !== MCP_BASE && env.INTERVALS_REDIRECT_URI) || new URL(request.url).origin + base + "/intervals/callback";
-
-const b64url = (buf: any) =>
-  btoa(String.fromCharCode(...new Uint8Array(buf)))
-    .replace(/\+/g, "-")
-    .replace(/\//g, "_")
-    .replace(/=+$/, "");
 
 // Send the browser to Intervals.icu. payload: what to do once back. sameWorker: false when the other Worker, which has
 // its own CREDENTIALS_KEY and can't read this one's cookie, may be the one that finishes it.

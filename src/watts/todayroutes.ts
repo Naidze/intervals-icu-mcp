@@ -51,11 +51,11 @@ import { todayAsks } from "./todayasks.js";
 import { getCheckin, putCheckin } from "./checkin.js";
 import { SLEPT } from "./wear.js";
 import { setNight } from "./night.js";
-import { DATE_RE } from "../util.js";
+import { redirect, DATE_RE } from "../util.js";
 import { aboutPage, aboutPost } from "./aboutpage.js";
 import { coachPage, coachPost, coachReply } from "./coachpage.js";
 import { readinessPage } from "./readypage.js";
-import { redirect, type Visit } from "./visit.js";
+import { type Visit } from "./visit.js";
 
 export async function todayRoutes({
   request,

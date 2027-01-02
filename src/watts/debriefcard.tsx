@@ -16,6 +16,7 @@ import { allSessions } from "./planweeks.js";
 import { powerBests, powerCurves } from "./powerbests.js";
 import { withTimeout } from "./timeout.js";
 import { workoutById } from "./workouts.js";
+import { dayLabel } from "./days.js";
 
 /** sets: how many reps each set has (setSizes), when the workout has more than one. */
 export type DebriefData = { highlights?: string[]; d: DebriefT; cmp: Compare | null; sets?: number[] } | null;
@@ -82,14 +83,6 @@ const TROPHY =
 export const debriefPins = (data: DebriefData) =>
   (data?.d.moments || []).map((m, i) => ({ seg: m.seg, at: m.at, n: i + 1, tone: m.tone }));
 
-const day = (d: Day) =>
-  new Date(d + "T12:00:00Z").toLocaleDateString("en-GB", {
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-    timeZone: "UTC",
-  });
-
 /** How many reps the debrief lists one by one (none for a single effort). */
 export const repCount = (data: DebriefData) => (data && data.d.reps.length > 1 ? data.d.reps.length : 0);
 function repLines({ d, sets = [] }: NonNullable<DebriefData>): DebriefLines["reps"] {
@@ -136,7 +129,7 @@ export const debriefLines = (data: NonNullable<DebriefData>, date: Day): Debrief
     reps: repLines(data),
     last: cmp && {
       title: `Against ${cmp.same ? "the last time you did it" : "your last ride like it"}`,
-      text: `${cmp.same ? "" : `${cmp.name}, `}${day(cmp.date)}`,
+      text: `${cmp.same ? "" : `${cmp.name}, `}${dayLabel(cmp.date)}`,
       rows: cmp.rows.map(([name, value, better]) => ({ name, value, better: !!better })),
     },
     tip: d.tip,
@@ -180,7 +173,7 @@ export function Reps({ data }: { data: NonNullable<DebriefData> }) {
 
 /** The coach page with a question about this ride filled in. */
 const askText = (date: Day) =>
-  `Let's talk about my ride on ${day(date)}. What went well, and what should I do differently next time?`;
+  `Let's talk about my ride on ${dayLabel(date)}. What went well, and what should I do differently next time?`;
 export const askHref = (base: string, date: Day) => `${base}/coach?ask=${encodeURIComponent(askText(date))}`;
 
 // short: the moments, the ride before and the tip; the day page has the reps and Ask in rows of their own.
