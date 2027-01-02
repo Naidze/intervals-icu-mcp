@@ -6,7 +6,7 @@
 import { dayLabel, daysBetween } from "./days.js";
 import { InsteadRow, SportIcon } from "./sporticon.js";
 import { canSwitchSport } from "./manage.js";
-import { fmtPace, paceAt, unitsOf } from "./sport.js";
+import { fmtPace, paceAt, thrFor, unitsOf } from "./sport.js";
 import { addDays, plainDates } from "../util.js";
 import { longDur, PowerGraph, summaryLine } from "./graph.js";
 import { wattsPage } from "./layout.js";
@@ -758,7 +758,7 @@ export function homeWithPlan(
   }
 
   // ----- a workout day: Morning, Before, After -----
-  const u = U(w);
+  const u = unitsOf(thrFor(thrOn(thr, plan, today), s, trace))(w);
   const noun = run ? "run" : "ride";
   const moment = momentOf(
     plan,

@@ -18,7 +18,7 @@ import { isRunGoal } from "./methods.js";
 import { placeOn, rideByOn, thrOn } from "./place.js";
 import { focusNote, roleSport } from "./roles.js";
 import { weekOf } from "./planweeks.js";
-import { sportOf, unitsOf } from "./sport.js";
+import { sportOf, thrFor, unitsOf } from "./sport.js";
 import { aboutFor, workoutById } from "./workouts.js";
 import { alsoRow, othersOn, placeChoice, workoutData } from "./workoutdata.js";
 
@@ -158,7 +158,7 @@ export function dayData(
   }
 
   const w = workoutById(s.workoutId),
-    u = U(w),
+    u = unitsOf(thrFor(thr, s, trace))(w),
     run = sportOf(w) === "run",
     noun = run ? "run" : "ride",
     done = s.status === "done",

@@ -39,7 +39,7 @@ import { focusNote, roleSport } from "./roles.js";
 import { markStep } from "./firststeps.js";
 import { PlaceRow } from "./ridetargets.js";
 import { loadPlan, savePlan, syncPlan } from "./sync.js";
-import { SPORTS, fmtPace, sportOf, unitsOf } from "./sport.js";
+import { SPORTS, fmtPace, sportOf, thrFor, unitsOf } from "./sport.js";
 import { aboutFor, workoutById } from "./workouts.js";
 import { Debrief, Reps, askHref, debriefPins, repCount } from "./debriefcard.js";
 import { AlsoLine, LiftCards, rideTotal, RideLegend, ScoreLine, TeLine, TssTip, scoreVerdict } from "./cards.js";
@@ -119,7 +119,6 @@ export function dayPage(
   const planRuns = isRunGoal(plan.goal),
     planNoun = planRuns ? "run" : "ride",
     planDay = planRuns ? "running" : "riding";
-  const U = unitsOf(thr);
   const s = sessionAt(plan, date);
   const msg = url.searchParams.get("msg");
   const err = url.searchParams.get("err");
@@ -291,7 +290,7 @@ export function dayPage(
     );
   }
   const w = workoutById(s.workoutId);
-  const u = U(w);
+  const u = unitsOf(thrFor(thr, s, trace))(w);
   const sport = SPORTS[sportOf(w)],
     noun = sport.noun,
     run = sportOf(w) === "run";

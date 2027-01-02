@@ -3,15 +3,7 @@
 
 import type { Day, Env, Plan } from "../types.js";
 import type { DebriefLines } from "./apptypes.js";
-import {
-  compareRides,
-  earlierLike,
-  likeness,
-  rideDebrief,
-  type Compare,
-  type Debrief as DebriefT,
-  type Rep,
-} from "./debrief.js";
+import { compareRides, earlierLike, likeness, rideDebrief, type Compare, type Debrief as DebriefT } from "./debrief.js";
 import { allSessions } from "./planweeks.js";
 import { powerBests, powerCurves } from "./powerbests.js";
 import { withTimeout } from "./timeout.js";
@@ -87,45 +79,26 @@ const day = (d: Day) =>
     timeZone: "UTC",
   });
 
-// Many short reps are shown in groups ("Reps 1–5") with their average, so the list stays at a glance.
-const MAX_ROWS = 6;
-function rows(reps: Rep[]) {
-  const size = Math.ceil(reps.length / (reps.length > MAX_ROWS + 2 ? 5 : reps.length));
-  const avg = (v: number[]) => Math.round(v.reduce((a, b) => a + b, 0) / v.length);
-  const out = [];
-  for (let i = 0; i < reps.length; i += size) {
-    const g = reps.slice(i, i + size);
-    out.push({
-      name: g.length > 1 ? `${i + 1}–${i + g.length}` : String(i + 1),
-      power: avg(g.map((r) => r.power)),
-      hr: g.every((r) => r.hr) ? avg(g.map((r) => r.hr!)) : null,
-      done: g.length === 1 && g[0].done ? `${Math.round(g[0].done / 60)} of ${Math.round(g[0].d / 60)} min` : "",
-    });
-  }
-  return out;
-}
-
 /** How many reps the debrief lists one by one (none for a single effort). */
 export const repCount = (data: DebriefData) => (data && data.d.reps.length > 1 ? data.d.reps.length : 0);
 function repLines(d: DebriefT): DebriefLines["reps"] {
   if (d.reps.length < 2) return null;
-  const list = rows(d.reps),
-    target = d.reps[0].target;
+  const target = d.reps[0].target;
   // Bars run from 60% of the target, so a few watts more or less can be seen; the tick marks the target.
   const lo = target * 0.6,
-    hi = Math.max(target * 1.08, ...list.map((r) => r.power));
+    hi = Math.max(target * 1.08, ...d.reps.map((r) => r.power));
   const x = (w: number) => Math.max(0.02, Math.min(1, (w - lo) / (hi - lo)));
   const tone = (w: number) => (w >= target * 0.96 ? "good" : w >= target * 0.9 ? "ok" : "watch");
   return {
     target: `target ${target} W`,
     hint: `${d.reps.length} reps, target ${target} W`,
     mark: x(target),
-    rows: list.map((r) => ({
-      name: r.name,
+    rows: d.reps.map((r, i) => ({
+      name: String(i + 1),
       bar: x(r.power),
       tone: tone(r.power),
       power: `${r.power} W`,
-      more: r.done || (r.hr ? `${r.hr} bpm` : ""),
+      more: r.done ? `${Math.round(r.done / 60)} of ${Math.round(r.d / 60)} min` : r.hr ? `${r.hr} bpm` : "",
     })),
   };
 }

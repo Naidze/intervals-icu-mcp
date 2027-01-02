@@ -5,7 +5,7 @@
 
 import { dayLabel, daysBetween } from "./days.js";
 import { addDays, plainDates } from "../util.js";
-import { fmtPace, paceAt, unitsOf } from "./sport.js";
+import { fmtPace, paceAt, thrFor, unitsOf } from "./sport.js";
 import { longDur, summaryLine } from "./graph.js";
 import { alsoRow, othersOn, placeChoice, workoutData } from "./workoutdata.js";
 import { gymCards, tipCard } from "./gymdata.js";
@@ -191,7 +191,7 @@ export function todayData(
   let workout: TodayData["workout"] = null,
     off: TodayData["off"] = null;
   if (w) {
-    const u = U(w),
+    const u = unitsOf(thrFor(thrOn(thr ?? ftp, plan, today), s, trace))(w),
       fuel = fuelFor(w),
       a = s.actual;
     const changed = s.adapted && s.original && s.original !== s.workoutId;

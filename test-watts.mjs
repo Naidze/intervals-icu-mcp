@@ -14611,6 +14611,49 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
     "2026-12-15",
     "2026-12-22",
   ).text();
+  // Ridden at FTP 221, FTP 226 since: the graph, steps and reps all name the watts of that day, and every rep has its row.
+  {
+    const { homeWithPlan } = await import("./src/watts/todaypage.js"),
+      { dayData } = await import("./src/watts/daydata.js");
+    const w = WORKOUTS.find((x) => x.name === "Anaerobic 10×30s"),
+      watts = flatten(w.steps).flatMap((s) => new Array(s.d).fill(((s.p ?? (s.from + s.to) / 2) * 221) / 100)),
+      d = debriefOf(w.steps, watts, null, 221),
+      date = "2026-12-15",
+      s = { date, workoutId: w.id, status: "done", actual: { time: 3060, load: 52, score: 9, ride: { ftp: 221 } } },
+      p = {
+        start: "2026-12-14",
+        goal: { type: "fitness", date: "2027-03-01" },
+        weeks: [{ n: 1, start: "2026-12-14", phase: "base", sessions: [s] }],
+      },
+      c = {
+        base: "/w",
+        ftp: 226,
+        thr: { ftp: 226 },
+        url: new URL("https://x/w/"),
+        trace: { step: 30, ftp: 221, w: traceOf(watts), h: [] },
+        debrief: { d, cmp: null },
+      };
+    const app = dayData(c, p, date, "2026-12-22").workout,
+      pages = [
+        await dayPage(c, p, date, "2026-12-22").text(),
+        await (await homeWithPlan(c, p, date)).text(),
+        JSON.stringify(app),
+      ];
+    assert(
+      d.reps[0].target === 332 && pages.every((x) => x.includes("332 W") && !x.includes("339 W")),
+      "debrief: a done ride keeps the watts of its own FTP after the FTP changed",
+    );
+    assert(
+      app.done.debrief.reps.rows.map((r) => r.name).join() === "1,2,3,4,5,6,7,8,9,10" &&
+        (pages[0].match(/<ol class="dbreps">[^]*?<\/ol>/)[0].match(/<li>/g) || []).length === 10,
+      "debrief: rep by rep has a row for every rep",
+    );
+    s.status = "planned";
+    assert(
+      JSON.stringify(dayData(c, p, date, date).workout).includes("339 W"),
+      "debrief: a ride still to do uses today's FTP",
+    );
+  }
   assert(
     (html.match(/<div class="hpins"[^]*?<\/div>/)?.[0].match(/<i /g) || []).length === df.moments.length &&
       /Rep by rep/.test(html) &&
