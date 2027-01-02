@@ -110,6 +110,7 @@ async function readToday(env: Env, owner: any, today: Day, timed: Timed = (p) =>
   // Today's record may not exist yet early in the morning: then readiness rests on the check-in and form only.
   if (!days.length || days[days.length - 1].id !== today) days.push({ id: today, ...(days.length ? { ctl: days[days.length - 1].ctl, atl: days[days.length - 1].atl } : {}) });
   if (skipNight) dropNight(days[days.length - 1]);
+  else if (gdays?.[today]?.earlyHR) delete days[days.length - 1].restingHR; // from a sync in the middle of the night
   morningForm(days, Array.isArray(acts) ? acts : [], today);
   // Without Garmin's numbers the Readiness page shows these.
   const icu = snap ? null : icuSnapshot(days, today, null, used, older);
