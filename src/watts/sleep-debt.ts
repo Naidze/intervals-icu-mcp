@@ -2,13 +2,19 @@ import { addDays } from "../util.js";
 import type { Env } from "../types.js";
 
 export const SLEEP_KEY = "watts:sleep-target";
-export const SLEEP_NOTE = "Automatic starts at 8 hours and learns from restful nights. Enter hours and minutes, such as 7:50, or enter auto to reset.";
-export const SLEEP_ERROR = "Enter a duration from 6:00 to 12:00 or auto.";
+export const SLEEP_NOTE = "Automatic starts at 8 hours and learns from your restful nights.";
+export const SLEEP_ERROR = "Pick 6 to 12 hours, or Automatic.";
 export const clockDuration = (m: number) => Math.floor(m / 60) + ":" + String(m % 60).padStart(2, "0");
 export function parseTarget(value: string) {
   const match = /^(\d{1,2}):([0-5]\d)$/.exec(value.trim());
   const minutes = match ? Number(match[1]) * 60 + Number(match[2]) : 0;
   return minutes >= 360 && minutes <= 720 ? minutes : null;
+}
+/** What Settings offers: Automatic, then every quarter of an hour, and the rider's own time when it's between two. */
+export function targetOptions(now?: number | null) {
+  const all = Array.from({ length: 25 }, (_, i) => 360 + i * 15);
+  if (now && !all.includes(now)) all.push(now);
+  return [{ value: "auto", name: "Automatic", on: !now }, ...all.sort((a, b) => a - b).map((m) => ({ value: clockDuration(m), name: `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, "0")}m`, on: m === now }))];
 }
 export const loadSleepTarget = (env: Env) => env.USERS.get(SLEEP_KEY).then(v => parseTarget(v ?? ""), () => null);
 

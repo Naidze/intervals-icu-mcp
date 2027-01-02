@@ -2,7 +2,7 @@ import { watchKey, watchNote, watchError } from "./readiness-review.js";
 // Watts Next's Settings (the owner's and a rider's). Signing in and waiting for approval: welcomepage.tsx.
 // The handlers that save what these forms send stay in index.ts.
 
-import { clockDuration, SLEEP_NOTE, SLEEP_ERROR } from "./sleep-debt.js";
+import { SLEEP_NOTE, SLEEP_ERROR, targetOptions as sleepOptions } from "./sleep-debt.js";
 import { canEndSessions } from "./auth.js";
 import { dayLabel } from "./days.js";
 import { ClaudeKeySteps } from "./connectguide.js";
@@ -837,15 +837,17 @@ export async function settingsPage(ctx: any) {
           <Row {...row("sleepTarget")}>
             {q.get("sleepTarget") === "saved" ? <Saved>Saved.</Saved> : null}
             {q.get("sleepTarget") === "bad" ? <p class="flash err">{SLEEP_ERROR}</p> : null}
-            <form method="post" action={`${base}/settings/sleep`} class="paceform">
-              <p class="note">{SLEEP_NOTE}</p>
-              <div class="row">
-                <div class="grow">
-                  <label for="sleep-minutes">Hours and minutes</label>
-                  <input id="sleep-minutes" name="target" required autocomplete="off" value={athlete.sleepTarget ? clockDuration(athlete.sleepTarget) : "auto"} />
+            <form method="post" action={`${base}/settings/sleep`}>
+              <label for="sleep-target" class="mt-0">Sleep you need</label>
+              <select id="sleep-target" name="target" onchange="this.form.requestSubmit()">
+                {sleepOptions(athlete.sleepTarget).map((o) => <option value={o.value} selected={o.on}>{o.name}</option>)}
+              </select>
+              <noscript>
+                <div class="mt-3">
+                  <button type="submit">Save</button>
                 </div>
-                <button type="submit">Save</button>
-              </div>
+              </noscript>
+              <p class="note">{SLEEP_NOTE}</p>
             </form>
           </Row>
         ) : null}
