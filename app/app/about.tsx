@@ -1,7 +1,7 @@
-// About you: what the coach knows about the rider, as a map and as lists, and telling it more (src/watts/aboutpage.tsx).
+// About you: what the coach knows about the rider, as a map and as lists, and telling it more (src/watts/coach/aboutpage.tsx).
 import { useState } from "react";
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, TextInput, View } from "react-native";
-import type { AboutData, Send } from "../../src/watts/apptypes";
+import type { AboutData, Send } from "../../src/watts/phone/apptypes";
 import { useAbout } from "../lib/plan";
 import { UNDER_BAR } from "../lib/bar";
 import { painted, useTheme } from "../theme";

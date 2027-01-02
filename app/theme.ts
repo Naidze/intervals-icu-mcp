@@ -1,6 +1,6 @@
 // The website's colours (src/watts/styles/components/theme.css).
 import { useColorScheme } from "react-native";
-import type { Paint } from "../src/watts/apptypes";
+import type { Paint } from "../src/watts/phone/apptypes";
 
 const light = {
   dark: false,

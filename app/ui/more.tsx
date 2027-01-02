@@ -1,4 +1,4 @@
-// More: a sheet over the page you're on with every page that has no tab, as on the website (Tabs in src/watts/layout.tsx).
+// More: a sheet over the page you're on with every page that has no tab, as on the website (Tabs in src/watts/ui/layout.tsx).
 import { useEffect, useRef, useState } from "react";
 import {
   Animated,

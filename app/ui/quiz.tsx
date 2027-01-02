@@ -1,7 +1,7 @@
-// Questions one after the other: the next one opens once this one has an answer (Questions in src/watts/learntry.tsx).
+// Questions one after the other: the next one opens once this one has an answer (Questions in src/watts/learn/learntry.tsx).
 import { useState } from "react";
 import { Pressable, View } from "react-native";
-import type { Quiz as Of } from "../../src/watts/apptypes";
+import type { Quiz as Of } from "../../src/watts/phone/apptypes";
 import { useTheme } from "../theme";
 import { Button, T } from "./parts";
 

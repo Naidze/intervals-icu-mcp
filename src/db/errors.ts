@@ -1,4 +1,4 @@
-// What failed, one row per kind (table errors), for the alerts to the owner (src/watts/alerts.ts). Kept 30 days.
+// What failed, one row per kind (table errors), for the alerts to the owner (src/watts/messages/alerts.ts). Kept 30 days.
 
 import type { D1Database } from "@cloudflare/workers-types";
 import { withTables } from "./schema.js";

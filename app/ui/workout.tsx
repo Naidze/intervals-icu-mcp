@@ -1,7 +1,7 @@
 // What Today and any other day have in common: the lines on top, the figures, a workout's rows that open.
 import type { ReactNode } from "react";
 import { Pressable, View } from "react-native";
-import type { Sign, Where, WorkoutData } from "../../src/watts/apptypes";
+import type { Sign, Where, WorkoutData } from "../../src/watts/phone/apptypes";
 import { useGo } from "../lib/go";
 import { useTheme } from "../theme";
 import { Flash, Fold, PAD, T } from "./parts";

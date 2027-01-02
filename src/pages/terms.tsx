@@ -1,5 +1,5 @@
 // Public terms of use for Watts Next. Plain words, and only what's true of the app today. Riders agree to them on the
-// consent page (src/watts/consent.tsx): after a change that matters, raise CONSENT_V there so everyone is asked again.
+// consent page (src/watts/account/consent.tsx): after a change that matters, raise CONSENT_V there so everyone is asked again.
 
 import { WATTS_HOST } from "../config.js";
 import { WattsMark } from "./art.js";

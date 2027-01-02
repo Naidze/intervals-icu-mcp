@@ -10,9 +10,9 @@ on:
       [
         "app/**",
         "src/watts/figure/**",
-        "src/watts/exercises.ts",
-        "src/watts/apptypes.ts",
-        "src/watts/signs.ts",
+        "src/watts/strength/exercises.ts",
+        "src/watts/phone/apptypes.ts",
+        "src/watts/strength/signs.ts",
         "public/watts-next/athlete/**",
         ".github/workflows/app.yml",
       ]

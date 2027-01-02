@@ -13,7 +13,7 @@ export interface Env {
   AI?: Ai;
   RATE?: RateLimit; // how often one address may try something (src/limits.ts)
   ASSETS?: Fetcher; // the files in public/ (src/video.ts)
-  // Emails (src/watts/mail.tsx): Cloudflare's to the owner's own address, Resend's to riders who left one.
+  // Emails (src/watts/messages/mail.tsx): Cloudflare's to the owner's own address, Resend's to riders who left one.
   EMAIL?: SendEmail;
   OWNER_EMAIL?: string;
   RESEND_API_KEY?: string;
@@ -29,11 +29,11 @@ export interface Env {
   GARMIN_CLIENT_ID?: string;
   GARMIN_CLIENT_SECRET?: string;
   GARMIN_PUSH_SECRET?: string;
-  // Notifications to the phone app on iPhones (src/watts/apns.ts); without all three it can't turn them on.
+  // Notifications to the phone app on iPhones (src/watts/messages/apns.ts); without all three it can't turn them on.
   APNS_KEY?: string;
   APNS_KEY_ID?: string;
   APNS_TEAM_ID?: string;
-  // The same on Android (src/watts/fcm.ts): the key file of the Firebase project's service account, as it is.
+  // The same on Android (src/watts/messages/fcm.ts): the key file of the Firebase project's service account, as it is.
   FCM_KEY?: string;
   OWNER_ATHLETE_ID?: string;
   WATTS_MOVED?: string; // "1": naidzinavicius.dev/watts-next sends people to watts-next.cc (src/address.ts)
@@ -49,7 +49,7 @@ export interface Env {
   WORKERS_AI_DAILY?: number;
   WATTS_MAX_RIDERS?: number;
   COACH_TIME_SCALE?: number;
-  /** While the loading screen listens: shows the rider a line there (src/watts/live.ts). */
+  /** While the loading screen listens: shows the rider a line there (src/watts/ui/live.ts). */
   say?: (text: string) => void;
   AI_RETRY_MS?: number;
   AI_COOLDOWN_MS?: number;
@@ -58,7 +58,7 @@ export interface Env {
 /** A calendar day, YYYY-MM-DD. */
 export type Day = string;
 
-// ---- workouts (src/watts/workouts.ts) ----
+// ---- workouts (src/watts/workouts/workouts.ts) ----
 
 /** One step: steady ({ d, p }: d seconds at p %), a ramp ({ d, from, to }), or a repeat block ({ reps, steps }). */
 export interface Step {

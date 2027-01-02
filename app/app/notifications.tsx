@@ -1,4 +1,4 @@
-// The coach's notifications: on this phone or not, and which ones (src/watts/pushdata.ts), as in the website's Settings.
+// The coach's notifications: on this phone or not, and which ones (src/watts/messages/pushdata.ts), as in the website's Settings.
 import { useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -12,7 +12,7 @@ import {
   View,
 } from "react-native";
 import Svg, { Path } from "react-native-svg";
-import type { PushData } from "../../src/watts/apptypes";
+import type { PushData } from "../../src/watts/phone/apptypes";
 import { NOT_SAMPLE, usePush } from "../lib/plan";
 import { address, blocked, CAN, forgetAddress, keepAddress } from "../lib/push";
 import { useTheme } from "../theme";

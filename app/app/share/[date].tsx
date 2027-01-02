@@ -1,9 +1,9 @@
 // Sharing a done session: its card, how it looks, a photo behind it, then Share, Copy or Save; as the website's page
-// (sharePage in src/watts/share.tsx). The photo stays on the phone.
+// (sharePage in src/watts/workouts/share.tsx). The photo stays on the phone.
 import { useLocalSearchParams } from "expo-router";
 import { useMemo, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
-import type { ShareData } from "../../../src/watts/apptypes";
+import type { ShareData } from "../../../src/watts/phone/apptypes";
 import { Trouble } from "../../lib/api";
 import { shareCard } from "../../lib/drawn";
 import { copy, pickPhoto, save, share } from "../../lib/pictures";

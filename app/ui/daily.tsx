@@ -1,6 +1,6 @@
-// Today without a plan: one suggested workout and what to do with it (src/watts/suggestdata.ts).
+// Today without a plan: one suggested workout and what to do with it (src/watts/today/suggestdata.ts).
 import { Pressable, View } from "react-native";
-import type { DailyData, Send } from "../../src/watts/apptypes";
+import type { DailyData, Send } from "../../src/watts/phone/apptypes";
 import { useGo } from "../lib/go";
 import { useTheme } from "../theme";
 import { Ask, Question } from "./ask";

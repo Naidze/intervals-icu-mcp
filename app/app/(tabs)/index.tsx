@@ -1,5 +1,5 @@
 // Today: how you are (Morning), the workout (Before) and what you did (After). The server says what and in which words
-// (src/watts/todaydata.ts); this file only lays it out.
+// (src/watts/today/todaydata.ts); this file only lays it out.
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -12,7 +12,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import type { Moment, TodayData, WorkoutData } from "../../../src/watts/apptypes";
+import type { Moment, TodayData, WorkoutData } from "../../../src/watts/phone/apptypes";
 import { SITE } from "../../lib/api";
 import { dailySample, samples, useToday } from "../../lib/today";
 import { UNDER_BAR } from "../../lib/bar";

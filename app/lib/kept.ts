@@ -1,6 +1,6 @@
 // Today, the plan and the coach chat as they last were, so the app opens with something and shows it without a connection.
 import { File, Paths } from "expo-file-system";
-import type { ChatData, PlanData, TodayData } from "../../src/watts/apptypes";
+import type { ChatData, PlanData, TodayData } from "../../src/watts/phone/apptypes";
 
 interface Kept {
   today: TodayData;

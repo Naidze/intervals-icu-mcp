@@ -1,6 +1,6 @@
-// The parts of a form (FormPart in src/watts/apptypes.ts), in the sizes of the website's goal page.
+// The parts of a form (FormPart in src/watts/phone/apptypes.ts), in the sizes of the website's goal page.
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
-import type { FormPart, When } from "../../src/watts/apptypes";
+import type { FormPart, When } from "../../src/watts/phone/apptypes";
 import { useGo } from "../lib/go";
 import { useTheme } from "../theme";
 import { DateField } from "./calendar";

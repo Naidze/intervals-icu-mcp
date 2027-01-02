@@ -1,7 +1,7 @@
 // How the moving athlete looks, dressed, plain grey or as a figure of light: the rider's own pick, the same as on the
 // website (Settings, 3D athlete). Kept on the phone too, so he's there as he was at once.
 import { useSyncExternalStore } from "react";
-import type { Look } from "../../src/watts/apptypes";
+import type { Look } from "../../src/watts/phone/apptypes";
 import { pref, setPref } from "./prefs";
 
 export const LOOKS: readonly (readonly [Look, string])[] = [

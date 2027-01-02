@@ -2,7 +2,7 @@
 import { useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState } from "react-native";
-import type { DailyData, Send, TodayData } from "../../src/watts/apptypes";
+import type { DailyData, Send, TodayData } from "../../src/watts/phone/apptypes";
 import forms from "../sample-forms.json";
 import sample from "../sample.json";
 import { getToday, lookForNews, tap, type Today, Trouble, updateDone } from "./api";

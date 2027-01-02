@@ -1,11 +1,11 @@
-// Writes app/lib/drawn.js: the website's own drawing of the share card (src/watts/share.tsx), of the year's story
-// (src/watts/yearstory.ts) and of the map on About you (src/watts/aboutpage.tsx), so the app's pictures are the same. The app gives it something that takes a browser
+// Writes app/lib/drawn.js: the website's own drawing of the share card (src/watts/workouts/share.tsx), of the year's story
+// (src/watts/progress/yearstory.ts) and of the map on About you (src/watts/coach/aboutpage.tsx), so the app's pictures are the same. The app gives it something that takes a browser
 // canvas's orders (lib/pen.ts). After changing one: npx tsx app/tools/drawn.mjs (test-app.mjs tells when it's behind).
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { KG_MAP_JS } from "../../src/watts/aboutpage.tsx";
-import { CARD_JS } from "../../src/watts/share.tsx";
-import { YEAR_DRAW_JS } from "../../src/watts/yearstory.ts";
+import { KG_MAP_JS } from "../../src/watts/coach/aboutpage.tsx";
+import { CARD_JS } from "../../src/watts/workouts/share.tsx";
+import { YEAR_DRAW_JS } from "../../src/watts/progress/yearstory.ts";
 
 const FILE = new URL("../lib/drawn.js", import.meta.url);
 const js = `// Made by app/tools/drawn.mjs from the website's code. Don't change it here.

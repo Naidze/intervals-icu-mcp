@@ -2,7 +2,7 @@
 // the code's keys lives in.
 //
 // The code keeps addressing its data by key (watts:plan, watts:checkin:<date>, and watts:u:<athleteId>:... for riders
-// other than the owner, see src/watts/rider.ts); src/db/store.ts turns a key into a row here. `data` is what the code
+// other than the owner, see src/watts/account/rider.ts); src/db/store.ts turns a key into a row here. `data` is what the code
 // saved: JSON, or a short text; the other columns are for reading. Credentials in it are encrypted as before (sealSecret).
 //
 // Not here, still in Workers KV: the connector's own sign-in data (user:, athlete:, oauth_*:, ioauth:, garmin_token:,
@@ -34,7 +34,7 @@ const RIDERS = `CREATE TABLE IF NOT EXISTS riders (
   rider_id TEXT PRIMARY KEY, name TEXT NOT NULL, joined TEXT NOT NULL, seen TEXT NOT NULL, approved INTEGER NOT NULL DEFAULT 0
 ) WITHOUT ROWID`;
 
-// What went wrong, one row per kind of error, for the emails to the owner (src/watts/alerts.ts). No rider's name or id.
+// What went wrong, one row per kind of error, for the emails to the owner (src/watts/messages/alerts.ts). No rider's name or id.
 // times: since it last was quiet for a day. told_at: when the owner was last emailed about it.
 export const ERRORS = `CREATE TABLE IF NOT EXISTS errors (
   kind TEXT PRIMARY KEY, what TEXT NOT NULL, message TEXT NOT NULL, times INTEGER NOT NULL, first_at TEXT NOT NULL, last_at TEXT NOT NULL, told_at TEXT

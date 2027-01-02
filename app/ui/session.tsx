@@ -1,7 +1,7 @@
 // What a day holds besides its workout: sessions from the library with their pictures, and what was done without a plan.
 import { Image, Pressable, View } from "react-native";
 import Svg, { Line, Polyline } from "react-native-svg";
-import type { Extra, GymCard, Offer, PulseData, Send, TodayData } from "../../src/watts/apptypes";
+import type { Extra, GymCard, Offer, PulseData, Send, TodayData } from "../../src/watts/phone/apptypes";
 import { useGo } from "../lib/go";
 import { useTheme } from "../theme";
 import { Button, Card, Fold, Row, T } from "./parts";

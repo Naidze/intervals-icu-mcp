@@ -6,7 +6,7 @@
 //
 // - Sign-ins (signedIn): both use the same Intervals.icu app, and Intervals.icu keeps one token per app and athlete, so
 //   a sign-in on one side ends the token the other side holds. This link stays: one app is enough.
-// - The coach's tools (rpc): the coach is a client of the MCP (src/watts/coachtools.ts).
+// - The coach's tools (rpc): the coach is a client of the MCP (src/watts/coach/coachtools.ts).
 // - What was shared before they were separated, copied over once per person (member). Garmin keys are the connector's
 //   only: one that's still in Watts Next goes there (keepGarminKey, or garminKey when the connector asks first).
 // - The two weeks before a rider signed in at Garmin, read once with that key (garminPast).
@@ -41,9 +41,9 @@ export interface WattsLink {
   garminOff(athleteId: string): Promise<boolean>;
   /** A Watts Next sign-in that Intervals.icu sent to the connector's callback. */
   finishSignIn(done: any): Promise<Response>;
-  /** Something failed in the connector: the owner hears of it (src/watts/alerts.ts). */
+  /** Something failed in the connector: the owner hears of it (src/watts/messages/alerts.ts). */
   report(what: string, message: string): Promise<void>;
-  /** Open stored values of member records from when both sides had one CREDENTIALS_KEY (handover in src/users.ts). Null
+  /** Open stored values of member records from when both sides had one CREDENTIALS_KEY (handover in src/connector/users.ts). Null
    *  for one it can't open. */
   open(sealed: string[]): Promise<(string | null)[]>;
   /** A Watts Next request that came in at the connector's Worker. Only on a real binding. */

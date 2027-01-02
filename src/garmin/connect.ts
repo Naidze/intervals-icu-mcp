@@ -1,5 +1,5 @@
 // Garmin's Connect Developer Program (Starter): a rider allows Watts Next on Garmin's own page, and Garmin then sends
-// their new data here (src/watts/garminpush.ts). Not to be confused with api.ts, which reads with a rider's own
+// their new data here (src/watts/garmin/garminpush.ts). Not to be confused with api.ts, which reads with a rider's own
 // Personal API key.
 //
 // OAuth 2 with PKCE, as in Garmin's "OAuth2.0 PKCE Specification". An access token lasts a day; the refresh token about

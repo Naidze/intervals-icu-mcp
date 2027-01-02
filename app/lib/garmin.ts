@@ -1,6 +1,6 @@
 // Connecting Garmin: its own page in the browser; what it brings back is handed in with this phone's sign-in.
 import { useState } from "react";
-import type { Send } from "../../src/watts/apptypes";
+import type { Send } from "../../src/watts/phone/apptypes";
 import { fetchCode } from "./browser";
 import { NOT_SAMPLE } from "./plan";
 import { SAMPLE, useSession } from "./session";

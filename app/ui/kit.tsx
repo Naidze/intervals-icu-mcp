@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
-import type { KitData, Send } from "../../src/watts/apptypes";
+import type { KitData, Send } from "../../src/watts/phone/apptypes";
 import { useTheme } from "../theme";
 import { Button, PAD, T } from "./parts";
 

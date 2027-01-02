@@ -2,7 +2,7 @@
 // phase, with a line for each phase under them.
 import { View } from "react-native";
 import Svg, { Defs, G, Line, LinearGradient, Rect, Stop } from "react-native-svg";
-import type { PlanData } from "../../src/watts/apptypes";
+import type { PlanData } from "../../src/watts/phone/apptypes";
 import { type Theme, useTheme, zone } from "../theme";
 import { PAD, T } from "./parts";
 import { useWidth } from "./width";

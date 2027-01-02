@@ -1,4 +1,4 @@
-// A member's last days at Garmin, read once with their own key, for Watts Next (src/watts/garminpast.ts).
+// A member's last days at Garmin, read once with their own key, for Watts Next (src/watts/garmin/garminpast.ts).
 
 import type { Day, Env } from "../types.js";
 import { garminGet } from "./api.js";
@@ -6,7 +6,7 @@ import { garminGet } from "./api.js";
 const num = (v: any) => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : undefined);
 const list = (x: any, key = ""): any[] => (Array.isArray(x) ? x : Array.isArray(x?.[key]) ? x[key] : []);
 
-/** In the shape Watts Next keeps a day in (src/watts/garminpush.ts), as far as the key can read it. */
+/** In the shape Watts Next keeps a day in (src/watts/garmin/garminpush.ts), as far as the key can read it. */
 export async function garminPast(env: Env, garmin: any, oldest: Day, newest: Day): Promise<Record<Day, any>> {
   // Nothing there (404) is an answer; anything else that fails is tried again another time.
   const get = (path: string) =>

@@ -1,7 +1,7 @@
-// What if…? A change to the season and where it leaves fitness on race day (src/watts/seasondata.ts).
+// What if…? A change to the season and where it leaves fitness on race day (src/watts/plan/seasondata.ts).
 import { useRef, useState } from "react";
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, type ScrollViewInstance, View } from "react-native";
-import type { Action, SeasonData, Send } from "../../src/watts/apptypes";
+import type { Action, SeasonData, Send } from "../../src/watts/phone/apptypes";
 import { useSeason } from "../lib/plan";
 import { useTheme } from "../theme";
 import { FitnessLines } from "../ui/fitness";

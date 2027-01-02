@@ -1,9 +1,9 @@
 // One exercise: the 3D athlete, the muscles it works, how to do it, your last times. As the website's page
-// (exercisePage in src/watts/gympages.tsx). wattsnext://exercise/pullup?who=woman&look=muscles
+// (exercisePage in src/watts/strength/gympages.tsx). wattsnext://exercise/pullup?who=woman&look=muscles
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { Pressable, ScrollView, useWindowDimensions, View } from "react-native";
-import { EXERCISES, exerciseById, MUSCLE, needsText } from "../../../src/watts/exercises";
+import { EXERCISES, exerciseById, MUSCLE, needsText } from "../../../src/watts/strength/exercises";
 import { MOVES } from "../../../src/watts/figure/poses";
 import { Athlete } from "../../figure/Athlete";
 import { useGo } from "../../lib/go";
@@ -13,7 +13,7 @@ import { Choice } from "../../ui/choice";
 import { Cues, Picture } from "../../ui/exercise";
 import { Heading, PAD, Section, T } from "../../ui/parts";
 import { Looks } from "../../ui/looks";
-import type { Look } from "../../../src/watts/apptypes";
+import type { Look } from "../../../src/watts/phone/apptypes";
 import { setLook, useLook } from "../../lib/look";
 
 const SPEEDS = [

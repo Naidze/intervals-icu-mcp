@@ -17,7 +17,7 @@ const MIGRATIONS: Record<number, () => string[]> = {
     "ALTER TABLE activity_data DROP COLUMN day",
     ...makeViews,
   ],
-  // The errors table (src/watts/alerts.ts).
+  // The errors table (src/watts/messages/alerts.ts).
   3: () => [ERRORS],
   // Notes of the move from KV, finished in December 2026.
   4: () => ["DELETE FROM app_state WHERE name IN ('kv-copy', 'riders-copied', 'kv-clean')"],

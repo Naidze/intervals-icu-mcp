@@ -1,7 +1,7 @@
 // Following a session set by set: what comes after what, without a screen or a clock of its own (it's given the time).
-// The same rules as the website's (FOLLOW_JS in src/watts/gymfollow.tsx): holds and rests count down and move on by
+// The same rules as the website's (FOLLOW_JS in src/watts/strength/gymfollow.tsx): holds and rests count down and move on by
 // themselves, a set of reps waits for a tap. Tested by test-follow.mjs.
-import type { FollowData } from "../../src/watts/apptypes";
+import type { FollowData } from "../../src/watts/phone/apptypes";
 
 /** One side of one set: the exercise's place, the set, and 1 for the second (left) side. */
 export interface Step {

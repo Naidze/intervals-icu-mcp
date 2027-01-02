@@ -1,7 +1,7 @@
 // A request at the connector's own Worker. Apart from mcp.ts, so the tests can run it (Node has no cloudflare:workers).
 
 import { wattsRoute } from "../address.js";
-import { answerConnector } from "../connector.js";
+import { answerConnector } from "../connector/connector.js";
 import { refused } from "../form.js";
 import { withHeaders } from "../headers.js";
 import { sorry } from "../sorry.js";

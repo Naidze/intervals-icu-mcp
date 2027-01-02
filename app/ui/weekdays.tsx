@@ -1,6 +1,6 @@
 // Weeks of the plan as rows that open, with a line for each session.
 import { Pressable, View } from "react-native";
-import type { PlanLine, PlanWeek } from "../../src/watts/apptypes";
+import type { PlanLine, PlanWeek } from "../../src/watts/phone/apptypes";
 import { useTheme, zone } from "../theme";
 import { Fold, T } from "./parts";
 import { phaseColor } from "./season";

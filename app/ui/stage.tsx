@@ -1,7 +1,7 @@
-// The 3D athlete of a session: its exercises take turns, and what he wears can be picked (Stage in src/watts/gympages.tsx).
+// The 3D athlete of a session: its exercises take turns, and what he wears can be picked (Stage in src/watts/strength/gympages.tsx).
 import { useEffect, useState } from "react";
 import { useWindowDimensions, View } from "react-native";
-import { exerciseById } from "../../src/watts/exercises";
+import { exerciseById } from "../../src/watts/strength/exercises";
 import { MOVES, roundOf } from "../../src/watts/figure/poses";
 import { Athlete, type Who } from "../figure/Athlete";
 import { useLook } from "../lib/look";

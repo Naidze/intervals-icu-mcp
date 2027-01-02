@@ -1,4 +1,4 @@
-// One day of the plan and what can be done with it (src/watts/daydata.ts).
+// One day of the plan and what can be done with it (src/watts/today/daydata.ts).
 import { useLocalSearchParams } from "expo-router";
 import { useRef, useState } from "react";
 import {
@@ -10,7 +10,7 @@ import {
   type ScrollViewInstance,
   View,
 } from "react-native";
-import type { Action, DayData, Send } from "../../../src/watts/apptypes";
+import type { Action, DayData, Send } from "../../../src/watts/phone/apptypes";
 import { useGo } from "../../lib/go";
 import { useDay } from "../../lib/plan";
 import { useTheme } from "../../theme";

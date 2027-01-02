@@ -1,6 +1,6 @@
-// The forms about the plan (src/watts/formdata.ts): one to fill in, and sending it.
+// The forms about the plan (src/watts/plan/formdata.ts): one to fill in, and sending it.
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { FormPage, FormSent, NoToday } from "../../src/watts/apptypes";
+import type { FormPage, FormSent, NoToday } from "../../src/watts/phone/apptypes";
 import sample from "../sample-forms.json";
 import { getForm, sendForm, Trouble } from "./api";
 import { changed } from "./changes";

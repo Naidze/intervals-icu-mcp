@@ -1,9 +1,9 @@
 // An exercise in the session builder, and picking more from the library; as the website's page (buildPage in
-// src/watts/gympages.tsx).
+// src/watts/strength/gympages.tsx).
 import { useMemo, useState } from "react";
 import { Modal, Pressable, SectionList, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import type { BuildData } from "../../src/watts/apptypes";
+import type { BuildData } from "../../src/watts/phone/apptypes";
 import { dose, fold, held, type Item, type Move, secs, step, STEPS } from "../lib/build";
 import { useTheme } from "../theme";
 import { Picture } from "./exercise";

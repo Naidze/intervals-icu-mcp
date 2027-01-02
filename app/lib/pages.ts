@@ -1,6 +1,6 @@
-// Readiness, Progress and the athlete profile (PageData in src/watts/apptypes.ts).
+// Readiness, Progress and the athlete profile (PageData in src/watts/phone/apptypes.ts).
 import { useCallback, useRef, useState } from "react";
-import type { PageData } from "../../src/watts/apptypes";
+import type { PageData } from "../../src/watts/phone/apptypes";
 import sample from "../sample-pages.json";
 import { change, getPage, lookForNews } from "./api";
 import { changed } from "./changes";

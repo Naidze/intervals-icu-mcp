@@ -1,4 +1,4 @@
-// The chat with the coach (src/watts/chatdata.ts).
+// The chat with the coach (src/watts/coach/chatdata.ts).
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import {

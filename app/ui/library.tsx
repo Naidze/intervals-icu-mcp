@@ -1,5 +1,5 @@
 // The workout library: rides, runs, strength and mobility sessions, and every exercise. As the website's lists
-// (src/watts/workoutpages.tsx, gympages.tsx): search, length and type filter what's already here.
+// (src/watts/workouts/workoutpages.tsx, gympages.tsx): search, length and type filter what's already here.
 import { useRouter } from "expo-router";
 import { memo, type ReactNode, useMemo, useRef, useState } from "react";
 import {
@@ -14,8 +14,8 @@ import {
   View,
 } from "react-native";
 import Svg, { Path, Rect } from "react-native-svg";
-import type { KitData, LibraryData, LibraryItem, Send } from "../../src/watts/apptypes";
-import { AREAS, EXERCISES, type Kit, MUSCLE, needsText } from "../../src/watts/exercises";
+import type { KitData, LibraryData, LibraryItem, Send } from "../../src/watts/phone/apptypes";
+import { AREAS, EXERCISES, type Kit, MUSCLE, needsText } from "../../src/watts/strength/exercises";
 import { MOVES } from "../../src/watts/figure/poses";
 import { dayName } from "../lib/days";
 import { useGo } from "../lib/go";

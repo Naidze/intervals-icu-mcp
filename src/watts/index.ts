@@ -1,41 +1,49 @@
 // Watts Next (/watts-next): the training coach's router and the handlers behind its forms. The pages are JSX
 // components in the *page.tsx / *pages.tsx files.
 
-import { localDay } from "./visit.js";
-import { sendSuggestion } from "./suggestsend.js";
-import type { Visit } from "./visit.js";
-import { todayRoutes } from "./todayroutes.js";
-import { planRoutes } from "./planroutes.js";
-import { workoutRoutes } from "./workoutroutes.js";
-import { apiRoutes, apiSession, isApi, signedOut } from "./api.js";
-import { challengeOf } from "./appcode.js";
-import { deleteMyData, endOthers, settingsRoutes } from "./settingsroutes.js";
+import { localDay } from "./today/visit.js";
+import { sendSuggestion } from "./today/suggestsend.js";
+import type { Visit } from "./today/visit.js";
+import { todayRoutes } from "./today/todayroutes.js";
+import { planRoutes } from "./plan/planroutes.js";
+import { workoutRoutes } from "./workouts/workoutroutes.js";
+import { apiRoutes, apiSession, isApi, signedOut } from "./phone/api.js";
+import { challengeOf } from "./phone/appcode.js";
+import { deleteMyData, endOthers, settingsRoutes } from "./account/settingsroutes.js";
 import { readForm } from "../form.js";
-import { pwaResponse } from "./pwa.js";
+import { pwaResponse } from "./ui/pwa.js";
 import { BASE_PATH } from "../config.js";
 import { redirect, addDays, hm, sameOrigin } from "../util.js";
-import { canEndSessions, checkToken, endSession, hasSession, getSession, sessionHash, startSession } from "./auth.js";
-import { takeAI, riderClaudeKey, riderEnv, touchRider } from "./rider.js";
-import { ownerClaudeKey } from "./claude.js";
+import {
+  canEndSessions,
+  checkToken,
+  endSession,
+  hasSession,
+  getSession,
+  sessionHash,
+  startSession,
+} from "./account/auth.js";
+import { takeAI, riderClaudeKey, riderEnv, touchRider } from "./account/rider.js";
+import { ownerClaudeKey } from "./coach/claude.js";
 import { tooMany } from "../limits.js";
 import { callbackUri, intervalsOAuthReady, startIntervalsSignIn } from "../intervals/oauth.js";
-import { loadBody, loadLook } from "./gym.js";
-import { figureHtml } from "./gympages.js";
-import { connectPage } from "./connectguide.js";
-import { athleteInfo, riderFor, thresholds } from "./owner.js";
-import { sportOf } from "./sport.js";
-import { report } from "./alerts.js";
-import { gateApi } from "./gate.js";
-import { approvalEmail, cleanEmail, riderMailReady, setApprovalEmail } from "./mail.js";
-import { agreed, consentPage, saveConsent } from "./consent.js";
-import { LOGIN_ERRORS, TOKEN_ERR, loginPage, waitingPage } from "./welcomepage.js";
-import { renewNote } from "./daily.js";
-import { dropDevices } from "./push.js";
-import { allSessions } from "./planweeks.js";
+import { loadBody, loadLook } from "./strength/gym.js";
+import { figureHtml } from "./strength/gympages.js";
+import { connectPage } from "./account/connectguide.js";
+import { athleteInfo, riderFor, thresholds } from "./account/owner.js";
+import { sportOf } from "./workouts/sport.js";
+import { report } from "./messages/alerts.js";
+import { gateApi } from "./account/gate.js";
+import { approvalEmail, cleanEmail, riderMailReady, setApprovalEmail } from "./messages/mail.js";
+import { agreed, consentPage, saveConsent } from "./account/consent.js";
+import { LOGIN_ERRORS, TOKEN_ERR, loginPage, waitingPage } from "./account/welcomepage.js";
+import { renewNote } from "./today/daily.js";
+import { dropDevices } from "./messages/push.js";
+import { allSessions } from "./plan/planweeks.js";
 import { garminNight, handleWebhook } from "./webhook.js";
-import { handleGarminPush } from "./garminpush.js";
-import { garminFromApp, garminRoutes } from "./garminroutes.js";
-import { useCustom, workoutById } from "./workouts.js";
+import { handleGarminPush } from "./garmin/garminpush.js";
+import { garminFromApp, garminRoutes } from "./garmin/garminroutes.js";
+import { useCustom, workoutById } from "./workouts/workouts.js";
 import {
   FIGURE_SLOT,
   NEXT_SLOT,
@@ -47,11 +55,11 @@ import {
   cleanTabs,
   sideHtml,
   tabsHtml,
-} from "./layout.js";
+} from "./ui/layout.js";
 import { render } from "../jsx.js";
 import { prefetch, readCache } from "./kvread.js";
 import { KEEP_HEADER } from "./pagecache.js";
-import { accountKey } from "./account.js";
+import { accountKey } from "./account/account.js";
 import type { Env } from "../types.js";
 
 // Answered without a sign-in: nothing to read ahead for.

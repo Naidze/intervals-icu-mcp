@@ -1,4 +1,4 @@
-// The website's sign and name for each page (ICONS and NAME in src/watts/layout.tsx).
+// The website's sign and name for each page (ICONS and NAME in src/watts/ui/layout.tsx).
 import Svg, { Path } from "react-native-svg";
 
 const ring = (x: number, y: number, r: number) =>

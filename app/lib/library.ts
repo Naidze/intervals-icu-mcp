@@ -1,5 +1,5 @@
-// The workout library (src/watts/librarydata.ts): its four lists, a ride or run, a strength or mobility session.
-import type { LibraryData, SessionData, WorkoutPageData } from "../../src/watts/apptypes";
+// The workout library (src/watts/workouts/librarydata.ts): its four lists, a ride or run, a strength or mobility session.
+import type { LibraryData, SessionData, WorkoutPageData } from "../../src/watts/phone/apptypes";
 import sample from "../sample-library.json";
 import { change, getLibrary, getSession, getWorkout } from "./api";
 import { useAsked } from "./plan";

@@ -5,7 +5,7 @@ import { APP_NAME, MCP_URL, WATTS_HOST } from "../config.js";
 import { render, type Child } from "../jsx.js";
 import { PAGE_CSS } from "../styles/styles.gen.js";
 import { ConnectorMark } from "./art.js";
-import { Help } from "./help.js";
+import { Help } from "../connector/pages/help.js";
 
 // What a chat shows when someone shares the join link. The picture needs a full address, and is one static file
 // (public/mcp/link-preview.jpg, 1200×630, made by scripts/link-preview/mcp.tsx). Facebook and Messenger keep a picture by

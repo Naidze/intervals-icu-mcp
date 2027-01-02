@@ -47,7 +47,7 @@ entrypoint = "WattsLink"
 directory = "./public"
 
 # Secrets, in Cloudflare: INVITE_CODE, ADMIN_TOKEN, INTERVALS_CLIENT_ID, INTERVALS_CLIENT_SECRET, CREDENTIALS_KEY (its own, any
-# long random text; stored sign-ins are handed over once, src/users.ts). /status says which are missing.
+# long random text; stored sign-ins are handed over once, src/connector/users.ts). /status says which are missing.
 
 # Builds the style files (src/styles/styles.gen.ts) before every deploy and dev run.
 [build]

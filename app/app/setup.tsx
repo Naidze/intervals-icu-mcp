@@ -1,9 +1,9 @@
-// The setup guide: devices, numbers, Garmin, the coach's key, notifications; as the website's page (src/watts/setup.tsx).
+// The setup guide: devices, numbers, Garmin, the coach's key, notifications; as the website's page (src/watts/account/setup.tsx).
 // part: the step to open, "history", or a brand of the device guide, "dev-garmin".
 import { useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, RefreshControl, ScrollView, type ScrollViewInstance, View } from "react-native";
-import type { Send, SetupData } from "../../src/watts/apptypes";
+import type { Send, SetupData } from "../../src/watts/phone/apptypes";
 import { useGarmin } from "../lib/garmin";
 import { useGo } from "../lib/go";
 import { useSetup } from "../lib/learn";

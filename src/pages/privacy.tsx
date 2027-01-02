@@ -1,6 +1,6 @@
 // Public privacy policy for Watts Next and the intervals.icu MCP connector. Plain and specific to what this Worker
 // stores; keep it in step with the code: tables and keys (src/db/schema.ts), expiry times (expirationTtl), who gets
-// what (src/watts/ai-config.ts CHAINS), and what deleting removes (deleteMyData, handleAdmin).
+// what (src/watts/coach/ai-config.ts CHAINS), and what deleting removes (deleteMyData, handleAdmin).
 
 import { APP_NAME, MCP_URL, WATTS_HOST } from "../config.js";
 import { ConnectorMark, WattsMark } from "./art.js";

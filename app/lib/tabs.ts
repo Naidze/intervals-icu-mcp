@@ -2,7 +2,7 @@
 // (Settings, Phone tabs). Kept on the phone, so the app opens with them.
 import type { Href } from "expo-router";
 import { useSyncExternalStore } from "react";
-import type { BarTabs } from "../../src/watts/apptypes";
+import type { BarTabs } from "../../src/watts/phone/apptypes";
 import { pref, setPref } from "./prefs";
 
 interface Page {

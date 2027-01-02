@@ -1,8 +1,8 @@
-// A strength or mobility session, as the website's page (sessionPage in src/watts/gympages.tsx).
+// A strength or mobility session, as the website's page (sessionPage in src/watts/strength/gympages.tsx).
 import { useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
 import { useRef, useState } from "react";
 import { ActivityIndicator, Alert, Pressable, ScrollView, type ScrollViewInstance, View } from "react-native";
-import type { Send, SessionData } from "../../../src/watts/apptypes";
+import type { Send, SessionData } from "../../../src/watts/phone/apptypes";
 import { deleteSession } from "../../lib/api";
 import { changed } from "../../lib/changes";
 import { useGo } from "../../lib/go";
