@@ -14,7 +14,7 @@
 //     big      19:00, a long or hard workout tomorrow
 //     mob      20:00, short mobility on a rest day or after a hard workout, at most every third day
 //
-// At most PER_DAY of these a day; the message about a done workout takes the place of its reminder. Like the first
+// At most PER_DAY of these a day, not counting "done": every finished session gets its message. Like the first
 // three kinds (notify.ts) they're written by rules, not by an AI. Riders without a plan only get milestones.
 
 import { intervals } from "../intervals/api.js";
@@ -299,7 +299,7 @@ export async function tellAfter(env: Env, owner: any, today: Day, plan: Plan | n
     for (const x of candidates) {
       if (!x.id || (x.kind !== "gym" && x.kind !== "other")) continue;
       const name = x.name || (x.kind === "gym" ? "Strength" : x.type || "Session");
-      const body = [x.time && mins(x.time), x.load && `${x.load} TSS`, x.hr && `${x.hr} bpm avg`].filter(Boolean).join(", ");
+      const body = rows(["Session", [x.time && mins(x.time), x.load && `${x.load} TSS`].filter(Boolean).join(", ")], ["Average heart rate", x.hr && `${x.hr} bpm`]);
       const msg = { title: `${name} is done`, body: body || "View your session", path: `/day/${today}`, tag: "session-" + x.id };
       if (await deliver(env, "done", today + ":" + x.id, msg, { day: today, sessionId: String(x.id), ttl: 6 * 3600 })) sentSession = true;
     }
@@ -311,7 +311,7 @@ export async function tellAfter(env: Env, owner: any, today: Day, plan: Plan | n
     const msg = doneMessage(s, today, trace?.d?.moments, [mine?.line, newMile?.line, newBig?.line]);
     const also = { ...(mine ? { best: mine.id } : {}), ...(newMile ? { mile: newMile.key } : {}), ...(newBig && msg?.body.includes(newBig.line) ? { big: newBig.key } : {}) };
     // It takes the place of today's reminder on the phone.
-    if (msg && (await deliver(env, "done", key, msg, { also, day: today, instead: rec.sent?.tonight === today, ttl: 6 * 3600 }))) return true;
+    if (msg && (await deliver(env, "done", key, msg, { also, day: today, ttl: 6 * 3600 }))) return true;
   }
   const best = await tellBest(env, owner, today, plan).catch(() => false);
   const more = newMile ? await deliver(env, "mile", newMile.key, { title: newMile.title, body: newMile.body, path: newMile.path, tag: "mile" }, { day: today, ttl: 12 * 3600 }) : false;

@@ -4,6 +4,7 @@
 
 import { loadSleepTarget } from "./sleep-debt.js";
 import { intervals } from "../intervals/api.js";
+import { rideHighlights } from "./debriefcard.js";
 import { usesGarmin } from "./account.js";
 import { calendarFailed, report } from "./alerts.js";
 import { fillApple, loadApple } from "./apple.js";
@@ -110,6 +111,7 @@ async function readToday(env: Env, owner: any, today: Day, timed: Timed = (p) =>
   // Today's record may not exist yet early in the morning: then readiness rests on the check-in and form only.
   if (!days.length || days[days.length - 1].id !== today) days.push({ id: today, ...(days.length ? { ctl: days[days.length - 1].ctl, atl: days[days.length - 1].atl } : {}) });
   if (skipNight) dropNight(days[days.length - 1]);
+  else if (gdays?.[today]?.earlyHR) delete days[days.length - 1].restingHR; // from a sync in the middle of the night
   morningForm(days, Array.isArray(acts) ? acts : [], today);
   // Without Garmin's numbers the Readiness page shows these.
   const icu = snap ? null : icuSnapshot(days, today, null, used, older);
@@ -119,13 +121,16 @@ async function readToday(env: Env, owner: any, today: Day, timed: Timed = (p) =>
   // slept: last night's sleep has come in (or was left out), so the morning message can go (reminders.ts).
   const last = days[days.length - 1], slept = leftOut || hasSleep(last) || (snap?.sleep?.lastNight && snap.sleep.score != null) || undefined;
   const wears = !slept && !checkin ? await loadWears(env) : null;
+  // HRV alone says sleep is on its way only when there are no earlier nights to judge by: some apps send HRV and never sleep.
+  const onlyHrv = days.slice(0, -1).some((d) => d.hrv > 0);
   const expectsSleep = wears === "night" || usesGarmin(owner) ||
-    plan?.readiness?.waitingOn || days.some(hasSleep) || last.hrv > 0 || (!Array.isArray(wellness) && plan?.sleptRun);
+    (plan && waitingForSleep(plan, today)) || days.some(hasSleep) || (last.hrv > 0 && !onlyHrv) || (!Array.isArray(wellness) && plan?.sleptRun);
   const waitForSleep = !slept && !checkin && !noNights({ wears }) && !!expectsSleep;
   const source = !skipNight && snap?.date === today && plan?.readinessSource !== "watts" ? snap : null;
   const ready = readiness(days, garmin, checkin, {date:today, older, snapshot:source ?? icu, activities:Array.isArray(acts) ? acts : null, manual:sleepTarget});
   const record = { model: ready.model, shadow: ready.detail, date: today, waiting: waitForSleep || undefined, slept, strain: strainOf(days), at: new Date().toISOString(), score: ready.score, band: ready.band, reasons: ready.reasons, form: ready.form, ctl: num1(days[days.length - 1]?.ctl), atl: num1(days[days.length - 1]?.atl), garmin: !!garmin, source: source ? "garmin" : undefined, sent: (owner.garminLink && !!(snap || gdays)) || undefined, checkin: checkin || null, night, ...(ready.noBody ? { noBody: true } : {}) };
-  if (!skipNight && slept && Array.isArray(acts) && !acts.some(a => String(a?.start_date_local || "").startsWith(today))) {
+  // Only the owner has a page that compares these (readiness-review.ts), so nobody else's are kept.
+  if (!(env.USERS as any).scope && !skipNight && slept && Array.isArray(acts) && !acts.some(a => String(a?.start_date_local || "").startsWith(today))) {
     await saveComparison(env, { date: today, at: record.at, usedCheckin: !!checkin, source: record.source ?? "watts", shadow: ready.detail })
       .catch(() => undefined); // A comparison write must never block the training plan.
   }
@@ -281,7 +286,8 @@ export async function scoreDone(env: Env, owner: any, plan: Plan, acts: any, tod
 // ones under watts:lift:<date>): two per run. A run's speed is kept with it (traced: "pace"); runs from before that
 // are read once more, as far back as the plan keeps them.
 const liftKey = (date: Day, id?: string) => "watts:lift:" + date + (id ? ":" + id : "");
-export async function getLiftTraces(env: Env, plan: Plan, date: Day) {
+/** By activity id. owner: also what each extra ride was a best for, as `bests`. */
+export async function getLiftTraces(env: Env, plan: Plan, date: Day, owner?: any) {
   const list = sessionsOn(plan, date);
   const out: Record<string, any> = {};
   await Promise.all(list.map(async (l) => {
@@ -289,6 +295,8 @@ export async function getLiftTraces(env: Env, plan: Plan, date: Day) {
     if (!t && plan.lifts?.[date]?.id === l.id) t = await env.USERS.get(liftKey(date), "json").catch(() => null);
     if (t) out[l.id || ""] = t;
   }));
+  const rides = owner ? list.filter((l) => l.id && l.kind === "ride" && !l.commute) : [];
+  if (rides.length) out.bests = Object.fromEntries(await Promise.all(rides.map(async (l) => [l.id, await rideHighlights(env, owner, date, String(l.id)).catch(() => [])])));
   return out;
 }
 const needsLiftTrace = (d: Day, l: any, today: Day) => l?.id && (l.tries || 0) < 3 && (l.traced ? l.kind === "run" && l.traced !== "pace" : d >= addDays(today, -3));
@@ -400,6 +408,8 @@ export function phaseNotes(plan: Plan, today: Day, completion = "") {
     if (text) notes[key] = { text: [plainDates(text, today), key === "after" && completion].filter(Boolean).join(" "), stale: false };
   }
   if (noteStale(plan, today)) notes[notePhase(plan, today)] = { text: "Coach is reviewing your updated plan…", stale: true };
+  // Until Before has a note of its own (the plan didn't change after the check-in), it shows the morning's.
+  if (!notes.before && notes.morning) notes.before = notes.morning;
   return notes;
 }
 // 20 min after the plain note, then 40, 80 and 160 min after each try that got no answer, then not again that day

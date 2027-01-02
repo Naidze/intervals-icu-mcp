@@ -444,6 +444,12 @@ await settle();
   assert((await me("coach", "POST", { do: "save", id: "picks01", pick: "rec-30", date: today })).status === 409 && s.get("watts:plan") === planBeforeChoices, "coach choices: a stale preview can't save a different selection");
   r = await me("coach", "POST", { do: "save", id: "picks01", pick: "rec-45", date: today });
   assert(last().card.status === "saved" && sess()?.workoutId === "rec-45" && (await me("coach", "POST", { do: "options", id: "picks01", pick: "rec-45" })).status === 409, "coach choices: Save adds the selected workout and closes the choices");
+  // Advice that names a workout: the coach's words stay, and the one already on that day is no suggestion.
+  for (const [name, cid] of [["Easy spin 45", "advice1"], ["Easy spin 30", "advice2"]]) {
+    env.AI = { run: async () => ({ response: `Yes, do ${name}. Your legs need it.` }) };
+    r = await me("coach", "POST", { do: "ask", text: "Do you recommend doing a workout today?", cid });
+    assert(JSON.stringify(last().lines).includes("Your legs need it") && !!last().choices === (cid === "advice2"), "coach choices: advice keeps its words: " + name);
+  }
   env.AI = model;
 
   // previews
@@ -744,12 +750,19 @@ assert(r.state === "plan" && r.steps.length >= 4 && r.progress.of === r.steps.le
     const all = r.groups.flatMap((g) => g.lessons);
     assert(r.sport === sport && all.length === LESSONS.length && all.every((x) => !x.done && x.title && x.parts.some((p) => p.kind === "quiz") && x.parts.some((p) => !["text", "quiz"].includes(p.kind))) && r.practice.of.length === 4 && clean(r), sport + ": each lesson with something to try and questions");
     const chart = (id) => all.find(x => x.id === id).parts.find(p => p.kind === "wellness");
-    for (const id of ["hrv", "rhr", "sleep", "form", "stress", "readiness"]) {
+    for (const id of ["beats", "hrv", "rhr", "sleep", "debt", "stress", "recovery", "form", "readiness", "score"]) {
       const c = chart(id);
       assert(c.scenes.every(s => s.points[c.at] && s.layers.length && s.points.every(p => p.note && p.value)), id + " has selectable readings");
     }
     const sunday = chart("hrv").scenes.map(s => s.points[6]);
     assert(sunday.every(p => p.value === "50 ms") && sunday[0].detail !== sunday[1].detail, "same reading, different personal ranges");
+    assert(chart("debt").scenes.map(s => s.points[6].detail).join() === "Debt 7 h 30 min,Debt 2 h 30 min", "sleep debt adds up, and longer nights pay some back");
+    assert(chart("recovery").scenes.every(s => s.points.every((p, i) => !i || p.y >= s.points[i - 1].y)), "recovery hours only run down");
+    for (const s of chart("score").scenes) {
+      const sum = s.points.reduce((n, p) => n + +p.value.split(" ")[0], 0);
+      assert(s.points.reduce((n, p) => n + +p.value.split(" ").at(-1), 0) === 100 && Math.abs(sum - +/\d+/.exec(s.legend)[0]) <= 3, "the parts add up to the score: " + sum + ", " + s.legend);
+    }
+    assert(all.find(x => x.id === "debt").parts.some(p => p.links?.[0].open === "/readiness#sleep-debt"), "a way to the rider's own numbers");
     assert(chart("sleep").scenes.every(s => s.points.length === 8), "one column per hour");
     assert(chart("readiness").scenes.map(s => s.points[0].value.split(" ")[0]).join() === "70,58,55,43,62,50,47,35", "check-in factors combine independently");
     for (const q of [...all, ...r.practice.of].flatMap((x) => x.parts).filter((p) => p.kind === "quiz").flatMap((p) => p.of)) assert(q.a.filter((a) => a.right).length >= 1 && q.a.every((a) => a.text && a.say), "a right answer, and why");

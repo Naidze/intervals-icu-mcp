@@ -66,7 +66,7 @@ import { openAppCode } from "./appcode.js";
 import { endSession, getSession, newSession, sessionHash } from "./auth.js";
 import { chatData } from "./chatdata.js";
 import { CHAT_KEY, CHOICE_MISSING, chooseWorkout, coachPost, settleDraft } from "./coachpage.js";
-import { aiRetryDue, dailyDue, getLiftTraces, getRideTrace, noteDue, readyCheckDue, refreshReadiness, renewNote, ridesCheckDue, RUN_BUDGET_MS, runDaily } from "./daily.js";
+import { aiRetryDue, dailyDue, getLiftTraces, getRideTrace, noteDue, readyCheckDue, refreshReadiness, renewNote, ridesCheckDue, RUN_BUDGET_MS, runDaily, waitingForSleep } from "./daily.js";
 import { loadDebrief } from "./debriefcard.js";
 import { getSnapshot, getTE } from "./garminready.js";
 import { exerciseById } from "./exercises.js";
@@ -222,7 +222,7 @@ async function day(v: Visit, date: string, message = "") {
 /** What the day's rides and sessions looked like: their lines, the debrief, Garmin's training effect. */
 async function seen({ env, owner }: Visit, plan: Plan, date: string) {
   const ride = sessionAt(plan, date)?.status === "done" ? getRideTrace(env, date) : Promise.resolve(null);
-  const [trace, debrief, liftTrace, te] = await Promise.all([ride, ride.then((t) => t && loadDebrief(env, plan, date, t, owner)), getLiftTraces(env, plan, date), getTE(env, date)]);
+  const [trace, debrief, liftTrace, te] = await Promise.all([ride, ride.then((t) => t && loadDebrief(env, plan, date, t, owner)), getLiftTraces(env, plan, date, owner), getTE(env, date)]);
   return { trace, debrief, liftTrace, te };
 }
 async function changeDay(v: Visit, date: string) {
@@ -483,7 +483,9 @@ async function changeHealth(v: Visit): Promise<Response> {
   const saved = await saveNights(env, nights, day);
   if (!saved) return json({ error: OLD_APP }, 400);
   // Last night came in after the day's first update: the plan is looked at again, as when a watch syncs late (webhook.ts).
-  if (quiet && saved.news && owner && (await loadPlan(env))?.adaptedOn === day) later(v, tellNight(env, owner, day, athlete?.timezone, { athlete, budgetMs: RUN_BUDGET_MS }), "Updating a plan after the night");
+  // ... or is still waiting for it.
+  const plan = quiet && saved.news && owner ? await loadPlan(env) : null;
+  if (plan && (plan.adaptedOn === day || waitingForSleep(plan, day))) later(v, tellNight(env, owner, day, athlete?.timezone, { athlete, budgetMs: RUN_BUDGET_MS }), "Updating a plan after the night");
   if (!quiet && owner) await refreshReadiness(env, owner, day).catch((e) => report(env, "Reading today's readiness", e));
   return json(quiet ? { state: "on" } : await healthData(ctx, day));
 }

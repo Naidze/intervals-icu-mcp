@@ -18,11 +18,11 @@ import { SetupCard, setupMissing, type Seen } from "./firststeps.js";
 import { historyLine, type History } from "./suggest.js";
 import { NeedOwner } from "./workoutpages.js";
 import { LEVELS, PHASES, WEEKDAYS, goalName, phaseAbout, parseDaysForm, rebuildWeek, replanFuture, generatePlan, MAX_WEEKS, TOO_FAR, firstEventDay, lastEventDay, maxPlanNote, parseGoalForm, weekLoad, weekTime } from "./plan.js";
-import { allSessions, availabilityDue, daysOfWeek, nextMonday, weekOf } from "./planweeks.js";
+import { allSessions, availabilityDue, carryEvents, daysOfWeek, nextMonday, weekOf } from "./planweeks.js";
 import { type PlanRow, weekRows } from "./planrows.js";
 import { FOCUS, GOAL_HINTS, GOAL_TYPES, RUN_FOCUS, RUN_GOAL_HINTS, RUN_GOAL_TYPES, isRunGoal } from "./methods.js";
 import { report } from "./alerts.js";
-import { addDeletes, deletePlanRecord, loadPlan, removeFutureEvents, savePlan, syncPlan } from "./sync.js";
+import { deletePlanRecord, loadPlan, removeFutureEvents, savePlan, syncPlan } from "./sync.js";
 import { pastRides } from "./debrief.js";
 import { OkMark, PlanMark } from "./cards.js";
 import { isStrengthDay, logChanges } from "./adapt.js";
@@ -701,7 +701,7 @@ export async function createPlan(ctx: any, form: any, today: string) {
   if (owner) {
     try {
       // Upcoming days the new plan doesn't use lose the old plan's workout; the rest are replaced by the sync.
-      if (old) addDeletes(plan, await removeFutureEvents(owner.cred, old, today, new Set(allSessions(plan).map((s) => s.date))));
+      if (old) carryEvents(allSessions(old).filter((s) => s.date >= today), plan);
       await syncPlan(owner.cred, plan, today);
     } catch {
       syncErr = true;
@@ -772,13 +772,11 @@ export async function changeWeek({ env, base, owner, athlete }: any, form: any, 
   delete plan.simUndo; // it knows the old usual week
   let aiNote = "";
   if (plan.builder === "ai" && hasCoachAI(env)) aiNote = aiResult(await aiFillPlan(env, plan, today, athlete));
-  const keep = new Set(allSessions(plan).filter((s) => s.date >= today).map((s) => s.date));
+  // Days that no longer have a ride lose their calendar workout; the rest are re-sent.
+  carryEvents(before, plan);
   let err = false;
   if (owner) {
     try {
-      // Days that no longer have a ride lose their calendar workout; the rest are re-sent.
-      const gone = before.filter((s) => !keep.has(s.date));
-      addDeletes(plan, await removeFutureEvents(owner.cred, { weeks: [{ sessions: gone }] } as any, today));
       await syncPlan(owner.cred, plan, today, { all: true });
     } catch {
       err = true;
@@ -885,19 +883,18 @@ export async function changeThisWeek({ env, base, owner, athlete }: any, form: a
   rebuildWeek(plan, wk, days, today);
   let aiNote = "";
   if (plan.builder === "ai" && hasCoachAI(env)) aiNote = aiResult(await aiFillPlan(env, plan, today, athlete, { only: wk.n }));
-  const err = await sendWeek(owner, plan, wk, before, today);
+  const err = await sendWeek(owner, plan, before, today);
   logChanges(plan, [{ date: today, kind: "week", text: wk.days ? `Changed your ${isRunGoal(plan.goal) ? "running" : "riding"} time for this week only; the rest of this week was re-planned.` : `This week is back to your usual ${isRunGoal(plan.goal) ? "running" : "riding"} days.` }], today);
   await savePlan(env, plan);
   return redirect(`${base}/plan?${err ? "syncerr=1" : "thisweek=1"}${aiNote}`);
 }
 
-async function sendWeek(owner: any, plan: Plan, wk: Week, before: Week["sessions"], today: Day) {
-  const keep = new Set(wk.sessions.filter((s) => s.date >= today && s.status === "planned").map((s) => s.date));
+async function sendWeek(owner: any, plan: Plan, before: Week["sessions"], today: Day) {
+  // Days that no longer have a ride lose their calendar workout; the new rides are sent.
+  carryEvents(before, plan);
   let err = false;
   if (owner) {
     try {
-      // Days that no longer have a ride lose their calendar workout; the new rides are sent.
-      addDeletes(plan, await removeFutureEvents(owner.cred, { weeks: [{ sessions: before.filter((s) => !keep.has(s.date)) }] } as any, today));
       await syncPlan(owner.cred, plan, today);
     } catch {
       err = true;
@@ -949,7 +946,7 @@ export async function nextWeekPage({ env, base, owner, athlete }: any, today: Da
     plan.weeks[plan.weeks.indexOf(wk)] = draft.week;
     delete plan.availabilityDraft;
     plan.availabilityChecked = start;
-    const err = await sendWeek(owner, plan, draft.week, before, today);
+    const err = await sendWeek(owner, plan, before, today);
     logChanges(plan, [{ date: today, kind: "week", text: "Updated availability and workouts for the week of " + start + "." }], today);
     await savePlan(env, plan);
     return redirect(base + "/plan?" + (err ? "syncerr=1" : "nextweek=1"));

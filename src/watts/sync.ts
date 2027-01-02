@@ -180,6 +180,20 @@ async function deleteEvents(cred: any, ids: any[], signal?: AbortSignal): Promis
   return left.filter((id) => id != null);
 }
 
+// Workouts of ours still on the calendar beside the one just sent for the same day ("train-": sent before 27 December
+// 2026). Only looked for when everything is sent again. Other apps' workouts are never touched.
+async function leftovers(cred: any, sent: Session[], signal?: AbortSignal): Promise<number[]> {
+  const dates = sent.map((s) => s.date).sort();
+  const list = await intervals(cred, `/athlete/0/events?oldest=${dates[0]}&newest=${dates.at(-1)}`, { signal }).catch(() => null);
+  return (Array.isArray(list) ? list : [])
+    .filter((e: any) => {
+      const date = String(e?.external_id || "").match(/^(?:watts|train)-plan-(.+)$/)?.[1];
+      const s = date && sent.find((x) => x.date === date);
+      return s && s.eventId != null && String(s.eventId) !== String(e.id) && String(e.start_date_local).startsWith(s.date);
+    })
+    .map((e: any) => e.id);
+}
+
 // Push planned sessions in [today, today + SYNC_DAYS) to Intervals.icu. Mutates the plan (eventId, synced); returns how many were sent.
 // Only new or changed sessions are sent, so edits you make in Intervals.icu stay, unless `all` is set (Sync now).
 // ms: how long it may take. After that it stops (and throws) rather than go on changing a plan that's saved by then.
@@ -212,6 +226,7 @@ export async function syncPlan(apiKey: string, plan: any, today: Day, { all = fa
     }
     s.synced = syncKey(s, plan);
   });
+  if (all) stale.push(...(await leftovers(apiKey, due, signal)));
   if (stale.length) addDeletes(plan, await deleteEvents(apiKey, stale, signal));
   return due.length + gym;
 }

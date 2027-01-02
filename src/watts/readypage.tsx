@@ -509,7 +509,7 @@ const formRow = (form: any, date: string): ReadyRow[] =>
   form
     ? [{
         id: "form", name: "Form", sub: `Fitness ${form.ctl}, fatigue ${form.atl}`, v: signed(form.now), u: "", t: formTone(form), ...trend(byDay(form.days, date), "lds"),
-        parts: [{ line: form.days, opts: { cls: "loadline", to: date, label: "Form, last 4 weeks", name: "Form" } }, { note: "Fitness minus fatigue, from your training load. Below −20 lowers readiness; above +5 you're fresh." }],
+        parts: [{ line: form.days, opts: { cls: "loadline", to: date, label: "Form, last 4 weeks", name: "Form" } }, { note: "Fitness minus fatigue, from your training load. The further below zero, the more it lowers readiness; above +5 you're fresh." }],
       }]
     : [];
 const band = (h: any): LineOpts => ({ band: h.lo && h.hi ? [h.lo, h.hi] : null, bandLabel: `Your baseline ${h.lo}–${h.hi} ms` });
@@ -611,7 +611,7 @@ export function icuRows(icu: any, ignored = false, manual?: number | null, train
   const week = sleep?.nights.filter((n: any) => n.secs && n.d > addDays(to, -7)) || [];
   return [
     ...(sleep
-      ? [row("sleep", "Sleep", !sleep.lastNight ? lastOn(sleep.d) : sleep.score != null && sleep.secs ? hm(sleep.secs / 60) : "Last night", week.length ? [{ title: "Last 7 nights" }, { week }, { note: `${week.some((n: any) => n.score != null) ? `${scoreNote} ` : ""}Bars = hours of sleep. Under 6 h 30 lowers readiness.` }] : [])]
+      ? [row("sleep", "Sleep", !sleep.lastNight ? lastOn(sleep.d) : sleep.score != null && sleep.secs ? hm(sleep.secs / 60) : "Last night", week.length ? [{ title: "Last 7 nights" }, { week }, { note: `${week.some((n: any) => n.score != null) ? `${scoreNote} ` : ""}Bars = hours of sleep. Less than your sleep baseline lowers readiness.` }] : [])]
       : missing("sleep", "Sleep")),
     ...debtRow(icu, ignored, manual, training),
     ...(hrv

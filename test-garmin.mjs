@@ -359,6 +359,24 @@ for (const withDb of [true, false]) {
     await s.all.USERS.put("watts:garmin:" + T, JSON.stringify(snap));
   }
 
+  // ---- a resting heart rate from a sync in the middle of the night ----
+  {
+    const T = day(), rider = { athleteId: "i1", cred: "k", garminLink: {} }, fetchWas = globalThis.fetch, midnight = Date.parse(T + "T00:00:00Z") / 1000, key = "watts:gday:" + T, was = await s.read(key);
+    const wellness = Array.from({ length: 10 }, (_, i) => ({ id: day(9 - i), restingHR: i === 9 ? 59 : 50, ctl: 40, atl: 40 }));
+    globalThis.fetch = async (url, init) => (String(url).includes("/wellness?") ? Response.json(wellness) : fetchWas(url, init));
+    const sleep = { start: midnight - 3600, secs: 27000, awake: 600, score: 82 };
+    const at = async (hour, slept = sleep) => {
+      await s.all.USERS.put(key, JSON.stringify({ daily: { restingHR: 59, start: midnight, off: 0, secs: hour * 3600, worn: [[0, hour * 3600]] }, sleep: slept }));
+      return { rhr: (await sentSnapshot(s.all, rider, T)).rhr, day: (await garminDays(s.all, rider, T, T))[T] };
+    };
+    const night = await at(3), up = await at(7), noSleep = await at(3, undefined);
+    assert(night.rhr.d === day(1) && night.rhr.now === 50 && night.day.restingHR === undefined && night.day.earlyHR, "synced at 03:00: today's resting HR waits, Intervals.icu's too");
+    assert(noSleep.rhr.d === day(1), "also before the sleep is in");
+    assert(up.rhr.d === T && up.rhr.now === 59 && up.day.restingHR === 59 && !up.day.earlyHR, "synced after the wake-up: it counts");
+    await s.all.USERS.put(key, JSON.stringify(was));
+    globalThis.fetch = fetchWas;
+  }
+
   // ---- a watch that stopped in the night, and form ----
   {
     const T = day(), rider = { athleteId: "i1", cred: "k", garminLink: {} }, fetchWas = globalThis.fetch, clock = Date.now, midnight = Date.parse(T + "T00:00:00Z") / 1000;

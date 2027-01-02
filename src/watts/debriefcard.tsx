@@ -27,17 +27,38 @@ export async function loadDebrief(env: Env, plan: Plan | null, date: Day, trace:
 }
 
 // Cache separately from the trace so previously scored rides can get highlights too.
-async function rideHighlights(env: Env, owner: any, date: Day, id: string) {
+export async function rideHighlights(env: Env, owner: any, date: Day, id: string) {
   const key = `watts:best:${date}:${id}`;
   const cached = await env.USERS.get<string[]>(key, "json");
   if (cached) return cached;
   const data = await withTimeout(powerCurves(owner, date), 1800, "data");
   const best = powerBests(data, date, id);
   const lines = best?.highlights || [];
-  // A fresh upload may still be missing from the power curves.
-  await env.USERS.put(key, JSON.stringify(lines), { expirationTtl: best ? 86400 * 30 : 60 }).catch(() => null);
+  // A fresh upload may still be missing from the power curves: then it's asked again in a minute.
+  const known = !!data?.curves?.some((c: any) => String(c.id) === id);
+  await env.USERS.put(key, JSON.stringify(lines), { expirationTtl: known ? 86400 * 30 : 60 }).catch(() => null);
   return lines;
 }
+
+/** What a ride was the best for in a long time, so it's the first thing seen after it. */
+export const Bests = ({ of }: { of?: string[] }) =>
+  of?.length ? (
+    <ul class="bests">
+      {of.map((line) => {
+        const [what, watts] = line.split(" · ");
+        return (
+          <li>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d={TROPHY} />
+            </svg>
+            <b>{what}</b>
+            <span>{watts}</span>
+          </li>
+        );
+      })}
+    </ul>
+  ) : null;
+const TROPHY = "M8 4h8v6a4 4 0 0 1-8 0zM8 6H4.5v1A3.5 3.5 0 0 0 8 10.5M16 6h3.5v1a3.5 3.5 0 0 1-3.5 3.5M12 14v4M8.5 20h7M10 18h4";
 
 /** Pins for the ride graph (PowerGraph pins), numbered like the moments. */
 export const debriefPins = (data: DebriefData) => (data?.d.moments || []).map((m, i) => ({ seg: m.seg, at: m.at, n: i + 1, tone: m.tone }));
@@ -125,7 +146,7 @@ export function Debrief({ base, date, data, short = false }: { base?: string; da
   const { d } = data, { moments, last, tip } = debriefLines(data, date);
   return (
     <section class="debrief" aria-label="Ride debrief">
-      {data.highlights?.map((line) => <p class="text-accent font-semibold mb-2 mt-0">{line}</p>)}
+      <Bests of={data.highlights} />
       <ol class="dbmoments">
         {moments.map((m, i) => (
           <li>

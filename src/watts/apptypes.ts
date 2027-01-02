@@ -89,6 +89,8 @@ export interface Extra {
   /** As in WorkoutData.done. */
   credit?: string;
   line?: string;
+  /** As in DebriefLines. */
+  highlights?: string[];
   effect?: Effect | null;
   graph?: PulseData | null;
   zones?: ZonesData | null;

@@ -207,7 +207,7 @@ for (const thr of [{}, { ftp: 200 }, { rideBy: "hr", rideHr: { max: [120, 140, 1
   // The chapters: something to try and questions in each, in the rider's own terms.
   const main = async (thr, sport, learn = null) => (await learnPage({ base: "", thr }, null, learnSport(null, sport), learn, TODAY).text()).split("<main")[1].split('id="practice"')[0];
   const hr = await main({ rideBy: "hr", rideLthr: 160, rideHr: { max: [128, 143, 149, 159, 185] } }, "ride"), run = await main({ pace: 3.3 }, "run"), watts = await main({ ftp: 200 }, "ride");
-  for (const html of [hr, run, watts]) assert(html.split('data-try="').length === 13 && html.split('class="quiz"').length === 37 && html.split("data-ok").length === 37 && html.split("data-say").length === 109, "twelve things to try, three questions in each, one right answer in three");
+  for (const html of [hr, run, watts]) assert(html.split('data-try="').length === 17 && html.split('class="quiz"').length === 49 && html.split("data-ok").length === 49 && html.split("data-say").length === 145, "sixteen things to try, three questions in each, one right answer in three");
   assert(!/FTP|\d W\b/.test(hr.split('data-try="thr"')[1].split("</ul>")[0]) && !/Your FTP|your FTP went up/.test(hr.split('id="threshold"')[1].split('class="quizzes"')[1]), "no watts to try for rides by heart rate");
   assert(hr.includes(">129-143<") && watts.includes(">111-150<") && /up to 128/.test(hr), "the slider starts at the rider's own zones");
   // Every zone the rider sees: seven for watts, six for pace, their own set for heart rate.
@@ -235,16 +235,16 @@ for (const thr of [{}, { ftp: 200 }, { rideBy: "hr", rideHr: { max: [120, 140, 1
   let l2 = await loadLearn(env);
   assert(l2.off && l2.read.join() === "easy" && !lessonFor(l2, null, addDays(TODAY, 3), {}), "read on the page, still off on Today");
   const half = await main({}, "ride", l2);
-  assert(half.includes("1 of 12 done") && /id="zones" name="lesson" open/.test(half) && !/id="easy" name="lesson" open/.test(half), "the page goes on at the next lesson");
-  assert((await go("readiness")) === "/learn#zones" && (await go("readiness")) === "/learn#zones", "it goes round to the ones left out, and twice is once");
+  assert(half.includes("1 of 16 done") && /id="zones" name="lesson" open/.test(half) && !/id="easy" name="lesson" open/.test(half), "the page goes on at the next lesson");
+  assert((await go("score")) === "/learn#zones" && (await go("score")) === "/learn#zones", "it goes round to the ones left out, and twice is once");
   await go("zones");
   // The page sends lessons it couldn't save before together.
   const both = form({ do: "read", id: "test", back: "learn" });
   both.append("id", "threshold"); both.append("id", "nonsense");
   await learnAction({ env, base: "" }, both, TODAY);
-  assert((await loadLearn(env)).read.join() === "easy,readiness,zones,test,threshold", "several at once");
-  for (const id of ["rest", "hrv", "rhr", "sleep", "stress", "form"]) await go(id);
-  assert((await go("load")) === "/learn" && (await main({}, "ride", await loadLearn(env))).includes("12 of 12 done"), "all done");
+  assert((await loadLearn(env)).read.join() === "easy,score,zones,test,threshold", "several at once");
+  for (const id of ["rest", "beats", "hrv", "rhr", "sleep", "debt", "stress", "recovery", "form", "readiness"]) await go(id);
+  assert((await go("load")) === "/learn" && (await main({}, "ride", await loadLearn(env))).includes("16 of 16 done"), "all done");
 }
 {
   // Practice: the last workout, situations, a week and zones to guess, in the rider's own terms.
@@ -267,6 +267,8 @@ for (const thr of [{}, { ftp: 200 }, { rideBy: "hr", rideHr: { max: [120, 140, 1
   const at = addDays(TODAY, -9), L = (x) => ({ at, read: ["easy", "zones"], ...x }), q = (l, d = TODAY) => dailyQuestion(l, "ride", { ftp: 200 }, d);
   const seven = L({ read: LESSONS.slice(0, 7).map((x) => x.id) });
   assert(new Set(Array.from({ length: 21 }, (_, i) => q(seven, addDays(TODAY, i)).q.q)).size === 21, "daily rotation includes all seven lessons");
+  const whole = L({ read: LESSONS.map((x) => x.id) }), n = LESSONS.length * 3;
+  assert(new Set(Array.from({ length: n }, (_, i) => q(whole, addDays(TODAY, i)).q.q)).size === n, "and every question once all of them are read");
   assert(!q(null) && !q(L({ off: true })) && !q(L({ read: [] })) && !q(L({ asked: TODAY })) && !q(L({ day: TODAY })) && q(L({ asked: addDays(TODAY, -1) })), "a question a day, only with lessons on Today and something read");
   assert(new Set([0, 1, 2, 3, 4, 5].map((i) => q(L(), addDays(TODAY, i)).q.q)).size === 6, "all of them before one comes back");
   reset();

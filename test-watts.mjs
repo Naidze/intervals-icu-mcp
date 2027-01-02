@@ -1874,6 +1874,7 @@ assert(aip.readiness.aiTries === 1 && html.includes("It will try again in a few 
   const phases = { weeks: [{ sessions: [session] }], readiness: { date: tdN } };
   phases.note = noteFor(phases, tdN, "Morning advice");
   phases.readiness.checkin = { feel: 4 };
+  assert(phaseNotes(phases, tdN).before?.text === "Morning advice", "after the check-in, Before shows the morning's note until it has its own");
   phases.note = noteFor(phases, tdN, "Ride advice");
   session.status = "done";
   phases.note = noteFor(phases, tdN, "Recap");
@@ -1985,6 +1986,33 @@ assert(r.headers.get("location").includes("ai=none") && aip.weeks.every((w) => w
   await post("/watts-next/plan/thisweek", none);
   await post("/watts-next/plan/week", { day1: "60", day2: "60", day3: "60", day4: "60", day6: "120", day7: "90", strength: "4" });
   assert(!JSON.parse(store.get("watts:plan")).weeks.some((w) => w.days), "changing the usual week replaces a this-week change");
+  // Events sent under an older external id (the upsert then makes new ones): no second ride may stay on a day.
+  const deleted = (from) => calls.slice(from).filter((c) => c.init?.method === "DELETE").map((c) => +c.url.split("/").pop());
+  const ahead = (p) => allSessions(p).filter((x) => x.status === "planned" && x.date >= tw && x.eventId != null);
+  for (const [path, body] of [["thisweek", more], ["week", { day1: "75", day2: "75", day3: "75", day4: "75", day5: "75", day6: "75", day7: "75" }]]) {
+    pw = JSON.parse(store.get("watts:plan"));
+    const wkEnd = addDaysT(curW.start, 6), old = ahead(pw).filter((x) => path === "week" || x.date <= wkEnd);
+    old.forEach((x, i) => (x.eventId = 70000 + i));
+    store.set("watts:plan", JSON.stringify(pw));
+    const from = calls.length;
+    await post("/watts-next/plan/" + path, body);
+    const gone = deleted(from), now = ahead(JSON.parse(store.get("watts:plan")));
+    assert(old.length && old.every((x) => gone.includes(x.eventId)) && now.every((x) => !gone.includes(x.eventId)), `plan/${path}: the replaced rides leave the calendar even when their event isn't updated`);
+  }
+  // Sync now also removes our own leftovers, and nothing else.
+  {
+    const s = ahead(JSON.parse(store.get("watts:plan")))[0], at = s.date + "T00:00:00";
+    G.events = [
+      { id: 71001, category: "WORKOUT", start_date_local: at, external_id: "train-plan-" + s.date },
+      { id: s.eventId, category: "WORKOUT", start_date_local: at, external_id: "watts-plan-" + s.date },
+      { id: 71002, category: "WORKOUT", start_date_local: at, name: workoutById(s.workoutId).name },
+      { id: 71003, category: "WORKOUT", start_date_local: at, external_id: "watts-gym-" + s.date },
+    ];
+    const from = calls.length;
+    await post("/watts-next/plan/sync", {});
+    assert(JSON.stringify(deleted(from)) === "[71001]", "Sync now deletes our leftover twin only: " + deleted(from));
+    delete G.events;
+  }
   const nextPath = "/watts-next/plan/nextweek";
   const start = addDaysT(curW.start, 7);
   const fields = Object.fromEntries(Array.from({ length: 7 }, (_, i) => ["day" + (i + 1), "0"]));
@@ -2993,6 +3021,11 @@ assert(html.includes('action="/watts-next/login"'), "session is gone after sign-
     const asked = calls.slice(from).map((c) => c.url);
     assert(asked.length === 2 && asked.every((u) => u.includes("velocity_smooth")), "each run's speed is read once");
     assert((await getLiftTraces(tenv, tplan, "2026-11-20")).r1.v.join() === "2.76,2.76", "an older run gets its pace");
+    const xp = { extras: { "2026-11-20": [{ id: "x1", kind: "ride", name: "Group ride", time: 5400 }, { id: "x2", kind: "ride", commute: true, time: 900 }] } }, sought = [];
+    const xenv = { USERS: { get: async (k) => (sought.push(k), k === "watts:best:2026-11-20:x1" ? ["Best 5 minutes since June · 268 W"] : null) } };
+    const xt = await getLiftTraces(xenv, xp, "2026-11-20", { cred: "k" });
+    const { othersOn } = await import("./src/watts/workoutdata.js");
+    assert(liftCards(xp, "2026-11-20", xt, "/w").split('class="bests"').length === 2 && othersOn({ traces: xt }, { ...xp, weeks: [] }, "2026-11-20")[0].highlights[0].startsWith("Best 5 minutes") && !sought.some((k) => k.startsWith("watts:best") && k.endsWith("x2")), "an extra ride shows its power best; a commute isn't looked up");
   }
   const pausedRide = powerGraph(hw.steps, 230, { ride: { step: 30, ftp: 230, w: Array(n0).fill(200), h: Array(n0).fill(150).map((v, i) => (i % 7 === 3 ? 0 : v)) } });
   assert(lines(pausedRide) === 1, "heart rate over a planned ride is joined across dropouts");
@@ -5366,6 +5399,8 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   assert(ctxSeen.includes("Library for today") && ctxSeen.includes("40% of suggestions runs"), "daily coach: sees the library and your preferences");
   html = await (await req("/watts-next/coach")).text();
   assert(html.includes("Sure, a short easy run today.") && html.includes("Remembered"), "daily coach: the answer and the remembered note show in the chat");
+  r = await post("/watts-next/coach", { q: "My knee is sore again, anything short today?", cid: "remember1" }, { accept: "application/json" });
+  assert((await r.json()).memNote?.startsWith("Remembered"), "daily coach: and at once, without opening the chat again");
   // A made-up id or one too long for the day doesn't change anything.
   G.planFn = (text, body) => body.systemInstruction.parts[0].text.includes("don't follow a plan") ? JSON.stringify({ reply: "Here you go.", workout_id: "no-such-ride" }) : savedFn(text, body);
   await post("/watts-next/coach", { q: "give me something else" });
@@ -5559,6 +5594,17 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   const kv = { async get(k) { return k === "watts:ride:2026-12-01" ? { step: 30, ftp: FTP, w: [], d: df } : null; }, async put() { writes++; } };
   const ld = await loadDebrief({ USERS: kv }, plan, "2026-12-15", { step: 30, ftp: FTP, w: [1], d: de });
   assert(ld.cmp.date === "2026-12-01" && ld.cmp.same && writes === 0, "debrief: opening a ride compares it and writes nothing");
+  {
+    // Its power curve is in and has no best: kept, so the page doesn't ask Intervals.icu on every visit. Not in yet: asked again soon.
+    const keepFetch = globalThis.fetch, ttl = [], kv2 = { get: async () => null, put: async (k, v, o) => void ttl.push(o.expirationTtl) };
+    const ride = { ...cur, actual: { ...cur.actual, ride: { id: "r1" } } }, its = { weeks: [{ sessions: [ride] }] };
+    for (const id of ["r1", "other"]) {
+      globalThis.fetch = async () => Response.json({ secs: [60], curves: [{ id, start_date_local: ride.date + "T08:00:00", watts: [300] }] });
+      await loadDebrief({ USERS: kv2 }, its, ride.date, { step: 30, ftp: FTP, w: [1], d: de }, { cred: "k" });
+    }
+    globalThis.fetch = keepFetch;
+    assert(ttl.join() === 86400 * 30 + ",60", "debrief: no best is remembered once the ride's curve is in: " + ttl);
+  }
   assert((await loadDebrief({ USERS: kv }, plan, "2026-12-20", null)) === null, "debrief: none for a ride still to do");
   // Today's After view: the same debrief, its pins as HTML above the stretched graph
   {
@@ -5567,7 +5613,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
     const tp = { start: "2026-12-14", goal: { type: "fitness", date: "2027-03-01" }, weeks: [{ n: 1, start: "2026-12-14", phase: "base", sessions: [day] }] };
     const show = async (debrief) => (await homeWithPlan({ base: "/w", ftp: FTP, thr: { ftp: FTP }, url: new URL("https://x/w/"), trace: { step: 30, ftp: FTP, w: traceOf(faded.watts), h: traceOf(faded.hr, true) }, debrief }, tp, "2026-12-15")).text();
     const on = await show({ d: df, cmp: c, highlights: ["Best 5 minutes since June · 268 W"] }), pinsAt = [...(on.match(/<div class="hpins"[\s\S]*?<\/div>/)?.[0] || "").matchAll(/left:([\d.]+)%/g)].map((m) => +m[1]);
-    assert(on.includes("Best 5 minutes since June · 268 W"), "debrief: Today shows the power best");
+    assert(/class="bests"[^]*<b>Best 5 minutes since June<\/b><span>268 W/.test(on), "debrief: Today shows the power best");
     assert(on.includes('class="debrief"') && pinsAt.length === df.moments.length && pinsAt.every((v, i) => v >= 4 && v <= 96 && (!i || v - pinsAt[i - 1] >= 7.9)), `debrief: on Today's After view with its pins side by side (${pinsAt})`);
     const off = await show(null);
     assert(!off.includes('class="debrief"') && !off.includes('class="hpins"'), "debrief: Today without one shows no empty part");
@@ -5969,6 +6015,15 @@ const testEnv = env;
   sent.length = 0;
   MOCKA = acts;
   assert((await tell.tellWeek(D1.wrap(env), { cred: "k" }, S, null)) && !(await tell.tellWeek(env, { cred: "k" }, S, null)) && sent.length === 1, "week: sent once");
+  let ask = await open(sent[0].body);
+  assert(ask.body.startsWith("Has your availability changed for next week?\n") && ask.path === "/plan/nextweek", "week: asks about next week's time and opens that page");
+  const rec0 = JSON.parse(store.get("watts:push"));
+  delete rec0.sent.week;
+  store.set("watts:push", JSON.stringify(rec0));
+  store.set("watts:plan", JSON.stringify({ ...plan2(true), availabilityChecked: "2026-12-28" }));
+  await tell.tellWeek(D1.wrap(env), { cred: "k" }, S, null);
+  ask = await open(sent.pop().body);
+  assert(sent.length === 1 && !ask.body.includes("availability") && ask.path === "/plan", "week: doesn't ask once it's answered");
 
   // Switches, dropped devices and signing out.
   r = await post("/watts-next/settings/push", { change: "1" });
@@ -6152,6 +6207,19 @@ const testEnv = env;
       const { runDaily } = await import("./src/watts/daily.js");
       await runDaily(noAI, { cred: "k" }, T, { force: true });
       assert(planNow().readiness.waitingOn === T && planNow().adaptedOn === Y && !planNow().sleptRun && !(await night(8)), "HRV before sleep leaves the review pending");
+      // A rider whose app sends HRV but never sleep: nothing more is coming, also after a day that waited.
+      const waited = store.get("watts:plan");
+      MOCKW = [3, 2, 1, 0].map((n) => ({ id: addD(T, -n), restingHR: 50, hrv: 60 }));
+      put({ ...planNow(), readiness: { waitingOn: Y, at: new Date().toISOString() } });
+      await runDaily(noAI, { cred: "k" }, T, { force: true });
+      assert(planNow().adaptedOn === T && !planNow().readiness.waitingOn, "HRV without any sleep data: the plan doesn't wait for sleep");
+      const rider = riderEnv(noAI, "i2"), now = [{ id: T, restingHR: 50, hrv: 60, sleepSecs: 27000 }];
+      MOCKW = now;
+      await rider.USERS.put("watts:plan", JSON.stringify({ ...planNow(), readiness: null }));
+      await runDaily(rider, { cred: "k" }, T, { force: true });
+      assert(JSON.parse(await rider.USERS.get("watts:plan")).readiness.slept && !(await rider.USERS.get("watts:comparison:" + T)), "a rider's readiness isn't kept for the owner's comparison");
+      await rider.USERS.delete("watts:plan");
+      store.set("watts:plan", waited);
       MOCKW = [{ id: T, restingHR: 50, hrv: 60, sleepSecs: 27000 }];
       const pendingNight = planNow();
       assert((await night(15)) && planNow().sleptRun === T && !sent.length, "late sleep finishes a waiting review without a morning message");
@@ -6200,7 +6268,7 @@ const testEnv = env;
     put(after); store.set("watts:ride:" + T, JSON.stringify({ d: { moments } }));
     curves = curve([300, 200, 268, 170]); curves.curves[0].id = "r1"; curves.curves[0].start_date_local = T + "T18:00:00";
     year = [a(Y, 99), a(T, 1.5)];
-    assert((await rem.tellAfter(noAI, { cred: "k" }, T, after, tz, 20)) && sent.length === 2, "done: sent though two went out, since it takes the reminder's place");
+    assert((await rem.tellAfter(noAI, { cred: "k" }, T, after, tz, 20)) && sent.length === 2, "done: sent though two reminders went out");
     m1 = await last();
     assert(m1.tag === "today" && m1.body.includes("\nNew best: 5 min, 268 W (best since June)\n") && m1.body.includes("\nMilestone: 100 hours this year") && pushNow().day.n === 2, "done: the best and the milestone go in it: " + show(m1));
     assert(!(await rem.tellAfter(noAI, { cred: "k" }, T, after, tz, 20)) && sent.length === 2, "done: once, and nothing in it is sent again");
@@ -6210,11 +6278,10 @@ const testEnv = env;
       extras.extras = { [T]: [{ id: "g", kind: "gym", time: 1800 }, { id: "m", kind: "other", name: "Mobility" }, { id: "y", kind: "other", type: "Yoga" }] };
       const upload = (...ids) => rem.tellAfter(noAI, { cred: "k" }, T, extras, tz, 20, new Set(ids));
       setPush({ on: ["done"], off: ["best"] });
-      assert(await upload("g") && (await last()).title === "Strength is done" && (await last()).body === "30 min", "done: strength without a planned ride");
+      assert(await upload("g") && (await last()).title === "Strength is done" && (await last()).body === "Session: 30 min", "done: strength without a planned ride");
       assert(await upload("m") && (await last()).title === "Mobility is done", "done: separate mobility session");
-      assert(!await upload("y"), "done: respects daily limit");
-      setPush({ on: ["done"], off: ["best"] });
-      assert(await upload("y") && (await last()).title === "Yoga is done", "done: other type");
+      setPush({ on: ["done"], off: ["best"], day: { date: T, n: 2, morning: true } });
+      assert(await upload("y") && (await last()).title === "Yoga is done" && pushNow().day.n === 2, "done: any other type too, on a day that already had two reminders");
       assert(!await upload("y"), "done: repeated analysis is quiet");
     }
     setPush({ on: ["mile"], off: ["best"] });
@@ -6383,8 +6450,9 @@ const testEnv = env;
     delete first.focus.id; // existing plan
     first.status = "done";
     second.status = "missed";
-    const card = focusPart(copy, null, second.date, false);
+    const card = focusPart(copy, null, first.date, false);
     assert(card.swaps[0].completion === "✓ Completed for short attacks" && card.swaps[0].path === "/day/" + first.date, "profile credits the finished suggestion and skips missed rides");
+    assert(focusPart(copy, null, plus(first.date, 6), false).swaps.some((x) => x.completion) && !focusPart(copy, null, plus(first.date, 7), false).swaps.some((x) => x.completion), "profile: the finished one goes away after a week");
     dropFocus(copy, second.date);
     copy.focus = focusFor(copy, "hard", second.date);
     assert(focusNote(copy, first).includes("completed the suggested workout for power over 30 seconds") && !focusPart(copy, null, second.date, false).swaps.some(x => x.completion), "changing focus preserves the workout note without crediting the new target");

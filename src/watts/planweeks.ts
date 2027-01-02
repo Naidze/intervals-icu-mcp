@@ -41,3 +41,16 @@ export function availabilityDue(plan: Plan, today: Day) {
   const start = nextMonday(today);
   return weekday(today) === 7 && plan.availabilityChecked !== start && !!weekOf(plan, start);
 }
+
+// Calendar workouts of planned days that lost their session leave the calendar on the next sync; a day that still has
+// one keeps its event, which the sync then
+// updates, or deletes when Intervals.icu made a new one instead. before: the sessions as they were.
+export function carryEvents(before: Session[], plan: Plan) {
+  const now = new Map(allSessions(plan).filter((s) => s.status === "planned").map((s) => [s.date, s]));
+  for (const s of before) {
+    if (s.eventId == null || s.status !== "planned") continue;
+    const same = now.get(s.date);
+    if (!same) (plan.pendingDeletes ||= []).push(s.eventId);
+    else if (same.eventId == null) same.eventId = s.eventId;
+  }
+}

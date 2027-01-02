@@ -3,7 +3,7 @@
 
 import { addDays } from "../util.js";
 import { isStrengthDay } from "./adapt.js";
-import { minutesOn, weekOf } from "./planweeks.js";
+import { allSessions, minutesOn, weekOf } from "./planweeks.js";
 import { libraryFor, workoutById } from "./workouts.js";
 import { replyText, runWorkersAI, textCalls, toolCalls, toolTurn, toTools } from "./workersai.js";
 import { addUsage, claudeCalls, claudeText, claudeTools, emptyUse, runClaude, saveClaudeUse } from "./claude.js";
@@ -94,9 +94,11 @@ function withAskedRide(plan: Plan, today: Day, history: any[], out: any) {
     const dates = datesIn(last.text, today);
     const date = out.draft?.date || dates[0] || today;
     const w = out.draft ? workoutById(out.draft.workoutId) : suggestedWorkout(out.reply);
-    if (w && dates.length <= 1 && !freshFor(last.text, today) && !out.draft?.question && !weekOf(plan, date)?.sessions.some((s) => s.date === date && !["planned", "skipped"].includes(s.status))) {
+    // The workout that's already on that day, named in an answer about it, is no suggestion.
+    const planned = !out.draft && allSessions(plan).some((s) => s.date === date && s.workoutId === w?.id);
+    if (w && !planned && dates.length <= 1 && !freshFor(last.text, today) && !out.draft?.question && !weekOf(plan, date)?.sessions.some((s) => s.date === date && !["planned", "skipped"].includes(s.status))) {
       const choices = workoutChoices([w.id], date, last.text, minutesOn(plan, date) || 60);
-      if (choices.length && date >= today && weekOf(plan, date)) return { ...out, draft: null, choices };
+      if (choices.length && date >= today && weekOf(plan, date)) return { ...out, draft: null, choices, ...(out.draft ? {} : { said: out.reply }) }; // said: the coach's own words stay above the card
     }
   }
   if (out?.draft) return out;

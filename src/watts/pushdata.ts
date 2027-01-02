@@ -22,7 +22,7 @@ export const GROUPS: [string, [Kind, string, string][]][] = [
     ["mob", "Mobility", "About 10 minutes on a rest day or after a hard workout, at most every third day."],
   ]],
   ["Goals and progress", [
-    ["week", "Your week", "Sunday at 7 pm: how it went and what comes next."],
+    ["week", "Your week", "Sunday at 7 pm: how it went, what comes next, and a check on next week's availability."],
     ["best", "New best", "A ride with your best power in two months or more."],
     ["mile", "Milestones", "Every 100 hours in a year, 10 workouts in a row, highest fitness."],
     ["event", "Event countdown", "4 weeks, a week and a day before."],
@@ -31,7 +31,7 @@ export const GROUPS: [string, [Kind, string, string][]][] = [
 ];
 export const HOURS = Array.from({ length: REMIND_HOURS[1] - REMIND_HOURS[0] + 1 }, (_, i) => REMIND_HOURS[0] + i);
 const KINDS = GROUPS.flatMap(([, list]) => list);
-export const LIMIT = "At most two reminders a day. A changed workout, a new best and Your week can come on top.";
+export const LIMIT = "At most two reminders a day. A finished or changed workout, a new best and Your week can come on top.";
 
 /** What the Settings row says on a device that's on. */
 export const kindsOn = (rec: PushRecord) => {

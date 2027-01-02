@@ -4,6 +4,7 @@
 
 ## Next
 - The 3D athlete switches to another exercise at once, and is there right away on the next page.
+- Learn: new lessons on how HRV is measured, sleep debt, recovery time and how your readiness score adds up, with links to your own numbers.
 - Body Battery recharge and drain entries have consistent spacing below the divider.
 - Tap Day on a workout or session to pick a date from a calendar, even more than 120 days ahead.
 - Follow along shows how to do each exercise the whole time: the same points as on its own page, also in the rest before it.
