@@ -56,6 +56,8 @@ export interface Lesson {
   /** One or two sentences: all there is on Today, the start of it on the Learn page. */
   short: (run: boolean) => string;
   more: (run: boolean) => string[];
+  /** Where the rider's own numbers for it are. */
+  see?: { text: string; open: string };
   /** Whether it's time for it. done: workouts finished so far on this plan. */
   due: (c: { plan: Plan | null; today: Day; done: number; tested: boolean }) => boolean;
 }
@@ -106,7 +108,7 @@ export const LESSONS: Lesson[] = [
     due: ({ plan, today, done }) => done >= 6 || !!(plan && weekOf(plan, today)?.recovery),
   },
   ...wellness.map((topic) => ({
-    id: topic.id, title: () => topic.title, short: () => topic.intro, more: () => topic.more,
+    id: topic.id, title: () => topic.title, short: () => topic.intro, more: () => topic.more, see: topic.see,
     due: ({ done }: { done: number }) => done >= 2,
   })),
 ];
@@ -130,8 +132,8 @@ export function dailyQuestion(l: Learn | null, sport: Sport, thr: any, today: Da
   if (!l || l.off || l.day === today || l.asked === today) return null;
   const by = byOf(sport, thr), count = zoneList(sport, thr).length;
   const all = LESSONS.filter((x) => l.read.includes(x.id)).flatMap((x) => questionsFor(x.id, sport, by, count).map((q) => ({ id: x.id, title: x.title(sport === "run"), q })));
-  // A prime stride larger than the question bank visits every question.
-  return all.length ? all[((Date.parse(today) / 864e5) * 41) % all.length] : null;
+  // A prime stride larger than the question bank (three for each lesson) visits every question.
+  return all.length ? all[((Date.parse(today) / 864e5) * 53) % all.length] : null;
 }
 export type Daily = NonNullable<ReturnType<typeof dailyQuestion>>;
 /** The question of the day on Today. Answering it takes it off Today from the next time the page opens. */
@@ -182,7 +184,10 @@ export const GROUPS: [string, string[]][] = [
   ["Start here", ["easy", "zones"]],
   ["Your numbers", ["test", "threshold"]],
   ["Getting fitter", ["load", "rest"]],
-  ["Your health and recovery", wellness.map((topic) => topic.id)],
+  ["Your heart", ["beats", "hrv", "rhr"]],
+  ["Your sleep", ["sleep", "debt"]],
+  ["Strain and recovery", ["stress", "recovery", "form"]],
+  ["Your readiness", ["readiness", "score"]],
 ];
 
 /** One chapter: what it's about, something to try, the rest of it and some questions. */
@@ -201,6 +206,11 @@ function Chapter({ base, x, sport, thr, read, open, back, ...tryProps }: { base:
         {x.more(run).map((t) => (
           <p>{t}</p>
         ))}
+        {x.see ? (
+          <p>
+            <a href={base + x.see.open}>{x.see.text}</a>
+          </p>
+        ) : null}
         <Quiz id={x.id} sport={sport} thr={thr} count={tryProps.zones.length} />
         {did ? null : (
           <ActRow title={next ? `Next: ${LESSONS.find((y) => y.id === next)!.title(run)}` : "That's the last one"} button="Done" action={`${base}/learn`} fields={{ do: "read", id: x.id, ...back }} />

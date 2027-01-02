@@ -509,7 +509,7 @@ const formRow = (form: any, date: string): ReadyRow[] =>
   form
     ? [{
         id: "form", name: "Form", sub: `Fitness ${form.ctl}, fatigue ${form.atl}`, v: signed(form.now), u: "", t: formTone(form), ...trend(byDay(form.days, date), "lds"),
-        parts: [{ line: form.days, opts: { cls: "loadline", to: date, label: "Form, last 4 weeks", name: "Form" } }, { note: "Fitness minus fatigue, from your training load. Below −20 lowers readiness; above +5 you're fresh." }],
+        parts: [{ line: form.days, opts: { cls: "loadline", to: date, label: "Form, last 4 weeks", name: "Form" } }, { note: "Fitness minus fatigue, from your training load. The further below zero, the more it lowers readiness; above +5 you're fresh." }],
       }]
     : [];
 const band = (h: any): LineOpts => ({ band: h.lo && h.hi ? [h.lo, h.hi] : null, bandLabel: `Your baseline ${h.lo}–${h.hi} ms` });
