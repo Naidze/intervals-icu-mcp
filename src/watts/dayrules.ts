@@ -14,7 +14,7 @@ import { isRunGoal } from "./methods.js";
 import { placeOn, rideByOn, thrOn } from "./place.js";
 import { weekOf } from "./planweeks.js";
 import { focusNote, roleSport } from "./roles.js";
-import { sportOf, unitsOf } from "./sport.js";
+import { sportOf, thrFor, unitsOf } from "./sport.js";
 import { aboutFor, workoutById } from "./workouts.js";
 
 const STATUS: Record<string, string> = { done: "Done", missed: "Missed", skipped: "Skipped" };
@@ -31,9 +31,8 @@ const go = (title: string, text: string, button: string, open: string): Action =
 });
 
 /** The day's workout: its head, its numbers, and what can be done with it. */
-function workoutRules(plan: any, s: any, date: string, today: string, editable: boolean, day: string, U: any) {
+function workoutRules(plan: any, s: any, date: string, today: string, editable: boolean, day: string, u: any) {
   const w = workoutById(s.workoutId),
-    u = U(w),
     run = sportOf(w) === "run",
     noun = run ? "run" : "ride",
     a = s.actual,
@@ -130,7 +129,8 @@ export function swapsFor(plan: any, s: any, date: string): { title: string; list
   ].filter((x) => x.list.length);
 }
 
-export function dayRules(thr: any, plan: any, date: string, today: string) {
+/** trace: the ride that was done, whose FTP its numbers keep. */
+export function dayRules({ thr, trace = null }: { thr: any; trace?: any }, plan: any, date: string, today: string) {
   thr = thrOn(thr, plan, date);
   // What the plan is made of: a day with no workout, or a strength day, has no sport of its own.
   const planRuns = isRunGoal(plan.goal),
@@ -235,6 +235,9 @@ export function dayRules(thr: any, plan: any, date: string, today: string) {
         `/workouts?${planRuns ? "s=run&" : ""}for=${date}`,
       ),
     },
-    workout: s && !oneOff ? workoutRules(plan, s, date, today, editable, day, U) : null,
+    workout:
+      s && !oneOff
+        ? workoutRules(plan, s, date, today, editable, day, unitsOf(thrFor(thr, s, trace))(workoutById(s.workoutId)))
+        : null,
   };
 }

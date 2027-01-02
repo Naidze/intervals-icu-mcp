@@ -21,7 +21,7 @@ export function dayData(
   today: string,
   message = "",
 ): DayData {
-  const d = dayRules(thr, plan, date, today),
+  const d = dayRules({ thr, trace }, plan, date, today),
     { U, s, day, editable, rows, workout: x } = d;
   thr = d.thr;
   const out: DayData = {
