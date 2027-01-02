@@ -361,7 +361,7 @@ export function dayPage(
         <Debrief base={base} date={date} data={debrief} short />
         {reps ? (
           <Fold name="Rep by rep" hint={`${reps} reps, target ${debrief.d.reps[0].target} W`}>
-            <Reps d={debrief.d} />
+            <Reps data={debrief} />
           </Fold>
         ) : null}
         <ZonesFold z={a?.zones} tops={thr?.hrTops?.[run ? "run" : "ride"]} trace={trace} />

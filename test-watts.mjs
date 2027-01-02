@@ -81,6 +81,7 @@ import {
   debriefFromTrace,
   debriefLine,
   debriefOf,
+  setSizes,
   earlierLike,
   likeness,
   pastRides,
@@ -100,7 +101,7 @@ import { cardText, yearCards } from "./src/watts/yearcards.js";
 import { yearType } from "./src/watts/yeartype.js";
 import { YEAR_JS } from "./src/watts/yearstory.js";
 import { powerBests } from "./src/watts/powerbests.js";
-import { loadDebrief } from "./src/watts/debriefcard.js";
+import { debriefLines, loadDebrief } from "./src/watts/debriefcard.js";
 import { shareBars, shareCard, sharePage } from "./src/watts/share.js";
 import { putQuiet, getQuiet, resetQuiet } from "./src/watts/kvquiet.js";
 import { loadPlan, savePlan } from "./src/watts/sync.js";
@@ -14647,6 +14648,16 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
       app.done.debrief.reps.rows.map((r) => r.name).join() === "1,2,3,4,5,6,7,8,9,10" &&
         (pages[0].match(/<ol class="dbreps">[^]*?<\/ol>/)[0].match(/<li>/g) || []).length === 10,
       "debrief: rep by rep has a row for every rep",
+    );
+    const sets = WORKOUTS.find((x) => x.name === "20/10s 3×8"),
+      ride = flatten(sets.steps).flatMap((s) => new Array(s.d).fill(((s.p ?? (s.from + s.to) / 2) * 221) / 100)),
+      threes = { weeks: [{ sessions: [{ ...s, workoutId: sets.id }] }] },
+      data = await loadDebrief({ USERS: kv }, threes, date, { d: debriefOf(sets.steps, ride, null, 221) });
+    assert(
+      debriefLines(data, date)
+        .reps.rows.flatMap((r) => (r.set ? [r.set.name + " " + r.name] : []))
+        .join() === "Set 1 1,Set 2 9,Set 3 17" && setSizes(w.steps, d.reps).length === 0,
+      "debrief: 3×8 is split into its sets, one set isn't",
     );
     s.status = "planned";
     assert(

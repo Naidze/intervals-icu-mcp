@@ -4,7 +4,7 @@
 
 ## Next
 
-- Rep by rep lists every rep on its own line. A finished ride's graph shows the watts of the day you rode it, also after your FTP changed.
+- Rep by rep lists every rep on its own line, and workouts like 3×8 are split into their sets, each with its average. A finished ride's graph shows the watts of the day you rode it, also after your FTP changed.
 - Power bests ("Best 5 minutes since October") get a trophy row after a ride, on extra rides too.
 - Calendar (under More, or as one of your tabs): every scheduled workout by month. The ones that aren't in your plan can be moved, renamed, changed or deleted.
 - Readiness: sleep debt has a graph of the last three weeks, and says whether you're catching up or building it up. Each night counts a little less every day, for two weeks.

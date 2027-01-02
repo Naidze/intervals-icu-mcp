@@ -1,4 +1,5 @@
 // A finished workout: its score, the debrief, rep by rep, and what the score and Garmin's training effect say.
+import { Fragment } from "react";
 import { View } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import type { DebriefLines, Effect, WorkoutData } from "../../src/watts/apptypes";
@@ -132,29 +133,54 @@ const Sub = ({ children, text }: { children: string; text: string }) => (
   </T>
 );
 
+const Figures = ({ power, more }: { power: string; more: string }) => (
+  <>
+    <T kind="strong" style={{ minWidth: 52, fontSize: 14, textAlign: "right", fontVariant: ["tabular-nums"] }}>
+      {power}
+    </T>
+    <T kind="small" style={{ minWidth: 62, textAlign: "right", fontVariant: ["tabular-nums"] }}>
+      {more}
+    </T>
+  </>
+);
 export function Reps({ of }: { of: NonNullable<DebriefLines["reps"]> }) {
   const t = useTheme(),
     at = (x: number) => `${Math.round(x * 1000) / 10}%` as const;
   return (
     <View style={{ gap: 8 }}>
       {of.rows.map((r) => (
-        <View key={r.name} accessible style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-          <T kind="small" style={{ width: 34 }}>
-            {r.name}
-          </T>
-          <View style={{ flex: 1, height: 10, borderRadius: 5, backgroundColor: t.soft }}>
-            <View style={{ height: 10, borderRadius: 5, width: at(r.bar), backgroundColor: tone(t, r.tone) }} />
+        <Fragment key={r.name}>
+          {r.set ? (
             <View
-              style={{ position: "absolute", top: -3, bottom: -3, width: 2, left: at(of.mark), backgroundColor: t.ink }}
-            />
+              accessible
+              style={{ flexDirection: "row", alignItems: "center", gap: 10, marginTop: r === of.rows[0] ? 0 : 10 }}
+            >
+              <T kind="strong" style={{ flex: 1, fontSize: 14 }}>
+                {r.set.name}
+              </T>
+              <Figures power={r.set.power} more={r.set.more} />
+            </View>
+          ) : null}
+          <View accessible style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+            <T kind="small" style={{ width: 34 }}>
+              {r.name}
+            </T>
+            <View style={{ flex: 1, height: 10, borderRadius: 5, backgroundColor: t.soft }}>
+              <View style={{ height: 10, borderRadius: 5, width: at(r.bar), backgroundColor: tone(t, r.tone) }} />
+              <View
+                style={{
+                  position: "absolute",
+                  top: -3,
+                  bottom: -3,
+                  width: 2,
+                  left: at(of.mark),
+                  backgroundColor: t.ink,
+                }}
+              />
+            </View>
+            <Figures power={r.power} more={r.more} />
           </View>
-          <T kind="strong" style={{ minWidth: 52, fontSize: 14, textAlign: "right", fontVariant: ["tabular-nums"] }}>
-            {r.power}
-          </T>
-          <T kind="small" style={{ minWidth: 62, textAlign: "right", fontVariant: ["tabular-nums"] }}>
-            {r.more}
-          </T>
-        </View>
+        </Fragment>
       ))}
     </View>
   );
