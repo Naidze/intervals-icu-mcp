@@ -12,9 +12,13 @@ import { sentSnapshot } from "./garminsent.js";
 import { getQuiet, putQuiet, steady } from "./kvquiet.js";
 import type { Day, Env } from "../types.js";
 
-
 /** What Garmin sent, condensed for `today` (the rider's local date). Null without a connection or with nothing recent. */
-export async function garminSnapshot(env: Env, rider: any, today: Day, timed = (p: Promise<any>, f: any) => p.catch(() => f)) {
+export async function garminSnapshot(
+  env: Env,
+  rider: any,
+  today: Day,
+  timed = (p: Promise<any>, f: any) => p.catch(() => f),
+) {
   if (!rider?.garminLink) return null;
   await timed(bringGarminPast(env, rider, today), null);
   return sentSnapshot(env, rider, today, timed);
@@ -27,12 +31,14 @@ const SNAP_VOLATILE = ["at"];
 export const getSnapshot = (env: Env, day: Day) => getQuiet(env, snapKey(day), SNAP_VOLATILE).catch(() => null);
 /** Whether two snapshots say the same, whenever they were read. */
 export const sameSnapshot = (a: any, b: any) => steady(a, SNAP_VOLATILE) === steady(b, SNAP_VOLATILE);
-export const putSnapshot = (env: Env, day: Day, s: any) => putQuiet(env, snapKey(day), s, SNAP_VOLATILE, { expirationTtl: 14 * 86400 });
+export const putSnapshot = (env: Env, day: Day, s: any) =>
+  putQuiet(env, snapKey(day), s, SNAP_VOLATILE, { expirationTtl: 14 * 86400 });
 
 // Garmin's training effect for each activity, kept per day (KV watts:te:<date>, 400 days) while riders used their own
 // Garmin keys. Garmin doesn't send it to a connected app, so only days up to then have it.
 const TE_UNTIL = "2026-12-31";
-export const getTE = async (env: Env, day: Day) => (day > TE_UNTIL ? null : env.USERS.get<any>("watts:te:" + day, "json").catch(() => null));
+export const getTE = async (env: Env, day: Day) =>
+  day > TE_UNTIL ? null : env.USERS.get<any>("watts:te:" + day, "json").catch(() => null);
 // The Garmin activity behind an Intervals.icu one: started within 15 minutes, else the same name that day, else
 // (for a ride or run with no start time saved) that day's biggest load of the same sport.
 const startMsLocal = (x: any) => Date.parse(String(x || "").slice(0, 19) + "Z");
@@ -40,7 +46,9 @@ export function teFor(list: any, { start = null, name = null, sport = null }: an
   if (!Array.isArray(list) || !list.length) return null;
   if (start) {
     const t = startMsLocal(start);
-    const near = list.filter((a) => Math.abs(startMsLocal(a.startLocal) - t) <= 15 * 60e3).sort((a, b) => Math.abs(startMsLocal(a.startLocal) - t) - Math.abs(startMsLocal(b.startLocal) - t));
+    const near = list
+      .filter((a) => Math.abs(startMsLocal(a.startLocal) - t) <= 15 * 60e3)
+      .sort((a, b) => Math.abs(startMsLocal(a.startLocal) - t) - Math.abs(startMsLocal(b.startLocal) - t));
     if (near.length) return near[0];
     return null;
   }

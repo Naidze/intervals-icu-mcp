@@ -18,7 +18,8 @@ import { TABLES, withTables, type Place, type Table } from "./schema.js";
 import { readRows, stamp } from "./store.js";
 import { withoutSent } from "../watts/garminplan.js";
 
-const KEEP_DAILY = 7, KEEP_WEEKLY = 28; // days
+const KEEP_DAILY = 7,
+  KEEP_WEEKLY = 28; // days
 const PER_RUN = 3; // riders per hourly run: a free plan run has little computing time and 50 database queries
 const OWNER = "owner";
 
@@ -47,14 +48,20 @@ interface Copy {
 
 async function aes(env: Env) {
   if (!env.CREDENTIALS_KEY) throw new Error("Backups need the CREDENTIALS_KEY secret in Cloudflare.");
-  const raw = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("watts-next backups\n" + env.CREDENTIALS_KEY));
+  const raw = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode("watts-next backups\n" + env.CREDENTIALS_KEY),
+  );
   return crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt", "decrypt"]);
 }
-const named = (key: string, iv: Uint8Array) => ({ name: "AES-GCM", iv, additionalData: new TextEncoder().encode(key) }) as any;
+const named = (key: string, iv: Uint8Array) =>
+  ({ name: "AES-GCM", iv, additionalData: new TextEncoder().encode(key) }) as any;
 
 async function seal(env: Env, key: string, text: string) {
   const iv = crypto.getRandomValues(new Uint8Array(12));
-  const ct = new Uint8Array(await crypto.subtle.encrypt(named(key, iv), await aes(env), new TextEncoder().encode(text)));
+  const ct = new Uint8Array(
+    await crypto.subtle.encrypt(named(key, iv), await aes(env), new TextEncoder().encode(text)),
+  );
   const out = new Uint8Array(12 + ct.length);
   out.set(iv);
   out.set(ct, 12);
@@ -63,7 +70,8 @@ async function seal(env: Env, key: string, text: string) {
 async function open(env: Env, key: string): Promise<string> {
   const file = await env.USERS.get(key, "arrayBuffer");
   if (!file) throw new Error("That backup isn't there any more.");
-  const all = new Uint8Array(file), k = await aes(env);
+  const all = new Uint8Array(file),
+    k = await aes(env);
   try {
     return new TextDecoder().decode(await crypto.subtle.decrypt(named(key, all.slice(0, 12)), k, all.slice(12)));
   } catch {
@@ -78,7 +86,13 @@ async function read(db: D1Database, rider: string): Promise<Copy> {
   const res = await withTables(db, () =>
     db.batch<any>([
       db.prepare("SELECT * FROM riders WHERE rider_id = ?1").bind(rider),
-      ...PARTS.map((p) => db.prepare(`SELECT * FROM ${p.table} WHERE ${where(p)} AND data IS NOT NULL AND (expires_at IS NULL OR expires_at > ?2)`).bind(rider, stamp())),
+      ...PARTS.map((p) =>
+        db
+          .prepare(
+            `SELECT * FROM ${p.table} WHERE ${where(p)} AND data IS NOT NULL AND (expires_at IS NULL OR expires_at > ?2)`,
+          )
+          .bind(rider, stamp()),
+      ),
     ]),
   );
   const cols = (t: Table) => [...TABLES[t].slice(1), "data", "updated_at", "expires_at"];
@@ -87,17 +101,29 @@ async function read(db: D1Database, rider: string): Promise<Copy> {
     const plan = r.data.includes('"sent":true') && withoutSent(JSON.parse(r.data));
     if (plan) r.data = JSON.stringify(plan);
   }
-  return { v: 1, rider, at: stamp(), who: res[0].results[0] || null, rows: Object.fromEntries(PARTS.map((p, i) => [p.table, res[i + 1].results.map((r) => cols(p.table).map((c) => r[c] ?? null))])) };
+  return {
+    v: 1,
+    rider,
+    at: stamp(),
+    who: res[0].results[0] || null,
+    rows: Object.fromEntries(
+      PARTS.map((p, i) => [p.table, res[i + 1].results.map((r) => cols(p.table).map((c) => r[c] ?? null))]),
+    ),
+  };
 }
 
-const isRider = async (db: D1Database, id: string) => (await withTables(db, () => db.prepare("SELECT 1 AS x FROM riders WHERE rider_id = ?1").bind(id).all())).results.length > 0;
+const isRider = async (db: D1Database, id: string) =>
+  (await withTables(db, () => db.prepare("SELECT 1 AS x FROM riders WHERE rider_id = ?1").bind(id).all())).results
+    .length > 0;
 
 /** Save a copy of one rider's data. Null when they have none, or left meanwhile. */
 async function save(env: Env, rider: string, name: string, days: number) {
-  const db = env.WATTS_DB!, copy = await read(db, rider);
+  const db = env.WATTS_DB!,
+    copy = await read(db, rider);
   if (rider !== OWNER && !copy.who) return null;
   if (!PARTS.some((p) => copy.rows[p.table]!.length)) return null;
-  const key = `backup:${rider}:${name}`, file = await seal(env, key, JSON.stringify(copy));
+  const key = `backup:${rider}:${name}`,
+    file = await seal(env, key, JSON.stringify(copy));
   await env.USERS.put(key, file, { expirationTtl: days * 86400 });
   // Deleted their data while this was being written: this copy goes too.
   if (rider !== OWNER && !(await isRider(db, rider))) {
@@ -109,17 +135,27 @@ async function save(env: Env, rider: string, name: string, days: number) {
 
 /** Put a rider's data back as it was in a copy, all of it or nothing. What's there now is saved first. */
 export async function restore(env: Env, key: string) {
-  const db = env.WATTS_DB!, copy: Copy = JSON.parse(await open(env, key));
-  if (copy.v !== 1 || !key.startsWith(`backup:${copy.rider}:`)) throw new Error("That isn't a backup this version can read.");
+  const db = env.WATTS_DB!,
+    copy: Copy = JSON.parse(await open(env, key));
+  if (copy.v !== 1 || !key.startsWith(`backup:${copy.rider}:`))
+    throw new Error("That isn't a backup this version can read.");
   await save(env, copy.rider, new Date().toISOString().slice(0, 19), KEEP_DAILY);
-  const now = stamp(), list: any[] = [];
+  const now = stamp(),
+    list: any[] = [];
   let rows = 0;
   if (copy.who) {
     const { rider_id, name, joined, seen, approved } = copy.who;
-    list.push(db.prepare("INSERT INTO riders (rider_id, name, joined, seen, approved) VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT DO NOTHING").bind(rider_id, name, joined, seen, approved));
+    list.push(
+      db
+        .prepare(
+          "INSERT INTO riders (rider_id, name, joined, seen, approved) VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT DO NOTHING",
+        )
+        .bind(rider_id, name, joined, seen, approved),
+    );
   }
   for (const p of PARTS) {
-    const keys = TABLES[p.table].slice(1), n = keys.length;
+    const keys = TABLES[p.table].slice(1),
+      n = keys.length;
     list.push(db.prepare(`DELETE FROM ${p.table} WHERE ${where(p)}`).bind(copy.rider));
     const sql = `INSERT INTO ${p.table} (${["rider_id", ...keys, "data", "updated_at", "expires_at"].join(", ")}) SELECT ?1, ${[...keys, "data", "updated_at", "expires_at"].map((_, i) => `value->>${i}`).join(", ")} FROM json_each(?2)`;
     const live = (copy.rows[p.table] || []).filter((r) => !r[n + 2] || r[n + 2]! > now).map((r) => JSON.stringify(r));
@@ -134,7 +170,7 @@ function parts(rows: string[]) {
   const out: string[][] = [];
   let size = Infinity;
   for (const r of rows) {
-    if (size + r.length > 1_000_000) out.push([]), (size = 0);
+    if (size + r.length > 1_000_000) (out.push([]), (size = 0));
     out[out.length - 1].push(r);
     size += r.length;
   }
@@ -184,7 +220,10 @@ export async function backupState(db: D1Database): Promise<BackupState> {
 }
 
 /** Change only these riders' entries (null: take it out), so a rider who leaves during a run stays forgotten. */
-async function note(db: D1Database, change: Record<string, { day: string; key: string | null; bytes: number | null } | null>) {
+async function note(
+  db: D1Database,
+  change: Record<string, { day: string; key: string | null; bytes: number | null } | null>,
+) {
   const sql = `INSERT INTO app_state (name, data, updated_at) VALUES ('backup', json_patch('{}', ?1), ?2)
     ON CONFLICT DO UPDATE SET data = json_patch(coalesce(app_state.data, '{}'), ?1), updated_at = excluded.updated_at`;
   await withTables(db, () => db.prepare(sql).bind(JSON.stringify(change), stamp()).run());
@@ -195,10 +234,13 @@ async function note(db: D1Database, change: Record<string, { day: string; key: s
 export async function backupStep(env: Env, fail: (what: string, e: any) => Promise<unknown>, now = new Date()) {
   const db = env.WATTS_DB;
   if (!db || !env.USERS) return;
-  const today = now.toISOString().slice(0, 10), days = now.getUTCDay() === 0 ? KEEP_WEEKLY : KEEP_DAILY;
+  const today = now.toISOString().slice(0, 10),
+    days = now.getUTCDay() === 0 ? KEEP_WEEKLY : KEEP_DAILY;
   const [was, riders] = await Promise.all([backupState(db), allRiders(db)]);
   const ids = [OWNER, ...Object.keys(riders).filter((id) => riders[id].approved)];
-  const due = ids.filter((id) => was[id]?.day !== today).sort((a, b) => (was[a]?.day || "").localeCompare(was[b]?.day || ""));
+  const due = ids
+    .filter((id) => was[id]?.day !== today)
+    .sort((a, b) => (was[a]?.day || "").localeCompare(was[b]?.day || ""));
   if (!due.length) return;
   const left = Object.keys(was).filter((id) => !ids.includes(id));
   if (left.length) await note(db, Object.fromEntries(left.map((id) => [id, null])));
@@ -207,7 +249,8 @@ export async function backupStep(env: Env, fail: (what: string, e: any) => Promi
     if (last) await open(env, last).catch((e) => fail("Checking a backup", e));
     try {
       const made = await save(env, id, today, days);
-      if (made || id === OWNER || (await isRider(db, id))) await note(db, { [id]: { day: today, key: made?.key || null, bytes: made?.bytes || null } });
+      if (made || id === OWNER || (await isRider(db, id)))
+        await note(db, { [id]: { day: today, key: made?.key || null, bytes: made?.bytes || null } });
     } catch (e) {
       await fail("The daily backup", e);
     }

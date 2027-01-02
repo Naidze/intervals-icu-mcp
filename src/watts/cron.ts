@@ -21,7 +21,8 @@ import { laterDue, morningDue, tellLater, tellMorning } from "./reminders.js";
 // anyone left out gets theirs an hour later, or when they open Today.
 const RIDERS_PER_CRON = 4;
 
-const LATE_FROM = 10, LATE_TO = 14;
+const LATE_FROM = 10,
+  LATE_TO = 14;
 
 // D1's free plan allows 50 queries per run: a run stops before a rider it may not finish.
 const queriesLeft = (env: Env) => 50 - ((env.USERS as any).used?.() || 0);
@@ -40,12 +41,16 @@ export async function scheduledWatts(env: Env, cron = "") {
       if (!rec || (id && !mayUseData(rec))) continue;
       const renv = riderEnv(env, id);
       const athlete = await athleteInfo(renv, rec).catch(() => null);
-      const today = localDay(athlete?.timezone), hour = localHour(athlete?.timezone);
+      const today = localDay(athlete?.timezone),
+        hour = localHour(athlete?.timezone);
       if (hour < LATE_FROM || hour > LATE_TO) continue;
       const plan = await loadPlan(renv);
       if (!plan || plan.adaptedOn === today) continue;
       done++;
-      await runAndTell((await withClaudeKey(env, renv, id, rec)).env, rec, today, athlete?.timezone, { force: true, athlete });
+      await runAndTell((await withClaudeKey(env, renv, id, rec)).env, rec, today, athlete?.timezone, {
+        force: true,
+        athlete,
+      });
     } catch (e: any) {
       await report(env, MORNING, e);
     }
@@ -65,7 +70,17 @@ async function hourly(env: Env, now = Date.now()) {
   const from = Math.floor(now / 3600e3) % all.length;
   const ids = [...all.slice(from), ...all.slice(0, from)];
   const pushes = await Promise.all(ids.map((id) => loadPush(riderEnv(env, id))));
-  const jobs: { id: string; rec: any; renv: Env; athlete: any; today: string; hour: number; later: boolean; morning: boolean; mail: boolean }[] = [];
+  const jobs: {
+    id: string;
+    rec: any;
+    renv: Env;
+    athlete: any;
+    today: string;
+    hour: number;
+    later: boolean;
+    morning: boolean;
+    mail: boolean;
+  }[] = [];
   for (const [i, id] of ids.entries()) {
     const push = pushes[i];
     if (!push.subs.length) continue;
@@ -75,11 +90,14 @@ async function hourly(env: Env, now = Date.now()) {
       if (!rec || (id && !mayUseData(rec))) continue;
       const renv = riderEnv(env, id);
       const athlete = await athleteInfo(renv, rec).catch(() => null);
-      const today = localDay(athlete?.timezone), hour = localHour(athlete?.timezone);
-      const later = !!laterDue(push, today, hour), morning = morningDue(push, today, hour);
+      const today = localDay(athlete?.timezone),
+        hour = localHour(athlete?.timezone);
+      const later = !!laterDue(push, today, hour),
+        morning = morningDue(push, today, hour);
       const week = weekDue(today, hour) && !push.off?.includes("week") && push.sent?.week !== today;
       const mail = mailDue(push, today, hour);
-      if (later || morning || week || mail || push.pending) jobs.push({ id, rec, renv, athlete, today, hour, later, morning, mail });
+      if (later || morning || week || mail || push.pending)
+        jobs.push({ id, rec, renv, athlete, today, hour, later, morning, mail });
     } catch (e: any) {
       await report(env, "The hourly check for messages", e);
     }
@@ -89,10 +107,12 @@ async function hourly(env: Env, now = Date.now()) {
     const cost = j.morning ? 2 : 1;
     if (work + cost > HOURLY_WORK || queriesLeft(env) < (j.morning ? 18 : 12)) continue;
     work += cost;
-    const { renv, rec, today, hour, athlete } = j, tz = athlete?.timezone;
+    const { renv, rec, today, hour, athlete } = j,
+      tz = athlete?.timezone;
     try {
       if (weekDue(today, hour)) await tellWeek(renv, rec, today, athlete);
-      if (j.morning) await tellMorning((await withClaudeKey(env, renv, j.id, rec)).env, rec, today, tz, { athlete }, hour);
+      if (j.morning)
+        await tellMorning((await withClaudeKey(env, renv, j.id, rec)).env, rec, today, tz, { athlete }, hour);
       if (j.later) await tellLater(renv, rec, today, athlete, hour);
       if (j.mail) await tellMail(renv, today, hour);
       await tellPending(renv, today, tz, hour);

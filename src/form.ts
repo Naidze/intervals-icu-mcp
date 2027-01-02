@@ -17,6 +17,11 @@ export async function readForm(request: Request): Promise<FormData> {
 export function refused(request: Request, e: unknown): Response | null {
   if (!(e instanceof BadRequest)) return null;
   // Which address and what sent it, to tell a scanner from an app that has it wrong.
-  console.log(`request refused: ${request.method} ${new URL(request.url).pathname.slice(0, 100)}, not a form (${(request.headers.get("content-type") || "no type").slice(0, 60)}), from ${(request.headers.get("user-agent") || "unknown").slice(0, 120)}`);
-  return new Response("Bad request: the form couldn't be read.", { status: 400, headers: { "cache-control": "no-store" } });
+  console.log(
+    `request refused: ${request.method} ${new URL(request.url).pathname.slice(0, 100)}, not a form (${(request.headers.get("content-type") || "no type").slice(0, 60)}), from ${(request.headers.get("user-agent") || "unknown").slice(0, 120)}`,
+  );
+  return new Response("Bad request: the form couldn't be read.", {
+    status: 400,
+    headers: { "cache-control": "no-store" },
+  });
 }

@@ -2,7 +2,10 @@
    screens an arrow on each side. .yrwait is the same stage, shown while the page is on its way (skel/client.js). */
 :root {
   --yrbar: 68px;
-  --yrw: min(100vw, calc((100dvh - var(--yrbar) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)) * 0.5625));
+  --yrw: min(
+    100vw,
+    calc((100dvh - var(--yrbar) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)) * 0.5625)
+  );
 }
 html.yr-on {
   overflow: hidden;

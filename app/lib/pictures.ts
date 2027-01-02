@@ -16,12 +16,16 @@ async function file(name: string, base64: string) {
 }
 export async function share(name: string, base64: string) {
   const jpeg = name.endsWith(".jpg");
-  await Sharing.shareAsync(await file(name, base64), { mimeType: jpeg ? "image/jpeg" : "image/png", UTI: jpeg ? "public.jpeg" : "public.png" });
+  await Sharing.shareAsync(await file(name, base64), {
+    mimeType: jpeg ? "image/jpeg" : "image/png",
+    UTI: jpeg ? "public.jpeg" : "public.png",
+  });
 }
 export const copy = (base64: string) => Clipboard.setImageAsync(base64);
 /** Only adds to the photos; the app can't look at them. */
 export async function save(name: string, base64: string) {
-  if (!(await requestPermissionsAsync(true, [])).granted) throw new Trouble("Watts Next may not save to your photos. You can allow it in your phone's settings.");
+  if (!(await requestPermissionsAsync(true, [])).granted)
+    throw new Trouble("Watts Next may not save to your photos. You can allow it in your phone's settings.");
   await saveToLibraryAsync(await file(name, base64));
 }
 
@@ -29,7 +33,9 @@ export async function save(name: string, base64: string) {
 export async function pickPhoto(): Promise<string | null> {
   const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"] });
   if (r.canceled) return null;
-  const from = r.assets[0], by = Math.min(1, Math.max(1080 / from.width, 1920 / from.height)), picture = ImageManipulator.manipulate(from.uri);
+  const from = r.assets[0],
+    by = Math.min(1, Math.max(1080 / from.width, 1920 / from.height)),
+    picture = ImageManipulator.manipulate(from.uri);
   if (by < 1) picture.resize({ width: Math.ceil(from.width * by) });
   return (await (await picture.renderAsync()).saveAsync({ compress: 0.95, format: SaveFormat.JPEG })).uri;
 }

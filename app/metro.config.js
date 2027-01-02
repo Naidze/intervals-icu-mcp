@@ -2,7 +2,8 @@
 const { getDefaultConfig } = require("expo/metro-config");
 const path = require("node:path");
 
-const ROOT = path.join(__dirname, ".."), HERE = path.join(__dirname, "package.json");
+const ROOT = path.join(__dirname, ".."),
+  HERE = path.join(__dirname, "package.json");
 const config = getDefaultConfig(__dirname);
 config.watchFolders = [path.join(ROOT, "src"), path.join(ROOT, "public")];
 config.resolver.assetExts.push("gz");
@@ -11,7 +12,15 @@ config.resolver.nodeModulesPaths = [path.join(__dirname, "node_modules")];
 config.resolver.resolveRequest = (context, name, platform) => {
   // One three.js, the WebGPU one, for the app's code and the website's.
   if (name === "three") name = "three/webgpu";
-  if (!name.startsWith(".")) return context.resolveRequest({ ...context, originModulePath: context.originModulePath.startsWith(ROOT + "/src") ? HERE : context.originModulePath }, name, platform);
+  if (!name.startsWith("."))
+    return context.resolveRequest(
+      {
+        ...context,
+        originModulePath: context.originModulePath.startsWith(ROOT + "/src") ? HERE : context.originModulePath,
+      },
+      name,
+      platform,
+    );
   try {
     return context.resolveRequest(context, name, platform);
   } catch (e) {

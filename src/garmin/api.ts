@@ -34,10 +34,14 @@ export async function garminExchange(apiKey: string) {
   const text = await res.text();
   // 404: Garmin says no key with that id exists (deleted in Garmin Connect, or mistyped).
   if (res.status === 401 || res.status === 403 || (res.status === 404 && /does not exist|NotFound/i.test(text))) {
-    throw new Error("Garmin rejected the API key (wrong, expired or deleted). Create a new one in Garmin Connect and add it at /garmin or in Watts Next Settings.");
+    throw new Error(
+      "Garmin rejected the API key (wrong, expired or deleted). Create a new one in Garmin Connect and add it at /garmin or in Watts Next Settings.",
+    );
   }
   if (res.status >= 500) {
-    throw new Error(`Garmin's sign-in service didn't answer (${res.status}). That's on Garmin's side: try again in a minute or two. A key you only just created can take a few minutes to start working.`);
+    throw new Error(
+      `Garmin's sign-in service didn't answer (${res.status}). That's on Garmin's side: try again in a minute or two. A key you only just created can take a few minutes to start working.`,
+    );
   }
   if (!res.ok) throw new Error(`Garmin token request failed (${res.status}): ${text.slice(0, 200)}`);
   let token = text.trim();
@@ -64,13 +68,16 @@ export async function garminToken(env: Env, g: any, force = false) {
 }
 
 export async function garminGet(env: Env, g: any, path: string) {
-  const get = (token: string, accept = "application/json") => ask("Garmin", GARMIN_BASE + path, { headers: { Authorization: "Bearer " + token, Accept: accept } });
+  const get = (token: string, accept = "application/json") =>
+    ask("Garmin", GARMIN_BASE + path, { headers: { Authorization: "Bearer " + token, Accept: accept } });
   let res = await get(await garminToken(env, g));
   if (res.status === 401) res = await get(await garminToken(env, g, true));
   if (res.status === 406) res = await get(await garminToken(env, g), "*/*");
   const { text } = res;
   if (res.status === 404) {
-    throw new Error(`Garmin has no data at ${path} (404). Some data, e.g. VO2max, training readiness and training status, isn't in the Personal API.`);
+    throw new Error(
+      `Garmin has no data at ${path} (404). Some data, e.g. VO2max, training readiness and training status, isn't in the Personal API.`,
+    );
   }
   if (!res.ok) throw new Error(`Garmin ${res.status}: ${text.slice(0, 300)}`);
   try {

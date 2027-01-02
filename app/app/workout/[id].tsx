@@ -11,7 +11,11 @@ import { Use } from "../../ui/use";
 import { Head, Said, Stats, Trouble, Wait, WorkoutFolds } from "../../ui/workout";
 
 export default function WorkoutScreen() {
-  const t = useTheme(), router = useRouter(), { id, day } = useLocalSearchParams<{ id: string; day?: string }>(), { data, busy, trouble, clear, send, isSample } = useWorkout(id), top = useRef<ScrollViewInstance>(null);
+  const t = useTheme(),
+    router = useRouter(),
+    { id, day } = useLocalSearchParams<{ id: string; day?: string }>(),
+    { data, busy, trouble, clear, send, isSample } = useWorkout(id),
+    top = useRef<ScrollViewInstance>(null);
   // On the plan: on to that day, which says what was done.
   const use = async (s: Send) => {
     const now = await send(s);
@@ -23,7 +27,14 @@ export default function WorkoutScreen() {
       <Trouble text={trouble} onClose={clear} />
       <ScrollView ref={top} contentContainerStyle={{ paddingHorizontal: PAD, paddingTop: 8, paddingBottom: 60 }}>
         {!data ? (
-          busy ? <ActivityIndicator style={{ marginTop: 120 }} color={t.muted} /> : <Wait title={isSample ? "Not in the sample" : "No answer"} text={isSample ? "The sample has a few workouts of each type." : "Go back and try again."} />
+          busy ? (
+            <ActivityIndicator style={{ marginTop: 120 }} color={t.muted} />
+          ) : (
+            <Wait
+              title={isSample ? "Not in the sample" : "No answer"}
+              text={isSample ? "The sample has a few workouts of each type." : "Go back and try again."}
+            />
+          )
         ) : data.state !== "plan" ? (
           <Wait title="No plan yet" text={data.text} />
         ) : (

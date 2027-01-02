@@ -7,7 +7,13 @@ export function readiness(
   days: any[],
   garmin: any = null,
   checkin: any = null,
-  { older = [], date = days.at(-1)?.id ?? isoDay(Date.now()), snapshot = null, activities = null, manual = null }: any = {},
+  {
+    older = [],
+    date = days.at(-1)?.id ?? isoDay(Date.now()),
+    snapshot = null,
+    activities = null,
+    manual = null,
+  }: any = {},
 ) {
   const last = days.at(-1)?.id === date ? days.at(-1) : {};
   const icu = icuSnapshot(days, date, null, [], older);
@@ -37,9 +43,11 @@ export function verdict(v2: ReturnType<typeof readinessV2>) {
     warn(`HRV ${signals.hrv} ms, ${signals.lowNights ? "" : "7-day average "}below your baseline`);
   if (parts.battery != null && parts.battery < 40) warn(`Body Battery only reached ${signals.wakeLevel}`);
   if (parts.sleep != null && parts.sleep < 70)
-    warn(signals.sleepScore == null && signals.sleepMinutes != null
-      ? `only ${Math.floor(signals.sleepMinutes / 60)} h ${String(signals.sleepMinutes % 60).padStart(2,"0")} of sleep`
-      : "sleep score " + signals.sleepScore);
+    warn(
+      signals.sleepScore == null && signals.sleepMinutes != null
+        ? `only ${Math.floor(signals.sleepMinutes / 60)} h ${String(signals.sleepMinutes % 60).padStart(2, "0")} of sleep`
+        : "sleep score " + signals.sleepScore,
+    );
   if (signals.debt && signals.debt >= 1) warn("recent sleep debt");
   if (parts.stress != null && parts.stress < 60) warn("elevated stress");
   if (v2.recoveryHours && v2.recoveryHours >= 16) warn("still recovering from recent workouts");

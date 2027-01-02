@@ -22,7 +22,16 @@ export const CHOICES: [Wears, string, string][] = [
 ];
 export const WEAR_WORD: Record<Wears, string> = { night: "Worn at night", train: "Only when training", no: "None" };
 
-export const bodyData = (days: any[]) => ([["sleep", "sleepSecs"], ["HRV", "hrv"], ["resting heart rate", "restingHR"]] as const).filter(([, k]) => days.some((d) => Number(d?.[k]) > 0)).map(([n]) => n);
+export const bodyData = (days: any[]) =>
+  (
+    [
+      ["sleep", "sleepSecs"],
+      ["HRV", "hrv"],
+      ["resting heart rate", "restingHR"],
+    ] as const
+  )
+    .filter(([, k]) => days.some((d) => Number(d?.[k]) > 0))
+    .map(([n]) => n);
 /** No night data to wait for or ask about, by the rider's own answer. */
 export const noNights = (athlete: any) => athlete?.wears === "train" || athlete?.wears === "no";
 /** Neither power nor a heart rate to go by: rides say how they should feel, too. */
@@ -52,15 +61,25 @@ export const WearCard = ({ ask }: { ask: { now: Wears | null } | null }) =>
   ask ? (
     <div class="card">
       <h2 class="first">Do you wear a watch or ring?</h2>
-      <p class="note mt-0">A sports watch, smart ring or band that tracks your sleep and heart rate. You don't need one.</p>
+      <p class="note mt-0">
+        A sports watch, smart ring or band that tracks your sleep and heart rate. You don't need one.
+      </p>
       <WearFields now={ask.now} />
     </div>
   ) : null;
 
 /** Whether a setup form asks, and the answer it starts on: "at night" when the last two weeks have such data. */
-export async function wearQuestion({ owner, athlete }: any, today: string, starting: boolean): Promise<{ now: Wears | null } | null> {
+export async function wearQuestion(
+  { owner, athlete }: any,
+  today: string,
+  starting: boolean,
+): Promise<{ now: Wears | null } | null> {
   if (!owner || !athlete || athlete.wears || usesGarmin(owner)) return null;
-  const days = await withTimeout(intervals(owner.cred, `/athlete/0/wellness?oldest=${addDays(today, -14)}&newest=${today}`), 5000, "wellness").catch(() => null);
+  const days = await withTimeout(
+    intervals(owner.cred, `/athlete/0/wellness?oldest=${addDays(today, -14)}&newest=${today}`),
+    5000,
+    "wellness",
+  ).catch(() => null);
   if (Array.isArray(days) && bodyData(days).length) return starting ? { now: "night" } : null;
   return { now: null };
 }
@@ -71,7 +90,8 @@ export async function saveWear(env: Env, form: any, seen = false) {
   return v;
 }
 
-export const WEAR_NOTE = "Without sleep data, your morning check-in and your training decide how ready you are. If a watch or ring does send data to Intervals.icu, it counts.";
+export const WEAR_NOTE =
+  "Without sleep data, your morning check-in and your training decide how ready you are. If a watch or ring does send data to Intervals.icu, it counts.";
 /** Settings: the question, saved as it's tapped. */
 export const WearSetting = ({ base, wears, saved }: { base: string; wears: Wears | null; saved: boolean }) => (
   <form method="post" action={`${base}/settings/wear`}>
@@ -89,22 +109,73 @@ export const WearSetting = ({ base, wears, saved }: { base: string; wears: Wears
 export const SLEPT: Record<number, string> = { 1: "Badly", 2: "OK", 3: "Well" };
 /** "Good, slept well": a check-in in a few words. */
 export const checkinWords = (c: any) =>
-  c?.sick ? "Sick or injured" : [c?.feel ? FEELINGS[c.feel] : "", SLEPT[c?.slept] ? `slept ${SLEPT[c.slept].toLowerCase()}` : ""].filter(Boolean).join(", ");
+  c?.sick
+    ? "Sick or injured"
+    : [c?.feel ? FEELINGS[c.feel] : "", SLEPT[c?.slept] ? `slept ${SLEPT[c.slept].toLowerCase()}` : ""]
+        .filter(Boolean)
+        .join(", ");
 /** Without watch data, nothing says how they are until the check-in, unless training alone already asks for less. */
 export const asksFirst = (r: any) => !!r?.noBody && !r.checkin?.feel && !r.checkin?.sick && r.band === "go";
 
 /** The Readiness page's rows for a rider without such data. path: where the button leads; connect: also say how to connect one. */
-export function noBodyRows(athlete: any, r: any, hasKey: boolean): { rows: { title: string; sub: string; button: string; path: string }[]; connect: boolean } {
-  const said = checkinWords(r?.checkin), checkin = { title: "Morning check-in", sub: said || "Not done yet today", button: said ? "Change" : "Check in", path: "/#checkin" };
-  if (noNights(athlete)) return { rows: [checkin, { title: "No watch or ring at night", sub: "Your check-in and your training set your readiness. Got one now?", button: "Change", path: "/settings#wear" }], connect: false };
-  if (hasKey || athlete?.wears === "night") return { rows: [checkin, { title: "No data from your watch yet", sub: "Your sleep, HRV and resting heart rate show up here once it sends them to Intervals.icu.", button: "Connect", path: "/setup#connect" }], connect: false };
-  return { rows: [checkin, { title: "Do you wear a watch or ring?", sub: "No sleep, HRV or resting heart rate comes in yet. You can do without: your check-in takes its place.", button: "Answer", path: "/settings#wear" }], connect: true };
+export function noBodyRows(
+  athlete: any,
+  r: any,
+  hasKey: boolean,
+): { rows: { title: string; sub: string; button: string; path: string }[]; connect: boolean } {
+  const said = checkinWords(r?.checkin),
+    checkin = {
+      title: "Morning check-in",
+      sub: said || "Not done yet today",
+      button: said ? "Change" : "Check in",
+      path: "/#checkin",
+    };
+  if (noNights(athlete))
+    return {
+      rows: [
+        checkin,
+        {
+          title: "No watch or ring at night",
+          sub: "Your check-in and your training set your readiness. Got one now?",
+          button: "Change",
+          path: "/settings#wear",
+        },
+      ],
+      connect: false,
+    };
+  if (hasKey || athlete?.wears === "night")
+    return {
+      rows: [
+        checkin,
+        {
+          title: "No data from your watch yet",
+          sub: "Your sleep, HRV and resting heart rate show up here once it sends them to Intervals.icu.",
+          button: "Connect",
+          path: "/setup#connect",
+        },
+      ],
+      connect: false,
+    };
+  return {
+    rows: [
+      checkin,
+      {
+        title: "Do you wear a watch or ring?",
+        sub: "No sleep, HRV or resting heart rate comes in yet. You can do without: your check-in takes its place.",
+        button: "Answer",
+        path: "/settings#wear",
+      },
+    ],
+    connect: true,
+  };
 }
 export function NoBody({ base, athlete, r, hasKey }: { base: string; athlete: any; r: any; hasKey: boolean }) {
   const { rows, connect } = noBodyRows(athlete, r, hasKey);
   return (
     <>
-      {rows.map(({ path, ...x }) => <ActRow {...x} href={base + path} />)}
+      {rows.map(({ path, ...x }) => (
+        <ActRow {...x} href={base + path} />
+      ))}
       {connect ? (
         <p class="note">
           Already wearing one? <a href={`${base}/setup#connect`}>How to connect it</a>

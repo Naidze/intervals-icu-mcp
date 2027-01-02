@@ -17,12 +17,14 @@ export const onWattsHost = (url: URL) => url.hostname === WATTS_HOST || WATTS_AL
 
 const isRead = (request: Request) => request.method === "GET" || request.method === "HEAD";
 /** The rest of the path below `prefix` ("/" for the prefix itself), or null when the path is elsewhere. */
-const below = (path: string, prefix: string) => (path === prefix ? "/" : path.startsWith(prefix + "/") ? path.slice(prefix.length) : null);
+const below = (path: string, prefix: string) =>
+  path === prefix ? "/" : path.startsWith(prefix + "/") ? path.slice(prefix.length) : null;
 
 /** A Watts Next request: its base path and the path below it, an answer (a redirect), or null for anything else. */
 export function wattsRoute(request: Request, env: Env): { base: string; path: string } | Response | null {
   const url = new URL(request.url);
-  if (WATTS_ALIASES.includes(url.hostname) || (url.hostname === WATTS_HOST && url.protocol === "http:")) return Response.redirect(HOME + url.pathname + url.search, isRead(request) ? 301 : 308);
+  if (WATTS_ALIASES.includes(url.hostname) || (url.hostname === WATTS_HOST && url.protocol === "http:"))
+    return Response.redirect(HOME + url.pathname + url.search, isRead(request) ? 301 : 308);
   if (url.hostname === WATTS_HOST) {
     if (connectorRoute(url)) return null;
     const rest = below(url.pathname, COACH_PATH);
@@ -35,7 +37,10 @@ export function wattsRoute(request: Request, env: Env): { base: string; path: st
   for (const pre of ["", BASE_PATH]) {
     const base = pre + COACH_PATH;
     const path = below(url.pathname, base);
-    if (path != null) return (env.WATTS_MOVED === "1" && url.hostname === OLD_HOST && moved(request, path, url.search)) || { base, path };
+    if (path != null)
+      return (
+        (env.WATTS_MOVED === "1" && url.hostname === OLD_HOST && moved(request, path, url.search)) || { base, path }
+      );
   }
   return null;
 }
@@ -45,7 +50,9 @@ export function wattsRoute(request: Request, env: Env): { base: string; path: st
  *  which RFC 8414 and RFC 9728 place at the domain root (/.well-known/oauth-.../mcp). */
 export function connectorRoute(url: URL): { base: string; path: string } | null {
   if (url.hostname === WATTS_HOST) {
-    const doc = url.pathname.match(/^(\/\.well-known\/(?:oauth-protected-resource|oauth-authorization-server|openid-configuration))(?:\/mcp)?\/?$/);
+    const doc = url.pathname.match(
+      /^(\/\.well-known\/(?:oauth-protected-resource|oauth-authorization-server|openid-configuration))(?:\/mcp)?\/?$/,
+    );
     if (doc) return { base: MCP_BASE, path: doc[1] };
     const rest = below(url.pathname, MCP_BASE);
     return rest == null ? null : { base: MCP_BASE, path: rest === "/" ? "/mcp" : rest };
@@ -67,6 +74,7 @@ function moved(request: Request, path: string, search: string) {
   const mode = request.headers.get("sec-fetch-mode");
   // Asked for by a script: the service worker checking its copy of a page (pagecache.ts). An answer it can't keep makes
   // it forget its copies and load the page again, which then goes to the new address.
-  if (mode && mode !== "navigate") return new Response("Watts Next has moved to " + HOME, { status: 410, headers: { "cache-control": "no-store" } });
+  if (mode && mode !== "navigate")
+    return new Response("Watts Next has moved to " + HOME, { status: 410, headers: { "cache-control": "no-store" } });
   return new Response(null, { status: 302, headers: { location: HOME + path + search, "cache-control": "no-store" } });
 }

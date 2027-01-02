@@ -15,10 +15,19 @@ export const unstable_settings = { anchor: "(tabs)" };
 
 /** A screen on top of the tabs: only the way back above it. Swiping back starts at the left edge: from anywhere (as iOS 26
  *  has it) it takes the finger that turns the athlete or reads a graph. */
-const BACK: ComponentProps<typeof Stack.Screen>["options"] = { headerShown: true, fullScreenGestureEnabled: false, header: ({ navigation }) => <BackBar onBack={() => (navigation.canGoBack() ? navigation.goBack() : router.replace("/"))} /> };
+const BACK: ComponentProps<typeof Stack.Screen>["options"] = {
+  headerShown: true,
+  fullScreenGestureEnabled: false,
+  header: ({ navigation }) => (
+    <BackBar onBack={() => (navigation.canGoBack() ? navigation.goBack() : router.replace("/"))} />
+  ),
+};
 
 function Screens() {
-  const waiting = useWaiting(), { token } = useSession(), t = useTheme(), mine = token && token !== SAMPLE ? token : null;
+  const waiting = useWaiting(),
+    { token } = useSession(),
+    t = useTheme(),
+    mine = token && token !== SAMPLE ? token : null;
   useTapped(!!mine, useGo());
   useEffect(() => {
     if (mine) renewAddress(mine);
@@ -26,7 +35,8 @@ function Screens() {
   if (token === undefined) return null; // reading the keychain, a blink
   return (
     <>
-      <StatusBar style={token ? "auto" : "light"} />{/* welcome is dark green, in light mode too */}
+      <StatusBar style={token ? "auto" : "light"} />
+      {/* welcome is dark green, in light mode too */}
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: t.bg } }}>
         <Stack.Protected guard={!!token} redirectTo={{ name: "welcome" }}>
           <Stack.Screen name="(tabs)" />
@@ -43,7 +53,10 @@ function Screens() {
           <Stack.Screen name="build/[id]" options={BACK} />
           <Stack.Screen name="share/[date]" options={BACK} />
           <Stack.Screen name="years" options={BACK} />
-          <Stack.Screen name="year/[year]" options={{ animation: "fade", gestureEnabled: false, contentStyle: { backgroundColor: "#070909" } }} />
+          <Stack.Screen
+            name="year/[year]"
+            options={{ animation: "fade", gestureEnabled: false, contentStyle: { backgroundColor: "#070909" } }}
+          />
           <Stack.Screen name="page/[name]" options={BACK} />
           <Stack.Screen name="readiness" options={BACK} />
           <Stack.Screen name="profile" options={BACK} />

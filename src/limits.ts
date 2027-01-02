@@ -16,5 +16,8 @@ export async function tooMany(request: Request, env: Env, what: string): Promise
   // The counter not answering is no reason to keep people out.
   const { success } = await env.RATE.limit({ key: `${what}:${network(ip)}` }).catch(() => ({ success: true }));
   if (success) return null;
-  return new Response("Too many tries. Wait a minute and try again.", { status: 429, headers: { "retry-after": "60", "cache-control": "no-store" } });
+  return new Response("Too many tries. Wait a minute and try again.", {
+    status: 429,
+    headers: { "retry-after": "60", "cache-control": "no-store" },
+  });
 }

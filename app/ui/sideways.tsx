@@ -7,7 +7,8 @@ import { View, type ViewInstance, type ViewProps } from "react-native";
 import { GestureDetector, useCompetingGestures, usePanGesture, useTapGesture } from "react-native-gesture-handler";
 
 /** Sideways this far (points) makes it ours, up or down this far first the page's. A list starts to scroll at about 10. */
-const OURS = 5, PAGE = 12;
+const OURS = 5,
+  PAGE = 12;
 
 interface Props extends ViewProps {
   ref?: Ref<ViewInstance>;
@@ -38,10 +39,18 @@ export function Sideways({ children, off = false, onDown, onHold, onDrag, onDrop
     onDeactivate: (e) => onDrop?.(e.canceled ? null : e.x),
     onFinalize: () => onGone?.(),
   });
-  const tap = useTapGesture({ disableReanimated: true, enabled: !off && !!onTap, maxDistance: PAGE, maxDuration: 3000, onActivate: (e) => onTap?.(e.x, e.y) });
+  const tap = useTapGesture({
+    disableReanimated: true,
+    enabled: !off && !!onTap,
+    maxDistance: PAGE,
+    maxDuration: 3000,
+    onActivate: (e) => onTap?.(e.x, e.y),
+  });
   return (
     <GestureDetector gesture={useCompetingGestures(pan, tap)}>
-      <View collapsable={false} {...view}>{children}</View>
+      <View collapsable={false} {...view}>
+        {children}
+      </View>
     </GestureDetector>
   );
 }

@@ -26,12 +26,17 @@ export const prmUrlOf = (url: any, base: any) => issuerOf(url, base) + "/.well-k
 
 // Registered apps. One nobody signed in with goes after a month; one in use is kept for a year after its last use. Saved
 // again at most once a month (a week while unused), since most of the free plan's KV writes are needed elsewhere.
-const CLIENT_UNUSED = 30 * 86400, CLIENT_USED = 400 * 86400;
-export const clientOf = (env: Env, id: string) => (/^[a-f0-9]{48}$/.test(id || "") ? env.USERS.get<any>("oauth_client:" + id, "json") : Promise.resolve(null));
+const CLIENT_UNUSED = 30 * 86400,
+  CLIENT_USED = 400 * 86400;
+export const clientOf = (env: Env, id: string) =>
+  /^[a-f0-9]{48}$/.test(id || "") ? env.USERS.get<any>("oauth_client:" + id, "json") : Promise.resolve(null);
 export async function keepClient(env: Env, client: any, inUse = false) {
-  const now = Math.floor(Date.now() / 1000), used = inUse || !!client.used;
+  const now = Math.floor(Date.now() / 1000),
+    used = inUse || !!client.used;
   if (client.kept && !!client.used === used && now - client.kept < (used ? 30 : 7) * 86400) return;
-  await env.USERS.put("oauth_client:" + client.client_id, JSON.stringify({ ...client, used, kept: now }), { expirationTtl: used ? CLIENT_USED : CLIENT_UNUSED });
+  await env.USERS.put("oauth_client:" + client.client_id, JSON.stringify({ ...client, used, kept: now }), {
+    expirationTtl: used ? CLIENT_USED : CLIENT_UNUSED,
+  });
 }
 
 const CORS = {
@@ -50,4 +55,5 @@ export function withCors(res: any) {
 
 export const jsonNoStore = (obj: any, status = 200, extra: any = {}) =>
   Response.json(obj, { status, headers: { "cache-control": "no-store", pragma: "no-cache", ...extra } });
-export const oauthError = (error: string, description: string, status = 400) => jsonNoStore({ error, error_description: description }, status);
+export const oauthError = (error: string, description: string, status = 400) =>
+  jsonNoStore({ error, error_description: description }, status);

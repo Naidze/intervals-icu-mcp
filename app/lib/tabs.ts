@@ -26,18 +26,28 @@ export const PAGES: Record<string, Page> = {
   "/about-you": { name: "About you", file: "about-tab", tab: "/about-tab", alone: "/about" },
   "/learn": { name: "Learn", file: "learn-tab", tab: "/learn-tab", alone: "/learn" },
 };
-const DEFAULT: BarTabs = { bar: ["/", "/plan", "/coach", "/progress"], more: ["/readiness", "/profile", "/workouts", "/calendar", "/about-you", "/learn", "/settings"] };
+const DEFAULT: BarTabs = {
+  bar: ["/", "/plan", "/coach", "/progress"],
+  more: ["/readiness", "/profile", "/workouts", "/calendar", "/about-you", "/learn", "/settings"],
+};
 
 let now: BarTabs = pref("tabs") || DEFAULT;
 const told = new Set<() => void>();
 /** null: back to the ones everyone starts with. keep: for the next time the app opens too. */
 export function setTabs(to: BarTabs | null, keep = true) {
-  const bar = (to || DEFAULT).bar.filter((p) => PAGES[p]), next = bar.length ? { bar, more: (to || DEFAULT).more } : DEFAULT;
+  const bar = (to || DEFAULT).bar.filter((p) => PAGES[p]),
+    next = bar.length ? { bar, more: (to || DEFAULT).more } : DEFAULT;
   if (JSON.stringify(next) === JSON.stringify(now)) return;
   now = next;
   if (keep) setPref("tabs", to && next);
   told.forEach((f) => f());
 }
-export const useBar = () => useSyncExternalStore((f) => (told.add(f), () => void told.delete(f)), () => now, () => now);
+export const useBar = () =>
+  useSyncExternalStore(
+    (f) => (told.add(f), () => void told.delete(f)),
+    () => now,
+    () => now,
+  );
 /** Where a page opens: at its tab, or over the tabs with a way back. */
-export const placeOf = (page: string, params: Record<string, string> = {}): Href => ({ pathname: now.bar.includes(page) ? PAGES[page].tab : PAGES[page].alone, params }) as Href;
+export const placeOf = (page: string, params: Record<string, string> = {}): Href =>
+  ({ pathname: now.bar.includes(page) ? PAGES[page].tab : PAGES[page].alone, params }) as Href;

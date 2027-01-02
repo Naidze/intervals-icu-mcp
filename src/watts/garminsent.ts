@@ -35,9 +35,11 @@ async function sentRecords(env: Env, oldest: Day, newest: Day): Promise<[Day, an
 // when no sleep is in).
 const MORNING = 6 * 3600;
 export function earlyRestingHR(r: any): boolean {
-  const d = r?.daily, upTo = d?.worn?.at(-1)?.[1] ?? d?.secs;
+  const d = r?.daily,
+    upTo = d?.worn?.at(-1)?.[1] ?? d?.secs;
   if (!d?.restingHR || d.start == null || upTo == null) return false;
-  const s = r.sleep, wake = s?.start && s.secs ? s.start + s.secs + (s.awake || 0) - WAKE_SLACK : d.start + MORNING;
+  const s = r.sleep,
+    wake = s?.start && s.secs ? s.start + s.secs + (s.awake || 0) - WAKE_SLACK : d.start + MORNING;
   return d.start + upTo < wake;
 }
 
@@ -46,7 +48,14 @@ export async function sentDays(env: Env, oldest: Day, newest: Day) {
   const out: Record<string, any> = {};
   for (const [d, r] of await sentRecords(env, oldest, newest)) {
     const early = earlyRestingHR(r);
-    const x = { bodyBattery: r.stress?.bbHigh, sleepScore: r.sleep?.score, sleepSecs: r.sleep?.secs, restingHR: early ? undefined : r.daily?.restingHR, hrv: r.hrv?.avg, earlyHR: early || undefined };
+    const x = {
+      bodyBattery: r.stress?.bbHigh,
+      sleepScore: r.sleep?.score,
+      sleepSecs: r.sleep?.secs,
+      restingHR: early ? undefined : r.daily?.restingHR,
+      hrv: r.hrv?.avg,
+      earlyHR: early || undefined,
+    };
     const has = Object.entries(x).filter(([, v]) => v != null);
     if (has.length) out[d] = Object.fromEntries(has);
   }
@@ -82,15 +91,19 @@ export async function sentActivities(env: Env, oldest: Day, newest: Day) {
 export function nightSignals(recs: [Day, any][], day: Day) {
   const sleep = recs.find(([d]) => d === day)?.[1].sleep;
   if (!sleep?.start || !(sleep.secs > 0)) return null;
-  const start = sleep.start, end = start + sleep.secs + (sleep.awake || 0);
+  const start = sleep.start,
+    end = start + sleep.secs + (sleep.awake || 0);
   const span = recs.filter(([d]) => d >= addDays(day, -1) && d <= day);
   const pts: [number, number][] = span.flatMap(([, r]) => r.stress?.pts ?? []);
   const nearby = (t: number) => {
-    const p = pts.reduce<[number, number] | null>((best, x) =>
-      !best || Math.abs(x[0] - t) < Math.abs(best[0] - t) ? x : best, null);
+    const p = pts.reduce<[number, number] | null>(
+      (best, x) => (!best || Math.abs(x[0] - t) < Math.abs(best[0] - t) ? x : best),
+      null,
+    );
     return p && Math.abs(p[0] - t) <= WAKE_SLACK ? p[1] : null;
   };
-  const bed = nearby(start), wake = nearby(end);
+  const bed = nearby(start),
+    wake = nearby(end);
   const readings: [number, number][] = span.flatMap(([, r]) => r.stress?.readings ?? []);
   const values = readings.filter(([t]) => t >= start && t <= end).map(([, v]) => v);
   // Require at least half the expected quarter-hour samples.
@@ -100,9 +113,13 @@ export function nightSignals(recs: [Day, any][], day: Day) {
 
 // Body Battery over the last 24 hours, as [minutes from start, level]; start and the hours are the rider's local time.
 function battery(recs: [Day, any][], today: Day, sleep: any) {
-  const last2 = recs.filter(([d, r]) => d >= addDays(today, -1) && r.stress?.pts?.length), pts: [number, number][] = last2.flatMap(([, r]) => r.stress.pts);
+  const last2 = recs.filter(([d, r]) => d >= addDays(today, -1) && r.stress?.pts?.length),
+    pts: [number, number][] = last2.flatMap(([, r]) => r.stress.pts);
   if (!pts.length) return null;
-  const off = last2.at(-1)![1].stress.off || 0, end = pts.at(-1)![0], start = end - 86400, inside = pts.filter((p) => p[0] >= start);
+  const off = last2.at(-1)![1].stress.off || 0,
+    end = pts.at(-1)![0],
+    start = end - 86400,
+    inside = pts.filter((p) => p[0] >= start);
   const at = (t: number) => Math.round((t - start) / 60);
   const todays = recs.find(([d]) => d === today)?.[1].stress;
   const night = sleep?.start ? [sleep.start, sleep.start + (sleep.secs || 0) + (sleep.awake || 0)] : null;
@@ -118,19 +135,33 @@ function battery(recs: [Day, any][], today: Day, sleep: any) {
     overnight: whole && night && night[0] >= start ? level(night[1]) - level(night[0]) : null,
     sleep: night && night[1] > start ? [at(night[0]), at(night[1])] : null,
     ev: [],
-    acts: actsOf(recs).filter((a) => a.start + (a.secs || 0) > start && a.start < end).map((a) => [at(a.start), at(a.start + (a.secs || 0)), a.type, a.name]),
+    acts: actsOf(recs)
+      .filter((a) => a.start + (a.secs || 0) > start && a.start < end)
+      .map((a) => [at(a.start), at(a.start + (a.secs || 0)), a.type, a.name]),
   };
 }
 
 // Each day's value with its 7-day average, and the norm from the days before the last.
 function series(rows: [Day, number][]) {
   if (!rows.length) return null;
-  const last = rows.at(-1)!, prior = rows.slice(0, -1).map((x) => x[1]);
+  const last = rows.at(-1)!,
+    prior = rows.slice(0, -1).map((x) => x[1]);
   return {
     d: last[0],
     now: Math.round(last[1]),
     norm: prior.length >= NORM_MIN ? avg(prior) : null,
-    days: rows.map((x, i): [Day, number, number] => [x[0], x[1], r1(avg(rows.slice(0, i + 1).filter((y) => y[0] > addDays(x[0], -7)).map((y) => y[1])))]),
+    days: rows.map((x, i): [Day, number, number] => [
+      x[0],
+      x[1],
+      r1(
+        avg(
+          rows
+            .slice(0, i + 1)
+            .filter((y) => y[0] > addDays(x[0], -7))
+            .map((y) => y[1]),
+        ),
+      ),
+    ]),
   };
 }
 
@@ -138,54 +169,110 @@ function series(rows: [Day, number][]) {
 const wornDay = (d: any) => ({
   start: d.start * 1000,
   off: (d.off || 0) * 1000,
-  times: d.worn.flatMap(([a, b]: number[]) => [...Array.from({ length: Math.ceil((b - a) / 1800) }, (_, i) => a + i * 1800), b].map((s) => (d.start + s) * 1000)),
+  times: d.worn.flatMap(([a, b]: number[]) =>
+    [...Array.from({ length: Math.ceil((b - a) / 1800) }, (_, i) => a + i * 1800), b].map((s) => (d.start + s) * 1000),
+  ),
 });
 
 /** Everything for `today`, condensed. Null until Garmin has sent something for today or yesterday. */
 export async function sentSnapshot(env: Env, rider: any, today: Day, timed = (p: any, f: any) => p.catch(() => f)) {
-  const from = addDays(today, -27), hrvFrom = addDays(today, 1 - HRV_DAYS);
-  const [recs, wellness] = await Promise.all([sentRecords(env, from, today), timed(intervals(rider.cred, `/athlete/0/wellness?oldest=${hrvFrom}&newest=${today}`), null)]);
+  const from = addDays(today, -27),
+    hrvFrom = addDays(today, 1 - HRV_DAYS);
+  const [recs, wellness] = await Promise.all([
+    sentRecords(env, from, today),
+    timed(intervals(rider.cred, `/athlete/0/wellness?oldest=${hrvFrom}&newest=${today}`), null),
+  ]);
   if (!recs.some(([d]) => d >= addDays(today, -1))) return null;
-  const garmin = new Map(recs), all = (Array.isArray(wellness) ? wellness : []).filter((x) => x?.id && x.id <= today), icu = new Map<Day, any>(all.filter((x) => x.id >= from).map((x): [Day, any] => [x.id, x]));
+  const garmin = new Map(recs),
+    all = (Array.isArray(wellness) ? wellness : []).filter((x) => x?.id && x.id <= today),
+    icu = new Map<Day, any>(all.filter((x) => x.id >= from).map((x): [Day, any] => [x.id, x]));
   const days = [...new Set([...icu.keys(), ...garmin.keys()])].sort();
-  const values = (of: (g: any) => any, field: string) => days.map((d): [Day, number] => [d, of(garmin.get(d)) || icu.get(d)?.[field]]).filter((x) => x[1] > 0);
+  const values = (of: (g: any) => any, field: string) =>
+    days.map((d): [Day, number] => [d, of(garmin.get(d)) || icu.get(d)?.[field]]).filter((x) => x[1] > 0);
   const out: any = { date: today, at: new Date().toISOString() };
 
   const history = days
     .map((d) => {
-      const s = garmin.get(d)?.sleep, w = icu.get(d);
-      if (s?.secs) return { d, napSecs: s?.napSecs, score: s.score ?? w?.sleepScore ?? null, quality: null, deep: mins(s.deep), light: mins(s.light), rem: mins(s.rem), awake: mins(s.awake), secs: s.secs, need: null };
-      return { d, napSecs: s?.napSecs, score: w?.sleepScore ?? null, quality: null, secs: w?.sleepSecs || 0, need: null }; // no stages: how long it was is all there is
+      const s = garmin.get(d)?.sleep,
+        w = icu.get(d);
+      if (s?.secs)
+        return {
+          d,
+          napSecs: s?.napSecs,
+          score: s.score ?? w?.sleepScore ?? null,
+          quality: null,
+          deep: mins(s.deep),
+          light: mins(s.light),
+          rem: mins(s.rem),
+          awake: mins(s.awake),
+          secs: s.secs,
+          need: null,
+        };
+      return {
+        d,
+        napSecs: s?.napSecs,
+        score: w?.sleepScore ?? null,
+        quality: null,
+        secs: w?.sleepSecs || 0,
+        need: null,
+      }; // no stages: how long it was is all there is
     })
-    .filter(n => n.secs > 0);
-  const nights = history.filter(n => n.d >= addDays(today, -6));
-  if (nights.length) out.sleep = { ...nights.at(-1)!, lastNight: nights.at(-1)!.d === today, nights, month: history.map(({ d, secs, napSecs }) => ({ d, secs, napSecs })) };
+    .filter((n) => n.secs > 0);
+  const nights = history.filter((n) => n.d >= addDays(today, -6));
+  if (nights.length)
+    out.sleep = {
+      ...nights.at(-1)!,
+      lastNight: nights.at(-1)!.d === today,
+      nights,
+      month: history.map(({ d, secs, napSecs }) => ({ d, secs, napSecs })),
+    };
 
-  out.recoveryNights = [3, 2, 1, 0].map(n => nightSignals(recs, addDays(today, -n))).filter(Boolean);
+  out.recoveryNights = [3, 2, 1, 0].map((n) => nightSignals(recs, addDays(today, -n))).filter(Boolean);
   const bb = battery(recs, today, garmin.get(today)?.sleep);
   if (bb) out.bb = bb;
 
   // The ranges need more nights than the four weeks shown: the older ones are Intervals.icu's.
-  const hrv = hrvOf(values((g) => g?.hrv?.avg, "hrv"), olderHrv(all, from));
+  const hrv = hrvOf(
+    values((g) => g?.hrv?.avg, "hrv"),
+    olderHrv(all, from),
+  );
   if (out.sleep && hrv) out.sleep.learned = learnedTarget(history, hrv.days, today);
-  if (hrv) out.hrv = { d: hrv.d, last: hrv.last, week: hrv.week, lo: hrv.lo, hi: hrv.hi, status: null, nights: hrv.days };
+  if (hrv)
+    out.hrv = { d: hrv.d, last: hrv.last, week: hrv.week, lo: hrv.lo, hi: hrv.hi, status: null, nights: hrv.days };
 
   const early = earlyRestingHR(garmin.get(today)); // Intervals.icu has the same early value then
   const rhr = series(values((g) => g?.daily?.restingHR, "restingHR").filter(([d]) => d !== today || !early));
   if (rhr) out.rhr = { d: rhr.d, now: rhr.now, norm: rhr.norm && Math.round(rhr.norm), days: rhr.days };
 
-  const st = recs.filter(([d, r]) => d >= addDays(today, -13) && r.daily?.stressAvg != null).map(([d, r]): [Day, number] => [d, r.daily.stressAvg]);
+  const st = recs
+    .filter(([d, r]) => d >= addDays(today, -13) && r.daily?.stressAvg != null)
+    .map(([d, r]): [Day, number] => [d, r.daily.stressAvg]);
   if (st.length) {
     const rolled = st.map((x, i) => [x[0], x[1], r1(avg(st.slice(Math.max(0, i - 2), i + 1).map((y) => y[1])))]);
     out.stress = { days: rolled, roll: rolled.at(-1)![2] };
   }
 
-  const vo2 = (sport: string) => recs.filter(([, r]) => r.vo2?.[sport]).map(([d, r]): [Day, number] => [d, r.vo2[sport]]), bike = vo2("bike"), run = vo2("run");
-  if (bike.length || run.length) out.vo2 = { bike: bike.at(-1)?.[1] ?? null, run: run.at(-1)?.[1] ?? null, trend: (bike.length ? bike : run).slice(-12) };
+  const vo2 = (sport: string) =>
+      recs.filter(([, r]) => r.vo2?.[sport]).map(([d, r]): [Day, number] => [d, r.vo2[sport]]),
+    bike = vo2("bike"),
+    run = vo2("run");
+  if (bike.length || run.length)
+    out.vo2 = {
+      bike: bike.at(-1)?.[1] ?? null,
+      run: run.at(-1)?.[1] ?? null,
+      trend: (bike.length ? bike : run).slice(-12),
+    };
 
   const form = formOf([...icu.values()].sort((a, b) => a.id.localeCompare(b.id)));
   if (form) out.form = form;
-  const day = garmin.get(today), night = day?.daily?.worn && nightGap(wornDay(day.daily), Date.now(), day.sleep?.start ? (day.sleep.start + (day.sleep.secs || 0) + (day.sleep.awake || 0)) * 1000 : null);
+  const day = garmin.get(today),
+    night =
+      day?.daily?.worn &&
+      nightGap(
+        wornDay(day.daily),
+        Date.now(),
+        day.sleep?.start ? (day.sleep.start + (day.sleep.secs || 0) + (day.sleep.awake || 0)) * 1000 : null,
+      );
   if (night) out.night = night;
   return out;
 }

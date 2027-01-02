@@ -24,7 +24,12 @@ export const mcpLink = (env: Env): McpLink => ({
     const m = await findMember(env, athleteId);
     const { garmin } = m ? await garminNow(env, m.rec) : { garmin: null };
     // A key Garmin no longer takes is no key.
-    return garmin && garminPast(env, garmin, oldest, newest).catch((e) => (/rejected the API key/.test(String(e?.message)) ? null : Promise.reject(e)));
+    return (
+      garmin &&
+      garminPast(env, garmin, oldest, newest).catch((e) =>
+        /rejected the API key/.test(String(e?.message)) ? null : Promise.reject(e),
+      )
+    );
   },
   async members() {
     const out = [];

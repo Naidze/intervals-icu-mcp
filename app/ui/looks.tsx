@@ -5,7 +5,8 @@ import { SAMPLE, useSession } from "../lib/session";
 import { Choice } from "./choice";
 
 export function Looks() {
-  const { token } = useSession(), look = useLook();
+  const { token } = useSession(),
+    look = useLook();
   return (
     <Choice
       value={look}

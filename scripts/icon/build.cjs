@@ -7,7 +7,8 @@ const { chromium } = require("playwright");
 (async () => {
   const svg = readFileSync("scripts/icon/icon.svg", "utf8");
   const browser = await chromium.launch();
-  let out = "// Home-screen icons for Watts Next (PNG, base64), drawn from scripts/icon/icon.svg: workout bars, the yellow one is next.\n";
+  let out =
+    "// Home-screen icons for Watts Next (PNG, base64), drawn from scripts/icon/icon.svg: workout bars, the yellow one is next.\n";
   for (const size of [192, 180, 512]) {
     const page = await browser.newPage({ viewport: { width: size, height: size } });
     await page.setContent(`<style>body{margin:0}svg{display:block;width:${size}px;height:${size}px}</style>${svg}`);

@@ -10,10 +10,14 @@ import { keep, kept } from "./kept";
 import { NOT_SAMPLE, useAsked } from "./plan";
 import { SAMPLE, useSession } from "./session";
 
-const POLL_MS = 4000, TRIES = 8, WAITS = 32;
+const POLL_MS = 4000,
+  TRIES = 8,
+  WAITS = 32;
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** A message of yours the server's chat doesn't have yet, or has no answer to. failed: why. */
-export interface Mine extends Message { failed?: string }
+export interface Mine extends Message {
+  failed?: string;
+}
 
 /** Asks until that message has its answer. Null: the server couldn't be reached at all. */
 async function follow(token: string, cid: string, tries: number, on: () => boolean): Promise<boolean | null> {
@@ -30,9 +34,16 @@ async function follow(token: string, cid: string, tries: number, on: () => boole
 
 export function useCoach() {
   const { token, leave } = useSession();
-  const chat = useAsked<ChatData>(() => (token === SAMPLE ? (sample as unknown as ChatData) : kept("coach")), getCoach, (t, s) => change<ChatData>("coach", t, s));
-  const { data, show, load, say, isSample } = chat, d = data?.state === "plan" ? data : null;
-  const [queue, setQueue] = useState<Mine[]>([]), working = useRef(false), here = useRef(true);
+  const chat = useAsked<ChatData>(
+    () => (token === SAMPLE ? (sample as unknown as ChatData) : kept("coach")),
+    getCoach,
+    (t, s) => change<ChatData>("coach", t, s),
+  );
+  const { data, show, load, say, isSample } = chat,
+    d = data?.state === "plan" ? data : null;
+  const [queue, setQueue] = useState<Mine[]>([]),
+    working = useRef(false),
+    here = useRef(true);
   const sent = useRef(new Map<string, Mine>()); // with their photos, which the server doesn't keep
   const next = queue.find((m) => !m.failed);
 
@@ -44,27 +55,38 @@ export function useCoach() {
     if (d && !isSample) keep("coach", d);
   }, [d, isSample]);
 
-  const answer = useCallback(async (t: string, m: Mine) => {
-    let failed = "";
-    try {
-      let r = await askCoach(t, m).catch(async (e) => {
-        if (!(e instanceof Trouble) || !e.offline) throw e;
-        const done = await follow(t, m.cid, TRIES, () => here.current);
-        if (done) return getCoach(t);
-        throw new Trouble(done === null ? "Couldn't reach the coach. Check your connection and try again." : "The coach didn't answer in time. If you asked for a change, check your plan before trying again.");
-      });
-      // Sent twice, and the first one is still being answered.
-      if (r.state === "plan" && r.waiting === m.cid && (await follow(t, m.cid, WAITS, () => here.current))) r = await getCoach(t);
-      if (!here.current) return;
-      if (r.state === "signedout") return leave();
-      changed(); // the coach may have changed the plan
-      if (r.state === "plan") failed = r.problem;
-      show(r);
-    } catch (e) {
-      failed = e instanceof Trouble ? e.message : "Something went wrong. Try again.";
-    }
-    if (here.current) setQueue((q) => (failed ? q.map((x) => (x.cid === m.cid ? { ...x, failed } : x)) : q.filter((x) => x.cid !== m.cid)));
-  }, [leave, show]);
+  const answer = useCallback(
+    async (t: string, m: Mine) => {
+      let failed = "";
+      try {
+        let r = await askCoach(t, m).catch(async (e) => {
+          if (!(e instanceof Trouble) || !e.offline) throw e;
+          const done = await follow(t, m.cid, TRIES, () => here.current);
+          if (done) return getCoach(t);
+          throw new Trouble(
+            done === null
+              ? "Couldn't reach the coach. Check your connection and try again."
+              : "The coach didn't answer in time. If you asked for a change, check your plan before trying again.",
+          );
+        });
+        // Sent twice, and the first one is still being answered.
+        if (r.state === "plan" && r.waiting === m.cid && (await follow(t, m.cid, WAITS, () => here.current)))
+          r = await getCoach(t);
+        if (!here.current) return;
+        if (r.state === "signedout") return leave();
+        changed(); // the coach may have changed the plan
+        if (r.state === "plan") failed = r.problem;
+        show(r);
+      } catch (e) {
+        failed = e instanceof Trouble ? e.message : "Something went wrong. Try again.";
+      }
+      if (here.current)
+        setQueue((q) =>
+          failed ? q.map((x) => (x.cid === m.cid ? { ...x, failed } : x)) : q.filter((x) => x.cid !== m.cid),
+        );
+    },
+    [leave, show],
+  );
   useEffect(() => {
     if (!next || !token || working.current) return;
     working.current = true;
@@ -79,7 +101,9 @@ export function useCoach() {
   useEffect(() => {
     if (!waiting || !token || isSample) return;
     let on = true;
-    follow(token, waiting, WAITS, () => on).then(() => { if (on) load(); });
+    follow(token, waiting, WAITS, () => on).then(() => {
+      if (on) load();
+    });
     return () => void (on = false);
   }, [waiting, token, isSample, load]);
 
@@ -89,7 +113,7 @@ export function useCoach() {
   };
   /** Sends it; false when it can't be. */
   const ask = (text: string, photo?: { photo: string; thumb: string }) => {
-    if (isSample) return say(NOT_SAMPLE), false;
+    if (isSample) return (say(NOT_SAMPLE), false);
     add({ text: text.trim(), cid: Crypto.randomUUID().replace(/-/g, "").slice(0, 16), ...photo });
     return true;
   };
@@ -102,5 +126,14 @@ export function useCoach() {
   const has = (cid: string) => !!d?.messages.some((m) => m.cid === cid && !m.mine && !m.error);
   const mine = queue.filter((m) => !has(m.cid));
   const messages: ChatMessage[] = (d?.messages || []).filter((m) => !m.cid || !mine.some((x) => x.cid === m.cid));
-  return { ...chat, d, messages, mine, typing: next && !has(next.cid) ? next : waiting ? { photo: undefined } : null, ask, again, canRetry: (m: ChatMessage) => m.error && !!m.cid && (!!m.retry || sent.current.has(m.cid)) };
+  return {
+    ...chat,
+    d,
+    messages,
+    mine,
+    typing: next && !has(next.cid) ? next : waiting ? { photo: undefined } : null,
+    ask,
+    again,
+    canRetry: (m: ChatMessage) => m.error && !!m.cid && (!!m.retry || sent.current.has(m.cid)),
+  };
 }

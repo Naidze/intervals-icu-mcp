@@ -37,7 +37,8 @@ const isOld = (a: any) => {
 };
 const LINK_KEY = "watts:webhook:link";
 
-export const webhookReady = (env: Env) => !!(env.INTERVALS_WEBHOOK_SECRET && env.INTERVALS_CLIENT_ID && env.INTERVALS_CLIENT_SECRET);
+export const webhookReady = (env: Env) =>
+  !!(env.INTERVALS_WEBHOOK_SECRET && env.INTERVALS_CLIENT_ID && env.INTERVALS_CLIENT_SECRET);
 export const webhookLink = (env: Env) => env.USERS.get<any>(LINK_KEY, "json");
 
 // POST <base>/webhook from Intervals.icu. Public: the secret in the body is the check. Always answers 200
@@ -75,7 +76,8 @@ export async function handleWebhook(request: Request, env: Env, today: (tz?: str
   const nights = new Map<string, any>(); // whose wellness data is new
   for (const e of body.events || []) {
     if (e?.type === "WELLNESS_UPDATED") {
-      const id = String(e.athlete_id), key = athleteKey(e.athlete_id);
+      const id = String(e.athlete_id),
+        key = athleteKey(e.athlete_id);
       if (owner && (id === String(link?.athleteId) || id === String(owner.athleteId))) nights.set("", owner);
       else if (riders[key!]?.approved && !nights.has(key!)) {
         const rec = await riderRecord(env, key);
@@ -105,7 +107,8 @@ export async function handleWebhook(request: Request, env: Env, today: (tz?: str
     // "Last event" in Settings: at most once an hour (each upload sends two or three events).
     if (jobs.has("")) {
       const last = Date.parse((await env.USERS.get("watts:webhook:last").catch(() => null)) || "") || 0;
-      if (Date.now() - last > 3600e3) await env.USERS.put("watts:webhook:last", new Date().toISOString()).catch(() => null);
+      if (Date.now() - last > 3600e3)
+        await env.USERS.put("watts:webhook:last", new Date().toISOString()).catch(() => null);
     }
     // The messages first, from a quick look at the activities; the AI coach's update of the plan can take longer than
     // there is time for, and a message after it would then never go out.
@@ -114,8 +117,15 @@ export async function handleWebhook(request: Request, env: Env, today: (tz?: str
       try {
         const renv = riderEnv(env, riderId);
         const athlete = await athleteInfo(renv, rec).catch(() => null);
-        const day = today(athlete?.timezone), tz = athlete?.timezone;
-        runs.push(async () => runAndTell((await withClaudeKey(env, renv, riderId, rec)).env, rec, day, tz, { force: true, athlete, budgetMs: end - Date.now() }));
+        const day = today(athlete?.timezone),
+          tz = athlete?.timezone;
+        runs.push(async () =>
+          runAndTell((await withClaudeKey(env, renv, riderId, rec)).env, rec, day, tz, {
+            force: true,
+            athlete,
+            budgetMs: end - Date.now(),
+          }),
+        );
         if (!fresh.has(riderId) || !(await loadPush(renv)).subs.length) continue;
         const look = async () => {
           const saved = await loadPlan(renv);
@@ -157,17 +167,26 @@ export async function handleWebhook(request: Request, env: Env, today: (tz?: str
 // Settings → Connect: the owner allows the app on Intervals.icu, which also has it send their webhooks. The same sign-in
 // as everywhere else, with the same scopes: allowing again replaces the athlete's token, so the new one goes to all places.
 const PURPOSE = "webhook";
-export const connectStart = (env: Env, redirectUri: string) => startIntervalsSignIn(env, redirectUri, { purpose: PURPOSE });
+export const connectStart = (env: Env, redirectUri: string) =>
+  startIntervalsSignIn(env, redirectUri, { purpose: PURPOSE });
 
 export async function connectCallback(env: Env, request: Request): Promise<{ error?: string }> {
   const done = await finishIntervalsSignIn(env, request);
-  if (done.error || done.payload?.purpose !== PURPOSE) return { error: done.error || "That sign-in wasn't started here." };
+  if (done.error || done.payload?.purpose !== PURPOSE)
+    return { error: done.error || "That sign-in wasn't started here." };
   await env.USERS.put(LINK_KEY, JSON.stringify({ athleteId: done.athleteId, at: new Date().toISOString() }));
   await tokenRenewed(env, done.athleteId!, done.accessToken, done.scope || "");
   return {};
 }
 
-async function reviewNight(env: Env, riderId: string, rec: any, today: (tz?: string) => Day, budgetMs: number, sleepDay?: Day) {
+async function reviewNight(
+  env: Env,
+  riderId: string,
+  rec: any,
+  today: (tz?: string) => Day,
+  budgetMs: number,
+  sleepDay?: Day,
+) {
   const renv = riderEnv(env, riderId);
   const athlete = await athleteInfo(renv, rec).catch(() => null);
   const day = today(athlete?.timezone);

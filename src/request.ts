@@ -1,7 +1,8 @@
 // Requests to other services (Intervals.icu, Garmin): a time limit, and one more try for a read that failed on their side.
 
 const LIMIT_MS = 20000;
-const AGAIN_MS = 600, AGAIN_MAX = 2000;
+const AGAIN_MS = 600,
+  AGAIN_MAX = 2000;
 const busy = (status: number) => status === 429 || status >= 500;
 
 type Options = { ms?: number; signal?: AbortSignal | null; again?: boolean };
@@ -9,12 +10,23 @@ export type Answer = { status: number; ok: boolean; headers: Headers | undefined
 
 /** The answer with its text read. Throws "<service> didn't answer ..." when it takes too long or can't be reached.
  *  signal: also stops when the caller does. again: whether to try twice (default: only what changes nothing). */
-export async function ask(service: string, url: string, init: RequestInit = {}, { ms = LIMIT_MS, signal, again = !init.method || init.method === "GET" }: Options = {}): Promise<Answer> {
+export async function ask(
+  service: string,
+  url: string,
+  init: RequestInit = {},
+  { ms = LIMIT_MS, signal, again = !init.method || init.method === "GET" }: Options = {},
+): Promise<Answer> {
   const limit = AbortSignal.timeout(ms);
   const once = async (): Promise<Answer & { wait: number }> => {
     const res = await fetch(url, { ...init, signal: signal ? AbortSignal.any([limit, signal]) : limit });
     const after = Number(res.headers?.get?.("retry-after"));
-    return { status: res.status, ok: res.ok, headers: res.headers, text: await res.text(), wait: after > 0 ? after * 1000 : AGAIN_MS };
+    return {
+      status: res.status,
+      ok: res.ok,
+      headers: res.headers,
+      text: await res.text(),
+      wait: after > 0 ? after * 1000 : AGAIN_MS,
+    };
   };
   const stopped = () => limit.aborted || !!signal?.aborted;
   try {

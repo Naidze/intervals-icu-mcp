@@ -1,0 +1,82 @@
+/* A green top with a pitch, a form card and, on wide screens, the example chat beside it: /join and the sign-in page.
+   The logo, name and headline have the sizes and places of the Watts Next welcome page (.w-hero in
+   src/watts/styles/components/welcome.css), so change them together. */
+.hero {
+  overflow: hidden;
+}
+.hero .bar,
+.in {
+  max-width: 1040px;
+  margin: 0 auto;
+  padding-left: 20px;
+  padding-right: 20px;
+}
+.hero .bar {
+  padding-top: 24px;
+  padding-bottom: 0;
+}
+.pitch h1 {
+  font-size: clamp(38px, 11vw, 60px);
+  font-weight: 750;
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+  margin: 0 0 16px;
+}
+.pitch h1 em {
+  font-style: normal;
+  color: #ffd34d;
+}
+.pitch > p {
+  color: #dcefe6;
+  font-size: 19px;
+  line-height: 1.45;
+  margin: 0 0 28px;
+  max-width: 27em;
+  text-wrap: pretty;
+}
+.cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 36px;
+  padding-top: 36px;
+}
+.signup {
+  background: var(--card);
+  color: var(--ink);
+  border-radius: 16px;
+  padding: 20px;
+  box-shadow: 0 18px 40px -18px rgba(0, 0, 0, 0.5);
+}
+.signup label {
+  margin-top: 0;
+}
+.signup .err {
+  margin-bottom: 12px;
+}
+.signup .hint {
+  margin-top: 12px;
+}
+.hero .chat {
+  border-radius: 24px 24px 0 0;
+  box-shadow:
+    0 0 0 8px #0c1210,
+    0 24px 60px rgba(0, 0, 0, 0.4);
+}
+@media (min-width: 860px) {
+  .cols {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 440px);
+    gap: 64px;
+  }
+  .hero .bar {
+    padding-top: 71px;
+  }
+  .pitch {
+    padding-bottom: 56px;
+  }
+  .pitch > p {
+    font-size: 21px;
+  }
+  .hero .chat {
+    align-self: end;
+  }
+}

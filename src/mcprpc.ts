@@ -17,7 +17,12 @@ export async function handleRpc(msg: any, user: any, texts: any) {
     case "initialize": {
       const asked = params?.protocolVersion;
       const protocolVersion = SUPPORTED_VERSIONS.includes(asked) ? asked : SUPPORTED_VERSIONS[0];
-      return ok({ protocolVersion, capabilities: { tools: {} }, serverInfo: SERVER_INFO, instructions: texts.guide + "\n\n" + texts.coach });
+      return ok({
+        protocolVersion,
+        capabilities: { tools: {} },
+        serverInfo: SERVER_INFO,
+        instructions: texts.guide + "\n\n" + texts.coach,
+      });
     }
     case "ping":
       return ok({});

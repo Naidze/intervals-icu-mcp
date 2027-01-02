@@ -10,5 +10,8 @@ export class TooSlow extends Error {
 }
 export const withTimeout = (p: any, ms: number, what: string) => {
   let t: any;
-  return Promise.race([p, new Promise((_, rej) => (t = setTimeout(() => rej(new TooSlow(what)), Math.max(0, ms))))]).finally(() => clearTimeout(t));
+  return Promise.race([
+    p,
+    new Promise((_, rej) => (t = setTimeout(() => rej(new TooSlow(what)), Math.max(0, ms)))),
+  ]).finally(() => clearTimeout(t));
 };

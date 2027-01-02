@@ -5,7 +5,7 @@ import type { Asks } from "./apptypes.js";
 import { cardOf } from "./appjsx.js";
 import { firstSteps, heardOfKeys, loadTicks } from "./firststeps.js";
 import { HistoryCard, loadHistory, lookHistory, lookLater, wasHere } from "./history.js";
-import type { Child } from "./jsx.js";
+import type { Child } from "../jsx.js";
 import { dailyQuestion, LessonCard, learnSport, lessonFor, loadLearn, TestCard, waitingTest } from "./learn.js";
 import { quizOf } from "./learndata.js";
 import { isRunGoal } from "./methods.js";
@@ -17,11 +17,18 @@ import { newYear } from "./year.js";
 
 /** icu: last night from Intervals.icu. warm: the page is only being got ready. updating: the day's first update still runs.
  *  ua: the browser, "app" in the phone app. */
-export async function todayAsks(ctx: any, plan: Plan | null, today: Day, { icu, warm = false, updating = false, ua }: { icu: Promise<any>; warm?: boolean; updating?: boolean; ua: string }) {
+export async function todayAsks(
+  ctx: any,
+  plan: Plan | null,
+  today: Day,
+  { icu, warm = false, updating = false, ua }: { icu: Promise<any>; warm?: boolean; updating?: boolean; ua: string },
+) {
   const { env, base, owner, athlete, exec } = ctx;
   // New riders' first steps (firststeps.tsx).
-  const ticks = ctx.isOwner ? null : loadTicks(env), first = ticks && ticks.then((s) => (s?.off ? null : s));
-  const guideFor = async (how: any): Promise<Child> => firstSteps(ctx, await first, { ...how, warm, today, ua }).catch(() => null);
+  const ticks = ctx.isOwner ? null : loadTicks(env),
+    first = ticks && ticks.then((s) => (s?.off ? null : s));
+  const guideFor = async (how: any): Promise<Child> =>
+    firstSteps(ctx, await first, { ...how, warm, today, ua }).catch(() => null);
   const [snap, guide, learn, test, keysTold, garminTold, newStory, history, starting, st] = await Promise.all([
     icu,
     plan ? guideFor({ plan }) : null,
@@ -37,35 +44,72 @@ export async function todayAsks(ctx: any, plan: Plan | null, today: Day, { icu, 
   ]);
   // Garmin's history: looked for after the page has gone out, so the next visit can say it's there, or ask about it.
   const here = !!owner && wasHere(await ticks);
-  if (owner && !warm && lookLater(history, here, athlete?.links) && exec?.waitUntil) exec.waitUntil(lookHistory(env, owner, athlete?.links, today).catch(() => null));
+  if (owner && !warm && lookLater(history, here, athlete?.links) && exec?.waitUntil)
+    exec.waitUntil(lookHistory(env, owner, athlete?.links, today).catch(() => null));
   // The Sunday check-in expires overnight. The year's story can wait until it is answered.
   const availability = plan && AvailabilityPrompt({ base, plan, today });
   const year = !availability && owner && newStory ? newStory : null;
-  const lesson = year ? null : lessonFor(learn, plan, today, athlete), tested = year ? null : test;
-  const out = { year, st, starting, lesson, tested, top: null as Child, daily: null as ReturnType<typeof dailyQuestion> };
+  const lesson = year ? null : lessonFor(learn, plan, today, athlete),
+    tested = year ? null : test;
+  const out = {
+    year,
+    st,
+    starting,
+    lesson,
+    tested,
+    top: null as Child,
+    daily: null as ReturnType<typeof dailyQuestion>,
+  };
   if (!plan && !(st?.prefs && owner)) return out;
   const how: any = plan ? { plan } : { prefs: st!.prefs };
   out.top = availability;
   if (!year && !out.top) {
     // Garmin can be connected: before the setup guide too, unless that still has it as a step.
-    const notes: Child = (garminTold ? null : garminNews(ctx, starting)) || HistoryCard({ base, h: history, today, here }) || (plan ? guide : await guideFor(how));
+    const notes: Child =
+      (garminTold ? null : garminNews(ctx, starting)) ||
+      HistoryCard({ base, h: history, today, here }) ||
+      (plan ? guide : await guideFor(how));
     // ... or what's new since an earlier rider joined (news.tsx), when nothing else asks for attention.
-    out.top = notes || (owner && !lesson && !tested ? rideNews(ctx, how) || wearNews(ctx, snap) || sleepNews(ctx, snap) || learnNews(ctx, learn) || (keysTold ? null : setupNews(ctx)) : null);
+    out.top =
+      notes ||
+      (owner && !lesson && !tested
+        ? rideNews(ctx, how) ||
+          wearNews(ctx, snap) ||
+          sleepNews(ctx, snap) ||
+          learnNews(ctx, learn) ||
+          (keysTold ? null : setupNews(ctx))
+        : null);
   }
   // The question of the day comes last: only when nothing else is there to read or answer.
-  if (!year && !lesson && !tested && !out.top && !updating) out.daily = dailyQuestion(learn, learnSport(plan, st?.prefs?.sport).own, ctx.thr, today);
+  if (!year && !lesson && !tested && !out.top && !updating)
+    out.daily = dailyQuestion(learn, learnSport(plan, st?.prefs?.sport).own, ctx.thr, today);
   return out;
 }
 
 /** The same for the phone app. err: why a test's number wasn't saved. */
-export function asksData({ base, athlete }: any, plan: Plan | null, a: Awaited<ReturnType<typeof todayAsks>>, err: string | null): Asks {
+export function asksData(
+  { base, athlete }: any,
+  plan: Plan | null,
+  a: Awaited<ReturnType<typeof todayAsks>>,
+  err: string | null,
+): Asks {
   const run = plan ? isRunGoal(plan.goal) : a.st?.prefs?.sport === "run";
   return {
     top: cardOf(a.top, base),
-    test: a.tested ? cardOf(<TestCard base={base} s={a.tested.s} trace={a.tested.trace} athlete={athlete} plan={plan} err={err} />, base) : null,
+    test: a.tested
+      ? cardOf(
+          <TestCard base={base} s={a.tested.s} trace={a.tested.trace} athlete={athlete} plan={plan} err={err} />,
+          base,
+        )
+      : null,
     lesson: a.lesson ? cardOf(<LessonCard base={base} lesson={a.lesson} run={run} />, base) : null,
     question: a.daily
-      ? { quiz: quizOf([a.daily.q], "Question of the day"), link: { text: `${a.daily.title} ›`, open: "/learn#" + a.daily.id }, off: { label: "Turn off", kind: "quiet", send: { do: "page", path: "/learn", act: "off" } }, done: { do: "asked" } }
+      ? {
+          quiz: quizOf([a.daily.q], "Question of the day"),
+          link: { text: `${a.daily.title} ›`, open: "/learn#" + a.daily.id },
+          off: { label: "Turn off", kind: "quiet", send: { do: "page", path: "/learn", act: "off" } },
+          done: { do: "asked" },
+        }
       : null,
   };
 }

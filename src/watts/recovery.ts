@@ -24,8 +24,18 @@ export function recoveryDemand(activities: Activity[] | null, localMorningMs: nu
     if (!(duration > 0)) return null; // Unfilled activity stub
     const strength = a.type === "WeightTraining";
     const load = Math.max(0, a.icu_training_load ?? 0);
-    const intensity = a.icu_intensity || (load ? 100 * Math.sqrt(load * 36 / duration) : 65);
-    const base = strength ? 36 : intensity >= 95 ? 42 : intensity >= 85 ? 32 : intensity >= 75 ? 23 : intensity >= 55 ? 13 : 4;
+    const intensity = a.icu_intensity || (load ? 100 * Math.sqrt((load * 36) / duration) : 65);
+    const base = strength
+      ? 36
+      : intensity >= 95
+        ? 42
+        : intensity >= 85
+          ? 32
+          : intensity >= 75
+            ? 23
+            : intensity >= 55
+              ? 13
+              : 4;
     const window = Math.min(72, Math.max(base * Math.sqrt(duration / 3600), load * 0.32));
     hours += Math.max(0, window - age);
   }

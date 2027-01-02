@@ -26,8 +26,28 @@ const text = StyleSheet.create({
 });
 
 /** main: the one thing to do on a screen. compact: the main one of a few, as low as the others beside it. */
-export function Button({ label, onPress, main = false, compact = false, busy = false, disabled = false, icon, name }: { label: string; onPress: () => void; main?: boolean; compact?: boolean; busy?: boolean; disabled?: boolean; icon?: ReactNode; /** What a screen reader says, where the word alone isn't enough. */ name?: string }) {
-  const t = useTheme(), tall = main && !compact, color = main ? t.accentInk : t.ink;
+export function Button({
+  label,
+  onPress,
+  main = false,
+  compact = false,
+  busy = false,
+  disabled = false,
+  icon,
+  name,
+}: {
+  label: string;
+  onPress: () => void;
+  main?: boolean;
+  compact?: boolean;
+  busy?: boolean;
+  disabled?: boolean;
+  icon?: ReactNode;
+  /** What a screen reader says, where the word alone isn't enough. */ name?: string;
+}) {
+  const t = useTheme(),
+    tall = main && !compact,
+    color = main ? t.accentInk : t.ink;
   return (
     <Pressable
       onPress={onPress}
@@ -36,9 +56,23 @@ export function Button({ label, onPress, main = false, compact = false, busy = f
       accessibilityRole="button"
       accessibilityLabel={name}
       accessibilityState={{ busy, disabled: busy || disabled }}
-      style={({ pressed }) => [styles.button, main ? { backgroundColor: t.accent, borderColor: t.accent } : { borderColor: t.line }, tall && styles.tall, (pressed || disabled) && { opacity: 0.6 }]}
+      style={({ pressed }) => [
+        styles.button,
+        main ? { backgroundColor: t.accent, borderColor: t.accent } : { borderColor: t.line },
+        tall && styles.tall,
+        (pressed || disabled) && { opacity: 0.6 },
+      ]}
     >
-      {busy ? <ActivityIndicator size="small" color={color} /> : <>{icon}<T kind="strong" color={color} style={tall ? { fontSize: 17 } : { fontSize: 14, lineHeight: 21 }}>{label}</T></>}
+      {busy ? (
+        <ActivityIndicator size="small" color={color} />
+      ) : (
+        <>
+          {icon}
+          <T kind="strong" color={color} style={tall ? { fontSize: 17 } : { fontSize: 14, lineHeight: 21 }}>
+            {label}
+          </T>
+        </>
+      )}
     </Pressable>
   );
 }
@@ -50,21 +84,62 @@ export function Section({ children, style }: { children: ReactNode; style?: obje
 }
 
 /** A line of text and one button. */
-export const Row = ({ children, button, onPress, disabled }: { children: ReactNode; button: string; onPress: () => void; disabled?: boolean }) => (
+export const Row = ({
+  children,
+  button,
+  onPress,
+  disabled,
+}: {
+  children: ReactNode;
+  button: string;
+  onPress: () => void;
+  disabled?: boolean;
+}) => (
   <Section style={[styles.row, { paddingVertical: 12 }]}>
-    <T kind="small" style={{ flex: 1 }}>{children}</T>
+    <T kind="small" style={{ flex: 1 }}>
+      {children}
+    </T>
     <Button label={button} onPress={onPress} disabled={disabled} />
   </Section>
 );
 
 /** What a row does in two lines, then its button; with children the button opens them. */
-export function ActionRow({ title, text, button, onPress, disabled, side, bare = false, children }: { title: string; text?: string; button?: string; /** Without the line above. */ bare?: boolean; onPress?: () => void; disabled?: boolean; /** Instead of the button. */ side?: ReactNode; children?: ReactNode }) {
+export function ActionRow({
+  title,
+  text,
+  button,
+  onPress,
+  disabled,
+  side,
+  bare = false,
+  children,
+}: {
+  title: string;
+  text?: string;
+  button?: string;
+  /** Without the line above. */ bare?: boolean;
+  onPress?: () => void;
+  disabled?: boolean;
+  /** Instead of the button. */ side?: ReactNode;
+  children?: ReactNode;
+}) {
   const [open, setOpen] = useState(false);
   return (
     <Section style={bare ? { borderTopWidth: 0, paddingTop: 4 } : undefined}>
       <View style={styles.row}>
-        <View style={{ flex: 1 }}><T kind="strong">{title}</T>{text ? <T kind="small">{text}</T> : null}</View>
-        {side || (button ? <Button label={button} name={`${button}: ${title}`} onPress={onPress || (() => setOpen(!open))} disabled={disabled} /> : null)}
+        <View style={{ flex: 1 }}>
+          <T kind="strong">{title}</T>
+          {text ? <T kind="small">{text}</T> : null}
+        </View>
+        {side ||
+          (button ? (
+            <Button
+              label={button}
+              name={`${button}: ${title}`}
+              onPress={onPress || (() => setOpen(!open))}
+              disabled={disabled}
+            />
+          ) : null)}
       </View>
       {children && open ? <View style={{ paddingTop: 14, paddingBottom: 6 }}>{children}</View> : null}
     </Section>
@@ -72,13 +147,38 @@ export function ActionRow({ title, text, button, onPress, disabled, side, bare =
 }
 
 /** A row that opens. lead: what stands instead of the name. */
-export function Fold({ name, hint, lead, start = false, bare = false, children }: { name: string; hint?: string; lead?: ReactNode; /** Open from the start. */ start?: boolean; /** Without the line above. */ bare?: boolean; children: ReactNode }) {
-  const t = useTheme(), [open, setOpen] = useState(start);
+export function Fold({
+  name,
+  hint,
+  lead,
+  start = false,
+  bare = false,
+  children,
+}: {
+  name: string;
+  hint?: string;
+  lead?: ReactNode;
+  /** Open from the start. */ start?: boolean;
+  /** Without the line above. */ bare?: boolean;
+  children: ReactNode;
+}) {
+  const t = useTheme(),
+    [open, setOpen] = useState(start);
   return (
     <Section style={{ paddingVertical: 0, ...(bare && { borderTopWidth: 0 }) }}>
-      <Pressable onPress={() => setOpen(!open)} accessibilityRole="button" accessibilityLabel={hint ? `${name}, ${hint}` : name} accessibilityState={{ expanded: open }} style={({ pressed }) => [styles.fold, pressed && { opacity: 0.6 }]}>
+      <Pressable
+        onPress={() => setOpen(!open)}
+        accessibilityRole="button"
+        accessibilityLabel={hint ? `${name}, ${hint}` : name}
+        accessibilityState={{ expanded: open }}
+        style={({ pressed }) => [styles.fold, pressed && { opacity: 0.6 }]}
+      >
         <View style={{ flex: 1 }}>{lead || <T kind="strong">{name}</T>}</View>
-        {hint ? <T kind="small" style={{ flexShrink: 1, textAlign: "right" }}>{hint}</T> : null}
+        {hint ? (
+          <T kind="small" style={{ flexShrink: 1, textAlign: "right" }}>
+            {hint}
+          </T>
+        ) : null}
         <Chevron up={open} color={t.muted} />
       </Pressable>
       {open ? <View style={{ paddingBottom: 14 }}>{children}</View> : null}
@@ -87,30 +187,72 @@ export function Fold({ name, hint, lead, start = false, bare = false, children }
 }
 export const Chevron = ({ up = false, color }: { up?: boolean; color: string }) => (
   <Svg width={12} height={8} viewBox="0 0 12 8" style={{ transform: [{ rotate: up ? "180deg" : "0deg" }] }}>
-    <Path d="M1 1.5l5 5 5-5" fill="none" stroke={color} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" />
+    <Path
+      d="M1 1.5l5 5 5-5"
+      fill="none"
+      stroke={color}
+      strokeWidth={1.8}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
   </Svg>
 );
 
 /** The heading of a part of the screen, with something quieter after it. */
 export const Heading = ({ children, more }: { children: ReactNode; more?: string }) => (
-  <T kind="head" accessibilityRole="header" style={{ marginTop: 28, marginBottom: 10 }}>{children}{more ? <T kind="small" style={{ fontSize: 14, lineHeight: 21, fontWeight: "500" }}> {more}</T> : null}</T>
+  <T kind="head" accessibilityRole="header" style={{ marginTop: 28, marginBottom: 10 }}>
+    {children}
+    {more ? (
+      <T kind="small" style={{ fontSize: 14, lineHeight: 21, fontWeight: "500" }}>
+        {" "}
+        {more}
+      </T>
+    ) : null}
+  </T>
 );
 
 /** A box that stands apart: a session, an offer, a result. */
 export function Card({ children, style }: { children: ReactNode; style?: object }) {
   const t = useTheme();
-  return <View style={[{ backgroundColor: t.card, borderWidth: 1, borderColor: t.line, borderRadius: 14, padding: 16 }, style]}>{children}</View>;
+  return (
+    <View
+      style={[{ backgroundColor: t.card, borderWidth: 1, borderColor: t.line, borderRadius: 14, padding: 16 }, style]}
+    >
+      {children}
+    </View>
+  );
 }
 /** News about the day, in a low box, maybe with a button. */
-export const Flash = ({ children, button, onPress, disabled }: { children: ReactNode; button?: string; onPress?: () => void; disabled?: boolean }) => (
+export const Flash = ({
+  children,
+  button,
+  onPress,
+  disabled,
+}: {
+  children: ReactNode;
+  button?: string;
+  onPress?: () => void;
+  disabled?: boolean;
+}) => (
   <Card style={[styles.row, { borderRadius: 10, paddingVertical: 10, paddingHorizontal: 14 }]}>
-    <T kind="text" style={{ flex: 1 }} accessibilityLiveRegion="polite">{children}</T>
+    <T kind="text" style={{ flex: 1 }} accessibilityLiveRegion="polite">
+      {children}
+    </T>
     {button && onPress ? <Button label={button} onPress={onPress} disabled={disabled} /> : null}
   </Card>
 );
 
 const styles = StyleSheet.create({
-  button: { minHeight: 37, paddingHorizontal: 12, borderRadius: 10, borderWidth: 1, flexDirection: "row", gap: 5, alignItems: "center", justifyContent: "center" },
+  button: {
+    minHeight: 37,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+    borderWidth: 1,
+    flexDirection: "row",
+    gap: 5,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   tall: { minHeight: 52, paddingHorizontal: 22, borderRadius: 12 },
   row: { flexDirection: "row", alignItems: "center", gap: 16 },
   fold: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: 47, paddingVertical: 8 },

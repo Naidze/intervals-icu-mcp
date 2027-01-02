@@ -28,12 +28,18 @@ export interface FitPoint {
 // own sessions count: strength, commutes and other extras aren't known ahead.
 export function projectFitness(plan: Plan, today: Day): FitPoint[] | null {
   const end = plan.goal?.date;
-  let ctl = Number(plan.readiness?.ctl), atl = Number(plan.readiness?.atl);
+  let ctl = Number(plan.readiness?.ctl),
+    atl = Number(plan.readiness?.atl);
   if (!end || today > end || !plan.readiness?.date || !Number.isFinite(ctl) || !Number.isFinite(atl)) return null;
   const load: Record<Day, number> = {};
   for (const s of allSessions(plan)) {
     if (s.date < today || s.date >= end) continue;
-    const t = s.status === "done" ? Number(s.actual?.load) || 0 : s.status === "planned" ? Number(workoutById(s.workoutId)?.tss) || 0 : 0;
+    const t =
+      s.status === "done"
+        ? Number(s.actual?.load) || 0
+        : s.status === "planned"
+          ? Number(workoutById(s.workoutId)?.tss) || 0
+          : 0;
     load[s.date] = (load[s.date] || 0) + t;
   }
   const out: FitPoint[] = [{ d: today, ctl, atl }];
@@ -58,7 +64,8 @@ export const HOURS = [2, 3, 4, 5, 6, 7, 8, 10, 12, 15];
 export const HOUR_WEEKS = [2, 3, 4, 6, 0];
 
 export const offDays = (wi: { from: Day; to: Day }) => daysBetween(wi.from, wi.to) + 1;
-const usualMinutes = (days: Record<string, number>) => Object.values(days || {}).reduce((a, m) => a + (m >= 30 ? Number(m) : 0), 0);
+const usualMinutes = (days: Record<string, number>) =>
+  Object.values(days || {}).reduce((a, m) => a + (m >= 30 ? Number(m) : 0), 0);
 export const usualHours = (plan: Plan) => usualMinutes(plan.days) / 60;
 /** Weekdays without a ride in the usual week. */
 export const freeDows = (plan: Plan) => [1, 2, 3, 4, 5, 6, 7].filter((d) => !(plan.days[d] >= 30));
@@ -82,7 +89,8 @@ export function skipRange(plan: Plan, today: Day): { from: Day; to: Day; next: b
 export function parseWhatIf(q: { get(k: string): any }, plan: Plan, today: Day): WhatIf {
   const kind = String(q.get("do") || "off");
   const last = addDays(plan.goal.date!, plan.goal.type === "event" ? -1 : 0);
-  const pick = (v: any, list: number[], d: number) => (v != null && v !== "" && list.includes(Number(v)) ? Number(v) : d);
+  const pick = (v: any, list: number[], d: number) =>
+    v != null && v !== "" && list.includes(Number(v)) ? Number(v) : d;
   const cap = (d: Day) => (d > last ? last : d);
   if (kind === "skip") {
     const r = skipRange(plan, today);
@@ -100,7 +108,8 @@ export function parseWhatIf(q: { get(k: string): any }, plan: Plan, today: Day):
     return { kind: "hours", hours: pick(q.get("hours"), HOURS, less), weeks: pick(q.get("weeks"), HOUR_WEEKS, 4) };
   }
   const asked = String(q.get("from") || "");
-  let from = /^\d{4}-\d{2}-\d{2}$/.test(asked) && !Number.isNaN(Date.parse(asked)) ? asked : addDays(mondayOf(today), 7);
+  let from =
+    /^\d{4}-\d{2}-\d{2}$/.test(asked) && !Number.isNaN(Date.parse(asked)) ? asked : addDays(mondayOf(today), 7);
   if (from < today) from = today;
   from = cap(from);
   return { kind: "off", from, to: cap(addDays(from, pick(q.get("days"), OFF_DAYS, 10) - 1)) };
@@ -110,14 +119,21 @@ export function parseWhatIf(q: { get(k: string): any }, plan: Plan, today: Day):
 // rides rather than very short ones: the days with the least time go first (at least 2 stay).
 export function scaleDays(days: Record<string, number>, hours: number): Record<string, number> {
   const target = Math.round((hours * 60) / 15) * 15;
-  let list = Object.entries(days).filter(([, m]) => m >= 30).map(([d, m]) => ({ d, m: Number(m) })).sort((a, b) => b.m - a.m || Number(b.d) - Number(a.d));
+  let list = Object.entries(days)
+    .filter(([, m]) => m >= 30)
+    .map(([d, m]) => ({ d, m: Number(m) }))
+    .sort((a, b) => b.m - a.m || Number(b.d) - Number(a.d));
   while (list.length > 2 && target / list.length < 45) list = list.slice(0, -1);
   const total = list.reduce((a, x) => a + x.m, 0) || 1;
-  const out = list.map((x) => ({ d: x.d, m: Math.max(30, Math.min(300, Math.round((x.m * target) / total / 15) * 15)) }));
+  const out = list.map((x) => ({
+    d: x.d,
+    m: Math.max(30, Math.min(300, Math.round((x.m * target) / total / 15) * 15)),
+  }));
   // Rounding leftovers go on (or come off) the longest days.
   for (let left = target - out.reduce((a, x) => a + x.m, 0), i = 0; left && i < 60; i++) {
-    const x = out[i % out.length], step = left > 0 ? 15 : -15;
-    if (x.m + step >= 30 && x.m + step <= 300) (x.m += step), (left -= step);
+    const x = out[i % out.length],
+      step = left > 0 ? 15 : -15;
+    if (x.m + step >= 30 && x.m + step <= 300) ((x.m += step), (left -= step));
   }
   return Object.fromEntries(out.map((x) => [x.d, x.m]));
 }
@@ -128,23 +144,28 @@ export function scaleDays(days: Record<string, number>, hours: number): Record<s
 // those days), so the daily adjustments and the coach leave them alone; the list is for showing it, for rebuilding
 // the plan around it (keepTimeOff) and for cancelling it.
 const inOff = (plan: Plan, d: Day) => (plan.timeOff || []).some((o) => d >= o.from && d <= o.to);
-export const isTimeOff = (plan: Plan, d: Day) => inOff(plan, d) && !allSessions(plan).some((s) => s.date === d && s.status !== "skipped");
+export const isTimeOff = (plan: Plan, d: Day) =>
+  inOff(plan, d) && !allSessions(plan).some((s) => s.date === d && s.status !== "skipped");
 const overlaps = (w: Week, o: { from: Day; to: Day }) => w.start <= o.to && addDays(w.start, 6) >= o.from;
-const minusOff = (plan: Plan, w: Week, days: Record<string, number>) => Object.fromEntries(Object.entries(days).filter(([d]) => !inOff(plan, addDays(w.start, Number(d) - 1))));
+const minusOff = (plan: Plan, w: Week, days: Record<string, number>) =>
+  Object.fromEntries(Object.entries(days).filter(([d]) => !inOff(plan, addDays(w.start, Number(d) - 1))));
 
 // Rebuild one week from `from` on with this riding time. One-off strength days stay without a ride.
 function refit(plan: Plan, w: Week, days: Record<string, number>, from: Day) {
   rebuildWeek(plan, w, days, from);
-  if (plan.strengthDates) w.sessions = w.sessions.filter((s) => s.date < from || s.status !== "planned" || !plan.strengthDates[s.date]);
+  if (plan.strengthDates)
+    w.sessions = w.sessions.filter((s) => s.date < from || s.status !== "planned" || !plan.strengthDates[s.date]);
 }
 
 // After a week was rebuilt, no hard ride may sit next to one in the week before or after it. With fewer days to
 // choose from, a key ride can also land on a strength day or the day after: it's made easy, unless the plan already
 // had to put key rides there (`tight`).
 const nearStrength = (plan: Plan, s: Session) => isHard(s) && strengthNear(plan, s.date);
-const isTight = (plan: Plan, today: Day) => allSessions(plan).some((s) => s.date >= today && s.status === "planned" && nearStrength(plan, s));
+const isTight = (plan: Plan, today: Day) =>
+  allSessions(plan).some((s) => s.date >= today && s.status === "planned" && nearStrength(plan, s));
 function fixSeams(plan: Plan, touched: Week[], from: Day, tight: boolean) {
-  const hardOn = (d: Day) => allSessions(plan).some((s) => s.date === d && (s.status === "planned" || s.status === "done") && isHard(s));
+  const hardOn = (d: Day) =>
+    allSessions(plan).some((s) => s.date === d && (s.status === "planned" || s.status === "done") && isHard(s));
   for (const w of touched)
     for (const s of w.sessions) {
       if (s.date < from || s.status !== "planned" || !isHard(s)) continue;
@@ -158,7 +179,8 @@ function fixSeams(plan: Plan, touched: Week[], from: Day, tight: boolean) {
 }
 
 // A week or more off: no hard rides on the first 3 days back.
-export const EASY_BACK_AFTER = 7, EASY_BACK_DAYS = 3;
+export const EASY_BACK_AFTER = 7,
+  EASY_BACK_DAYS = 3;
 function easeBack(plan: Plan, o: { from: Day; to: Day }) {
   if (offDays(o) < EASY_BACK_AFTER) return;
   for (const s of allSessions(plan)) {
@@ -197,7 +219,14 @@ export function cancelTimeOff(plan: Plan, from: Day, today: Day) {
   for (const w of touched) refit(plan, w, minusOff(plan, w, plan.days), start);
   // Rides eased for the first days back are themselves again.
   for (const s of allSessions(plan)) {
-    if (s.adapted !== "timeoff" || s.status !== "planned" || !s.original || s.date <= o.to || s.date > addDays(o.to, EASY_BACK_DAYS)) continue;
+    if (
+      s.adapted !== "timeoff" ||
+      s.status !== "planned" ||
+      !s.original ||
+      s.date <= o.to ||
+      s.date > addDays(o.to, EASY_BACK_DAYS)
+    )
+      continue;
     s.workoutId = s.original;
     s.role = "quality";
     delete s.original;
@@ -215,7 +244,10 @@ export function cancelTimeOff(plan: Plan, from: Day, today: Day) {
 export function applyWhatIf(plan: Plan, wi: WhatIf, today: Day) {
   if (wi.kind === "off") {
     const o = { from: wi.from, to: wi.to };
-    plan.timeOff = [...(plan.timeOff || []).filter((x) => x.to >= addDays(today, -60) && !(x.from >= o.from && x.to <= o.to)), o].sort((a, b) => a.from.localeCompare(b.from));
+    plan.timeOff = [
+      ...(plan.timeOff || []).filter((x) => x.to >= addDays(today, -60) && !(x.from >= o.from && x.to <= o.to)),
+      o,
+    ].sort((a, b) => a.from.localeCompare(b.from));
     takeOff(plan, o, today);
     return plan;
   }
@@ -260,8 +292,15 @@ export interface Simulation {
   weeks: WeekChange[]; // the weeks that change
 }
 
-const upcoming = (plan: Plan, today: Day) => allSessions(plan).filter((s) => s.date >= today && s.status === "planned" && s.date !== (plan.goal.type === "event" ? plan.goal.date : ""));
-const sum = (w: Week) => ({ rides: w.sessions.filter((s) => s.status !== "skipped").length, time: weekTime(w), tss: weekLoad(w) });
+const upcoming = (plan: Plan, today: Day) =>
+  allSessions(plan).filter(
+    (s) => s.date >= today && s.status === "planned" && s.date !== (plan.goal.type === "event" ? plan.goal.date : ""),
+  );
+const sum = (w: Week) => ({
+  rides: w.sessions.filter((s) => s.status !== "skipped").length,
+  time: weekTime(w),
+  tss: weekLoad(w),
+});
 const sig = (w: Week) => w.sessions.map((s: Session) => `${s.date}:${s.workoutId}:${s.status}`).join("|");
 
 export function simulate(plan: Plan, wi: WhatIf, today: Day): Simulation | null {
@@ -275,7 +314,10 @@ export function simulate(plan: Plan, wi: WhatIf, today: Day): Simulation | null 
     base,
     next: projectFitness(changed, today)!,
     keys: [keys(plan), keys(changed)],
-    weeks: plan.weeks.map((w, i) => ({ w, a: changed.weeks[i] })).filter(({ w, a }) => sig(w) !== sig(a)).map(({ w, a }) => ({ w, before: sum(w), after: sum(a) })),
+    weeks: plan.weeks
+      .map((w, i) => ({ w, a: changed.weeks[i] }))
+      .filter(({ w, a }) => sig(w) !== sig(a))
+      .map(({ w, a }) => ({ w, before: sum(w), after: sum(a) })),
   };
 }
 
@@ -293,32 +335,52 @@ export function whatIfName(wi: WhatIf, plan: Plan, day: (d: Day) => string) {
 // What the change means, in plain words. Works from the rounded numbers the page shows, so the two always agree.
 export function verdict(sim: Simulation, today: Day): string {
   const { wi, plan, base, next } = sim;
-  const run = isRunGoal(plan.goal), event = plan.goal.type === "event";
-  const ride = run ? "run" : "ride", end = event ? "race day" : "the end of your plan";
+  const run = isRunGoal(plan.goal),
+    event = plan.goal.type === "event";
+  const ride = run ? "run" : "ride",
+    end = event ? "race day" : "the end of your plan";
   const last = (p: FitPoint[]) => p[p.length - 1];
-  const fit = (p: FitPoint) => Math.round(p.ctl), form = (p: FitPoint) => Math.round(p.ctl - p.atl);
+  const fit = (p: FitPoint) => Math.round(p.ctl),
+    form = (p: FitPoint) => Math.round(p.ctl - p.atl);
   const lost = fit(last(base)) - fit(last(next));
   const points = (n: number) => `${n} fitness ${n === 1 ? "point" : "points"}`;
   const dKeys = sim.keys[1] - sim.keys[0];
   const key = `key ${ride}`;
-  const keyLine = dKeys < 0 ? (wi.kind === "off" ? `You miss ${n1(-dKeys, key)}.` : `The plan has ${n1(-dKeys, `fewer ${key}`)}.`) : dKeys > 0 ? `You get ${n1(dKeys, `more ${key}`)}.` : "";
+  const keyLine =
+    dKeys < 0
+      ? wi.kind === "off"
+        ? `You miss ${n1(-dKeys, key)}.`
+        : `The plan has ${n1(-dKeys, `fewer ${key}`)}.`
+      : dKeys > 0
+        ? `You get ${n1(dKeys, `more ${key}`)}.`
+        : "";
   if (!sim.weeks.length) {
     if (wi.kind === "off") return `There are no ${ride}s on those days, so nothing changes.`;
-    if (wi.kind === "add") return `Your week is already full. One day a week stays free of ${run ? "running" : "riding"} and strength, so there's no room for another ${ride}.`;
+    if (wi.kind === "add")
+      return `Your week is already full. One day a week stays free of ${run ? "running" : "riding"} and strength, so there's no room for another ${ride}.`;
     return "That's about what you do now, so the plan stays the same.";
   }
   if (wi.kind === "off") {
-    const n = offDays(wi), left = daysBetween(wi.to, plan.goal.date!) - 1, weeksLeft = Math.floor(left / 7);
-    const drop = next.find((p) => p.d === addDays(wi.to, 1)) || last(next), before = next.find((p) => p.d === wi.from) || next[0];
+    const n = offDays(wi),
+      left = daysBetween(wi.to, plan.goal.date!) - 1,
+      weeksLeft = Math.floor(left / 7);
+    const drop = next.find((p) => p.d === addDays(wi.to, 1)) || last(next),
+      before = next.find((p) => p.d === wi.from) || next[0];
     const away = fit(before) - fit(drop);
     const out: string[] = [];
     const rebuild = weeksLeft >= 1 ? `, with ${n1(weeksLeft, "week")} left to build it back` : "";
     if (lost <= 0) out.push(`Take it. ${n1(n, "day")} off costs you no fitness by ${end}${rebuild}.`);
     else if (lost <= 2) out.push(`Take it. You lose only ${points(lost)} by ${end}${rebuild}.`);
     else if (lost <= 5) out.push(`You can take it, but you'll notice it: ${points(lost)} less by ${end}${rebuild}.`);
-    else out.push(`This one is costly: ${points(lost)} less by ${end}${rebuild}. A shorter or earlier break keeps more.`);
+    else
+      out.push(`This one is costly: ${points(lost)} less by ${end}${rebuild}. A shorter or earlier break keeps more.`);
     if (away >= 1 && weeksLeft >= 1) out.push(`Fitness dips from ${fit(before)} to ${fit(drop)} while you're away.`);
-    if (event && left < 14) out.push(n > 4 ? "This close to the race, a long break also takes the edge off your legs, so keep it short." : "This close to the race it works like extra taper.");
+    if (event && left < 14)
+      out.push(
+        n > 4
+          ? "This close to the race, a long break also takes the edge off your legs, so keep it short."
+          : "This close to the race it works like extra taper.",
+      );
     if (keyLine) out.push(keyLine);
     if (n >= EASY_BACK_AFTER && left > EASY_BACK_DAYS) out.push(`Your first ${EASY_BACK_DAYS} days back are easy.`);
     return out.join(" ");
@@ -333,9 +395,11 @@ export function verdict(sim: Simulation, today: Day): string {
   else if (lost === 0) out.push(`Fitness on ${end} stays about the same.`);
   else if (lost <= 3) out.push(`That keeps most of your fitness: ${points(lost)} less by ${end}.`);
   else out.push(`You lose ${points(lost)} by ${end}.`);
-  if (wi.kind === "hours" && lost > 0 && wi.weeks) out.push("The rest of the plan stays as it is and builds you back up.");
+  if (wi.kind === "hours" && lost > 0 && wi.weeks)
+    out.push("The rest of the plan stays as it is and builds you back up.");
   if (keyLine) out.push(keyLine);
-  if (more >= 15) out.push(`It's ${more}% more training in those weeks, so watch your sleep and ease off if you feel worn down.`);
+  if (more >= 15)
+    out.push(`It's ${more}% more training in those weeks, so watch your sleep and ease off if you feel worn down.`);
   const f = form(last(next));
   if (event && f < 5 && form(last(base)) >= 5) out.push(`You'd arrive less fresh, with form at ${signed(f)}.`);
   return out.join(" ");
@@ -359,7 +423,13 @@ export function commitWhatIf(plan: Plan, wi: WhatIf, today: Day, name: string) {
     name,
     days: { ...plan.days },
     timeOff: clone(plan.timeOff || []),
-    weeks: plan.weeks.filter((w) => addDays(w.start, 6) >= today).map((w) => ({ n: w.n, days: w.days ? { ...w.days } : null, sessions: clone(w.sessions.filter((s) => s.date >= today && s.status === "planned")) })),
+    weeks: plan.weeks
+      .filter((w) => addDays(w.start, 6) >= today)
+      .map((w) => ({
+        n: w.n,
+        days: w.days ? { ...w.days } : null,
+        sessions: clone(w.sessions.filter((s) => s.date >= today && s.status === "planned")),
+      })),
     custom: clone(plan.custom || {}),
   };
   applyWhatIf(plan, wi, today);
@@ -386,7 +456,9 @@ export function undoWhatIf(plan: Plan, today: Day): string | null {
     const keep = w.sessions.filter((s) => s.date < today || s.status !== "planned");
     const taken = new Set(keep.map((s) => s.date));
     // Sent again by the next sync: the calendar has the other version by now.
-    const back = old.sessions.filter((s: Session) => s.date >= today && !taken.has(s.date)).map(({ eventId, synced, ...s }: Session) => s as Session);
+    const back = old.sessions
+      .filter((s: Session) => s.date >= today && !taken.has(s.date))
+      .map(({ eventId, synced, ...s }: Session) => s as Session);
     w.sessions = [...keep, ...back].sort((a, b) => a.date.localeCompare(b.date));
   }
   carryEvents(before, plan);

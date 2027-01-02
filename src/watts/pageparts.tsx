@@ -10,14 +10,30 @@ import { isTimeOff } from "./season.js";
 import { dayLabel } from "./days.js";
 import { ScoreBadge, FuelNote, TssTip } from "./cards.js";
 import { longDur, StepRows } from "./graph.js";
-import type { Child } from "./jsx.js";
+import type { Child } from "../jsx.js";
 import { PHASES, weekLoad, weekTime } from "./plan.js";
 import { fuelFor } from "./fuel.js";
 import { SLEPT } from "./wear.js";
 
 /** The morning check-in. sleep: also ask how they slept. */
-export const CheckinForm = ({ base, c, busy, sleep = false }: { base: string; c: any; busy?: string; sleep?: boolean }) => (
-  <form method="post" action={`${base}/checkin`} id="checkin" class={`checkin${Number(c?.feel) >= 1 ? "" : " unset"}`} data-busy={busy}>
+export const CheckinForm = ({
+  base,
+  c,
+  busy,
+  sleep = false,
+}: {
+  base: string;
+  c: any;
+  busy?: string;
+  sleep?: boolean;
+}) => (
+  <form
+    method="post"
+    action={`${base}/checkin`}
+    id="checkin"
+    class={`checkin${Number(c?.feel) >= 1 ? "" : " unset"}`}
+    data-busy={busy}
+  >
     {sleep ? (
       <fieldset class="slept">
         <legend class="note">How did you sleep?</legend>
@@ -33,7 +49,15 @@ export const CheckinForm = ({ base, c, busy, sleep = false }: { base: string; c:
     ) : null}
     <FeelSlider feel={c?.feel} />
     <label class="sick">
-      <input type="checkbox" role="switch" name="sick" value="1" checked={!!c?.sick} onchange="this.form.requestSubmit()" /> Sick or injured
+      <input
+        type="checkbox"
+        role="switch"
+        name="sick"
+        value="1"
+        checked={!!c?.sick}
+        onchange="this.form.requestSubmit()"
+      />{" "}
+      Sick or injured
     </label>
   </form>
 );
@@ -41,7 +65,19 @@ export const CheckinForm = ({ base, c, busy, sleep = false }: { base: string; c:
 // ---------- the big view ----------
 
 /** The top of a view: a small line, the title as big as it gets, one sentence, and a figure on the right. */
-export const Hero = ({ eyebrow, title, href, side = null, children }: { eyebrow: Child; title: Child; href?: string; side?: Child; children?: Child }) => (
+export const Hero = ({
+  eyebrow,
+  title,
+  href,
+  side = null,
+  children,
+}: {
+  eyebrow: Child;
+  title: Child;
+  href?: string;
+  side?: Child;
+  children?: Child;
+}) => (
   <div class="hero">
     <div>
       <p class="eyebrow">{eyebrow}</p>
@@ -65,7 +101,17 @@ export const HeroStats = ({ items }: { items: ([Child, Child, string?] | null)[]
   </dl>
 );
 /** A row that opens: its name left, a short fact right. */
-export const Fold = ({ name, hint, open = false, children }: { name: string; hint?: Child; open?: boolean; children: Child }) => (
+export const Fold = ({
+  name,
+  hint,
+  open = false,
+  children,
+}: {
+  name: string;
+  hint?: Child;
+  open?: boolean;
+  children: Child;
+}) => (
   <details class="stepsx" open={open}>
     <summary>
       <span>{name}</span>
@@ -75,7 +121,17 @@ export const Fold = ({ name, hint, open = false, children }: { name: string; hin
   </details>
 );
 /** The planned workout's rows: what it is and its steps, and what to eat. */
-export const WorkoutFolds = ({ w, units, about = true, fuel = true }: { w: any; units: any; about?: boolean; fuel?: boolean }) => {
+export const WorkoutFolds = ({
+  w,
+  units,
+  about = true,
+  fuel = true,
+}: {
+  w: any;
+  units: any;
+  about?: boolean;
+  fuel?: boolean;
+}) => {
   const f = fuel && fuelFor(w);
   return (
     <>
@@ -93,7 +149,19 @@ export const WorkoutFolds = ({ w, units, about = true, fuel = true }: { w: any; 
 };
 
 /** "This week" with its phase, time and load, and a bar per day (Today and the Plan page). */
-export const ThisWeek = ({ plan, week, today, base, U }: { plan: any; week: any; today: string; base: string; U: any }) => (
+export const ThisWeek = ({
+  plan,
+  week,
+  today,
+  base,
+  U,
+}: {
+  plan: any;
+  week: any;
+  today: string;
+  base: string;
+  U: any;
+}) => (
   <>
     <h2>
       This week{" "}
@@ -115,7 +183,8 @@ export const ThisWeek = ({ plan, week, today, base, U }: { plan: any; week: any;
 export function doneLine(week: any) {
   const done = week.sessions.filter((s: any) => s.status === "done" && s.actual);
   if (!done.length) return "";
-  const t = done.reduce((a: any, s: any) => a + (s.actual.time || 0), 0), l = done.reduce((a: any, s: any) => a + (s.actual.load || 0), 0);
+  const t = done.reduce((a: any, s: any) => a + (s.actual.time || 0), 0),
+    l = done.reduce((a: any, s: any) => a + (s.actual.load || 0), 0);
   return ` · done ${longDur(t)}, ${l} TSS`;
 }
 
@@ -131,7 +200,19 @@ function FeelSlider({ feel }: { feel?: number | null }) {
         </b>
       </div>
       <input type="hidden" name="set" value={set ? "1" : "0"} />
-      <input type="range" class="feelrange" name="feel" min="1" max="5" step="1" value={v} aria-label="How do you feel" style={set ? `--thumb:${FEEL_COLOR[v]}` : undefined} oninput={FEEL_JS} onchange="this.form.requestSubmit()" />
+      <input
+        type="range"
+        class="feelrange"
+        name="feel"
+        min="1"
+        max="5"
+        step="1"
+        value={v}
+        aria-label="How do you feel"
+        style={set ? `--thumb:${FEEL_COLOR[v]}` : undefined}
+        oninput={FEEL_JS}
+        onchange="this.form.requestSubmit()"
+      />
       <div class="ckticks">
         {["1", "2", "3", "4", "5"].map((k) => (
           <button type="submit" name="pick" value={k} class={set && k === v ? "on" : undefined}>
@@ -154,13 +235,19 @@ export const weekDays = (plan: any, week: any, U: any) =>
     const s = week.sessions.find((x: any) => x.date === d);
     const off = s?.status === "skipped"; // a rest day now: shown as rest, not as the ride
     const w = s && !off ? workoutById(s.workoutId) : null;
-    const run = plan.runs?.[d], lifted = plan.lifts?.[d];
+    const run = plan.runs?.[d],
+      lifted = plan.lifts?.[d];
     const lift = isStrengthDay(plan, d) || !!lifted;
-    const gym = gymOn(plan, d), planned = gym.find((x) => x.s.kind === "strength")?.e.min || 0;
+    const gym = gymOn(plan, d),
+      planned = gym.find((x) => x.s.kind === "strength")?.e.min || 0;
     const mob = off && s.instead ? gym.find((x) => x.s.kind === "mobility" && !x.s.physio) : null; // in the workout's place
     const load = w ? (s.status === "done" && s.actual?.load) || w.tss : lifted?.load || run?.load || (lift ? 25 : 0);
-    const main = w?.name || (lift ? gym.find((x) => x.s.kind === "strength")?.s.n || "Strength" : run ? "Run" : mob?.s.n || "Rest");
-    const secs = w ? (s.status === "done" && s.actual?.time) || w.duration : lifted?.time || run?.time || (planned || (mob && !lift ? mob.e.min : 0)) * 60;
+    const main =
+      w?.name ||
+      (lift ? gym.find((x) => x.s.kind === "strength")?.s.n || "Strength" : run ? "Run" : mob?.s.n || "Rest");
+    const secs = w
+      ? (s.status === "done" && s.actual?.time) || w.duration
+      : lifted?.time || run?.time || (planned || (mob && !lift ? mob.e.min : 0)) * 60;
     // What else the day holds: strength beside a ride, a run, physio, commutes.
     const more = [
       w && lift ? "Strength" : null,
@@ -172,8 +259,32 @@ export const weekDays = (plan: any, week: any, U: any) =>
     ].filter(Boolean);
     const done = w ? s.status === "done" : !!(lifted || run || gymDone(plan, d) || mob?.e.done);
     const missed = !!w && s.status === "missed";
-    const sign: SportSign | null = w ? sportOf(w) : lift ? "strength" : run ? "run" : mob ? "mobility" : isTimeOff(plan, d) ? null : "rest";
-    return { d, sign, s, w, off, load, main, secs, more, done, missed, rest: !w && !lift && !run && !mob, z: w ? barZone(w, U(w)) : 0 };
+    const sign: SportSign | null = w
+      ? sportOf(w)
+      : lift
+        ? "strength"
+        : run
+          ? "run"
+          : mob
+            ? "mobility"
+            : isTimeOff(plan, d)
+              ? null
+              : "rest";
+    return {
+      d,
+      sign,
+      s,
+      w,
+      off,
+      load,
+      main,
+      secs,
+      more,
+      done,
+      missed,
+      rest: !w && !lift && !run && !mob,
+      z: w ? barZone(w, U(w)) : 0,
+    };
   });
 /** How tall a day's bar is, in % of the tallest. */
 export const barHeights = (days: { load: number }[]) => {
@@ -182,7 +293,8 @@ export const barHeights = (days: { load: number }[]) => {
 };
 
 function WeekBars({ plan, week, today, base, U }: { plan: any; week: any; today: string; base: string; U: any }) {
-  const days = weekDays(plan, week, U), tall = barHeights(days);
+  const days = weekDays(plan, week, U),
+    tall = barHeights(days);
   return (
     <div class="wbars">
       {days.map((x, i) => (
@@ -202,11 +314,29 @@ function WeekBars({ plan, week, today, base, U }: { plan: any; week: any; today:
             <small>{Number(x.d.slice(8))}</small>
           </b>
           <span class={`wm${!x.done && !x.missed && (x.rest || !x.secs) ? " dup" : ""}`}>
-            {x.done ? <i class="mk ok" title="Done">✓</i> : x.missed ? <i class="mk miss" title="Missed">✕</i> : x.rest ? "Rest" : x.secs ? tight(x.secs) : "Gym"}
+            {x.done ? (
+              <i class="mk ok" title="Done">
+                ✓
+              </i>
+            ) : x.missed ? (
+              <i class="mk miss" title="Missed">
+                ✕
+              </i>
+            ) : x.rest ? (
+              "Rest"
+            ) : x.secs ? (
+              tight(x.secs)
+            ) : (
+              "Gym"
+            )}
             {x.w && x.done ? <ScoreBadge s={x.s} /> : null}
           </span>
           <span class="wn">{x.main}</span>
-          {x.more.length ? <span class="wx" title={x.more.join(", ")}>+{x.more.length}</span> : null}
+          {x.more.length ? (
+            <span class="wx" title={x.more.join(", ")}>
+              +{x.more.length}
+            </span>
+          ) : null}
         </a>
       ))}
     </div>
@@ -216,13 +346,34 @@ function WeekBars({ plan, week, today, base, U }: { plan: any; week: any; today:
 // Check-in feel as a 1-5 slider (PR: check-in slider). Lifting the finger saves it (change event); the words under
 // it are submit buttons (name "pick"), so a tap jumps there, which iOS Safari's slider track can't do, and they work
 // without JS. Before a check-in the thumb sits on OK, greyed, and "set" stays 0 so the Sick toggle doesn't save OK.
-const FEEL_COLOR: Record<string, string> = { 1: "var(--z6)", 2: "var(--z5)", 3: "var(--z4)", 4: "var(--z3)", 5: "var(--accent)" };
+const FEEL_COLOR: Record<string, string> = {
+  1: "var(--z6)",
+  2: "var(--z5)",
+  3: "var(--z4)",
+  4: "var(--z3)",
+  5: "var(--accent)",
+};
 
-const FEEL_JS = `var f=this.form,v=this.value,w=${JSON.stringify(FEELINGS)},c=${JSON.stringify(FEEL_COLOR)};f.classList.remove('unset');f.elements.set.value='1';var o=f.querySelector('.ckval');o.textContent=w[v]+' \u00b7 '+v+'/5';o.style.color=c[v];this.style.setProperty('--thumb',c[v]);f.querySelectorAll('.ckticks button').forEach(function(b){b.classList.toggle('on',b.value===v)})`;
+const FEEL_JS = `
+var f = this.form,
+  v = this.value,
+  w = ${JSON.stringify(FEELINGS)},
+  c = ${JSON.stringify(FEEL_COLOR)};
+f.classList.remove("unset");
+f.elements.set.value = "1";
+var o = f.querySelector(".ckval");
+o.textContent = w[v] + " · " + v + "/5";
+o.style.color = c[v];
+this.style.setProperty("--thumb", c[v]);
+f.querySelectorAll(".ckticks button").forEach(function (b) {
+  b.classList.toggle("on", b.value === v);
+});
+`;
 
 // The week as seven bars: as tall as the day's load, in the colour of its main zone. Past days fade, their marks don't.
 const barZone = (w: any, u: any) => {
-  const segs = flatten(w.steps), work = segs.filter((x: any) => x.p != null && x.p > u.work);
+  const segs = flatten(w.steps),
+    work = segs.filter((x: any) => x.p != null && x.p > u.work);
   const t: Record<number, number> = {};
   for (const x of (work.length ? work : segs) as any[]) {
     const z = u.zoneOf(x.p != null ? x.p : (x.from + x.to) / 2);

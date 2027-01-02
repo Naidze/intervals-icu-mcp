@@ -5,7 +5,19 @@ import { ask } from "../request.js";
 import { DATE_PROP, DATE_RE, READ_ONLY, addDays, checkRange, hm, isoDay, num, parts, r0, r1 } from "../util.js";
 import { API_BASE, apiError, authHeader, intervals } from "./api.js";
 import { WRITE_TOOLS, WRITE_TOOL_NAMES, callWriteTool } from "./writes.js";
-import { ACTIVITY_USED, activityLine, athleteText, eventLine, ifOf, otherFields, typeMatches, weeklySummary, wellnessFull, wellnessLine, zoneTimes } from "./format.js";
+import {
+  ACTIVITY_USED,
+  activityLine,
+  athleteText,
+  eventLine,
+  ifOf,
+  otherFields,
+  typeMatches,
+  weeklySummary,
+  wellnessFull,
+  wellnessLine,
+  zoneTimes,
+} from "./format.js";
 
 const WORKOUT_FORMAT = `Intervals.icu workout text. One step per line starting with "- ", e.g. "- 10m ramp 45-70%", "- 3m 110%", "- 5m 50%". Durations: 30s, 3m, 1h (runs can also use distance: 400mtr, 1km). Rides: power in % of FTP. Optional cadence after the power: "- 5m 80% 60-65rpm" or "- 1m 60% 110rpm". A repeat block is a header line like "Main Set 4x" followed by its steps. Leave a blank line between blocks. Optional section headers: Warmup, Cooldown. Example:
 Warmup
@@ -53,19 +65,21 @@ function checkTargets(type: string, text: string) {
   if (bad.length)
     throw new Error(
       `Not saved: in a ${type} workout these steps have a power target ("%" or "Z5" alone means power), which Garmin drops for runs without a power meter: ${bad.slice(0, 3).join(" | ")}. ` +
-        `Use heart rate or pace instead, e.g. "- 2m Z5 HR", "- 2m 95-100% LTHR", "- 5m Z2 Pace" or "- 3m 95-100% Pace", or watts ("- 2m 300w") for a running power meter.`
+        `Use heart rate or pace instead, e.g. "- 2m Z5 HR", "- 2m 95-100% LTHR", "- 5m Z2 Pace" or "- 3m 95-100% Pace", or watts ("- 2m 300w") for a running power meter.`,
     );
 }
 
 // Where a run's HR / pace targets would not resolve: the athlete's Run settings lack LTHR / HR zones / threshold pace.
 async function runTargetWarning(key: string, type: string, text: string) {
-  const usesHr = /\b(HR|LTHR)\b/i.test(text), usesPace = /\bPace\b/i.test(text) && !/\/km\s+Pace|\/mi\s+Pace/i.test(text);
+  const usesHr = /\b(HR|LTHR)\b/i.test(text),
+    usesPace = /\bPace\b/i.test(text) && !/\/km\s+Pace|\/mi\s+Pace/i.test(text);
   if (!usesHr && !usesPace) return "";
   const list = await intervals(key, "/athlete/0/sport-settings").catch(() => null);
   if (!Array.isArray(list)) return "";
-  const s = list.find((x: any) => (x.types || []).includes(type)) || list.find((x: any) => (x.types || []).includes("Run"));
+  const s =
+    list.find((x: any) => (x.types || []).includes(type)) || list.find((x: any) => (x.types || []).includes("Run"));
   const missing = [];
-  if (usesHr && !(s?.lthr > 0) && !(s?.hr_zones?.length)) missing.push("LTHR / heart rate zones");
+  if (usesHr && !(s?.lthr > 0) && !s?.hr_zones?.length) missing.push("LTHR / heart rate zones");
   if (usesPace && !(s?.threshold_pace > 0)) missing.push("threshold pace");
   return missing.length
     ? ` Warning: the athlete's ${type} settings in Intervals.icu have no ${missing.join(" or ")}, so those targets can't be worked out and the workout may reach the watch without them. Ask the user to set them in Intervals.icu (Settings, ${type}) and save the workout again.`
@@ -106,29 +120,40 @@ export const buildTools = (guide: string, coach: string) => [
     inputSchema: {
       type: "object",
       properties: {
-        days: { type: "integer", description: "How many days of activities to include (1-90). Default 14.", default: 14 },
-        today: { type: "string", description: "Today's date in the user's time zone, YYYY-MM-DD. Defaults to the server's UTC date." },
+        days: {
+          type: "integer",
+          description: "How many days of activities to include (1-90). Default 14.",
+          default: 14,
+        },
+        today: {
+          type: "string",
+          description: "Today's date in the user's time zone, YYYY-MM-DD. Defaults to the server's UTC date.",
+        },
       },
     },
     annotations: READ_ONLY,
   },
   {
     name: "get_athlete",
-    description: "The athlete's profile and per-sport settings: FTP (indoor and outdoor), LTHR, max HR, power and HR zones, threshold pace.",
+    description:
+      "The athlete's profile and per-sport settings: FTP (indoor and outdoor), LTHR, max HR, power and HR zones, threshold pace.",
     inputSchema: { type: "object", properties: {} },
     annotations: READ_ONLY,
   },
   {
     name: "list_activities",
     description:
-      "Completed activities between two dates (inclusive). summary = \"list\" gives one line per activity (date, type, name, time, distance, load, intensity, power, HR, RPE); use it for up to ~3 months. summary = \"weekly\" gives one line per week (sessions, hours, distance, load, hours by sport); use it for longer history, up to 3 years. Each list line ends with the activity id for get_activity.",
+      'Completed activities between two dates (inclusive). summary = "list" gives one line per activity (date, type, name, time, distance, load, intensity, power, HR, RPE); use it for up to ~3 months. summary = "weekly" gives one line per week (sessions, hours, distance, load, hours by sport); use it for longer history, up to 3 years. Each list line ends with the activity id for get_activity.',
     inputSchema: {
       type: "object",
       properties: {
         oldest: DATE_PROP,
         newest: DATE_PROP,
         summary: { type: "string", enum: ["list", "weekly"], default: "list" },
-        type: { type: "string", description: "Optional filter, e.g. Ride, VirtualRide, Run, WeightTraining. Rides include virtual rides." },
+        type: {
+          type: "string",
+          description: "Optional filter, e.g. Ride, VirtualRide, Run, WeightTraining. Rides include virtual rides.",
+        },
       },
       required: ["oldest", "newest"],
     },
@@ -136,7 +161,8 @@ export const buildTools = (guide: string, coach: string) => [
   },
   {
     name: "get_activity",
-    description: "One activity in detail: summary, description and notes, time in each power and HR zone, its intervals (work/recovery laps with duration, power, HR, cadence, zone), and every other field Intervals.icu stores for it (device, training effect, calories, temperature, etc.).",
+    description:
+      "One activity in detail: summary, description and notes, time in each power and HR zone, its intervals (work/recovery laps with duration, power, HR, cadence, zone), and every other field Intervals.icu stores for it (device, training effect, calories, temperature, etc.).",
     inputSchema: {
       type: "object",
       properties: { id: { type: "string", description: "Activity id from list_activities, e.g. i12345678" } },
@@ -161,14 +187,20 @@ export const buildTools = (guide: string, coach: string) => [
       "Read-only escape hatch: GET any Intervals.icu API path for the user's own data and return the raw JSON (truncated to about 60,000 characters). Use it for data the other tools don't cover. Paths must start with /athlete/0 or /activity/<id>. Useful examples: /athlete/0/wellness/2026-11-05 (one day, all fields); /athlete/0/activities?oldest=2026-10-01&newest=2026-10-31 (all activity fields); /activity/i12345678 (all fields); /activity/i12345678/streams?types=watts,heartrate,cadence (second-by-second data, large: prefer short activities); /athlete/0/activity-power-curves?oldest=2026-01-01&newest=2026-11-05&type=Ride (best power per activity); /athlete/0/sport-settings; /athlete/0/gear. Prefer the specific tools when they cover the question.",
     inputSchema: {
       type: "object",
-      properties: { path: { type: "string", description: "API path with optional query string, e.g. /athlete/0/wellness/2026-11-05" } },
+      properties: {
+        path: {
+          type: "string",
+          description: "API path with optional query string, e.g. /athlete/0/wellness/2026-11-05",
+        },
+      },
       required: ["path"],
     },
     annotations: READ_ONLY,
   },
   {
     name: "list_events",
-    description: "Planned events on the user's Intervals.icu calendar between two dates (inclusive): workouts, notes, races. Each line ends with the event id, used by update_workout and delete_workout. Use to verify a workout landed or to see what is already planned.",
+    description:
+      "Planned events on the user's Intervals.icu calendar between two dates (inclusive): workouts, notes, races. Each line ends with the event id, used by update_workout and delete_workout. Use to verify a workout landed or to see what is already planned.",
     inputSchema: {
       type: "object",
       properties: { oldest: DATE_PROP, newest: DATE_PROP },
@@ -212,7 +244,12 @@ export async function callTool(name: string, args: any, user: any, ctx: any = {}
   const key = user.cred;
 
   if (String(name).startsWith("garmin_")) {
-    if (!ctx.garmin) throw new Error(ctx.garminOff ? "Garmin data is turned off for this connector for now. Use the Intervals.icu tools instead." : "Garmin isn't set up for this connector.");
+    if (!ctx.garmin)
+      throw new Error(
+        ctx.garminOff
+          ? "Garmin data is turned off for this connector for now. Use the Intervals.icu tools instead."
+          : "Garmin isn't set up for this connector.",
+      );
     return callGarminTool(name, args, ctx.env, ctx.garmin);
   }
 
@@ -261,7 +298,10 @@ export async function callTool(name: string, args: any, user: any, ctx: any = {}
     if (weekly) return weeklySummary(acts);
     const MAX = 200;
     const lines = acts.slice(-MAX).map(activityLine);
-    if (acts.length > MAX) lines.unshift(`(${acts.length} activities; showing the latest ${MAX}. Use summary = "weekly" for the whole range.)`);
+    if (acts.length > MAX)
+      lines.unshift(
+        `(${acts.length} activities; showing the latest ${MAX}. Use summary = "weekly" for the whole range.)`,
+      );
     return lines.join("\n");
   }
 
@@ -280,11 +320,12 @@ export async function callTool(name: string, args: any, user: any, ctx: any = {}
       ["power load", r0(a.power_load)],
       ["HR load", r0(a.hr_load)],
       ["feel", a.feel],
-      ["compliance", r0(a.compliance) != null ? `${r0(a.compliance)}%` : null]
+      ["compliance", r0(a.compliance) != null ? `${r0(a.compliance)}%` : null],
     );
     if (extra) lines.push(extra);
     if (a.description) lines.push("Description: " + String(a.description).slice(0, 1000));
-    if (Array.isArray(a.interval_summary) && a.interval_summary.length) lines.push("Interval summary: " + a.interval_summary.join("; "));
+    if (Array.isArray(a.interval_summary) && a.interval_summary.length)
+      lines.push("Interval summary: " + a.interval_summary.join("; "));
     lines.push(...zoneTimes(a));
     const more = otherFields(a, ACTIVITY_USED);
     if (more) lines.push("Other fields: " + more);
@@ -297,15 +338,21 @@ export async function callTool(name: string, args: any, user: any, ctx: any = {}
             parts(
               ["", x.type],
               ["", x.label],
-              ["", hm(x.moving_time ?? (num(x.end_time) != null && num(x.start_time) != null ? x.end_time - x.start_time : null))],
+              [
+                "",
+                hm(
+                  x.moving_time ??
+                    (num(x.end_time) != null && num(x.start_time) != null ? x.end_time - x.start_time : null),
+                ),
+              ],
               ["avg", r0(x.average_watts) ? `${r0(x.average_watts)} W` : null],
               ["NP", r0(x.weighted_average_watts) ? `${r0(x.weighted_average_watts)} W` : null],
               ["max", r0(x.max_watts) ? `${r0(x.max_watts)} W` : null],
               ["Z", x.zone],
               ["HR", r0(x.average_heartrate) ? `${r0(x.average_heartrate)}/${r0(x.max_heartrate) ?? "?"}` : null],
               ["cad", r0(x.average_cadence)],
-              ["decoupling", num(x.decoupling) != null ? `${r1(x.decoupling)}%` : null]
-            )
+              ["decoupling", num(x.decoupling) != null ? `${r1(x.decoupling)}%` : null],
+            ),
         );
       }
       if (ivs.length > 80) lines.push(`(+${ivs.length - 80} more)`);
@@ -314,18 +361,26 @@ export async function callTool(name: string, args: any, user: any, ctx: any = {}
   }
 
   if (name === "query_intervals") {
-    let path = String(args.path || "").trim().replace(/^https?:\/\/intervals\.icu\/api\/v1/, "");
+    let path = String(args.path || "")
+      .trim()
+      .replace(/^https?:\/\/intervals\.icu\/api\/v1/, "");
     if (!path.startsWith("/")) path = "/" + path;
     const SAFE = /^\/(athlete\/0|activity\/[A-Za-z0-9_-]{1,40})(\/[A-Za-z0-9_.-]+)*\/?(\?[A-Za-z0-9_.,:%=&+-]*)?$/;
     if (!SAFE.test(path) || path.includes("..")) {
       throw new Error("path must start with /athlete/0 or /activity/<id>, e.g. /athlete/0/wellness/2026-11-05");
     }
-    const { ok, status, text, headers } = await ask("Intervals.icu", API_BASE + path, { headers: { Authorization: authHeader(key), Accept: "application/json" } });
+    const { ok, status, text, headers } = await ask("Intervals.icu", API_BASE + path, {
+      headers: { Authorization: authHeader(key), Accept: "application/json" },
+    });
     if (!ok) throw apiError(key, status, text.slice(0, 300));
     const ct = headers?.get("content-type") || "";
-    if (!/json|text/.test(ct) && text && !/^[\[{]/.test(text.trim())) throw new Error(`That path returns a file (${ct || "binary"}), not data.`);
+    if (!/json|text/.test(ct) && text && !/^[\[{]/.test(text.trim()))
+      throw new Error(`That path returns a file (${ct || "binary"}), not data.`);
     const MAX = 60000;
-    return text.length > MAX ? text.slice(0, MAX) + `\n…(truncated: ${text.length} characters in total; narrow the date range or ask for fewer stream types)` : text || "(empty response)";
+    return text.length > MAX
+      ? text.slice(0, MAX) +
+          `\n…(truncated: ${text.length} characters in total; narrow the date range or ask for fewer stream types)`
+      : text || "(empty response)";
   }
 
   if (name === "get_wellness") {
@@ -347,14 +402,20 @@ export async function callTool(name: string, args: any, user: any, ctx: any = {}
       intervals(key, `/athlete/0/wellness?oldest=${addDays(today, -41)}&newest=${today}`).catch(() => []),
       intervals(key, `/athlete/0/events?oldest=${addDays(today, 1)}&newest=${addDays(today, 7)}`).catch(() => []),
     ]);
-    const actList = (Array.isArray(acts) ? acts : []).sort((a, b) => String(a.start_date_local).localeCompare(String(b.start_date_local)));
+    const actList = (Array.isArray(acts) ? acts : []).sort((a, b) =>
+      String(a.start_date_local).localeCompare(String(b.start_date_local)),
+    );
     const wellRows = (Array.isArray(well) ? well : []).sort((a, b) => String(a.id).localeCompare(String(b.id)));
     // Six weeks of load trend: one line per week (the last day of each 7-day block) plus the last 7 days in full.
     const lastWeek = wellRows.slice(-7);
     const earlier = wellRows.slice(0, -7).filter((_, i, arr) => (arr.length - 1 - i) % 7 === 0);
     const totals = actList.reduce(
-      (t, a) => ({ secs: t.secs + (num(a.moving_time) || 0), load: t.load + (num(a.icu_training_load) || 0), hard: t.hard + ((ifOf(a) ?? 0) >= 0.85 ? 1 : 0) }),
-      { secs: 0, load: 0, hard: 0 }
+      (t, a) => ({
+        secs: t.secs + (num(a.moving_time) || 0),
+        load: t.load + (num(a.icu_training_load) || 0),
+        hard: t.hard + ((ifOf(a) ?? 0) >= 0.85 ? 1 : 0),
+      }),
+      { secs: 0, load: 0, hard: 0 },
     );
     return [
       `Today: ${today}`,
@@ -380,11 +441,14 @@ export async function callTool(name: string, args: any, user: any, ctx: any = {}
     try {
       ev = await intervals(key, `/athlete/0/events/${id}`);
     } catch (e: any) {
-      if (/Intervals\.icu 404/.test(e.message)) throw new Error(`No event with id ${id}. Call list_events to find the right id.`);
+      if (/Intervals\.icu 404/.test(e.message))
+        throw new Error(`No event with id ${id}. Call list_events to find the right id.`);
       throw e;
     }
     if (!ev || ev.category !== "WORKOUT") {
-      throw new Error(`Event ${id} is ${ev?.category ? "a " + ev.category : "not a planned workout"}; only planned workouts can be changed or deleted here.`);
+      throw new Error(
+        `Event ${id} is ${ev?.category ? "a " + ev.category : "not a planned workout"}; only planned workouts can be changed or deleted here.`,
+      );
     }
     const was = eventLine(ev);
 

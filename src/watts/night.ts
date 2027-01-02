@@ -27,15 +27,18 @@ export type NightCheck = { kind: "stopped" | "waiting" | "gap"; from: string | n
 // rec: today's heart rate record: when the day began (ms), the rider's offset from GMT (ms) and the times there was a
 // heart rate. sleepEndMs: when last night's sleep ended (ms, GMT), if Garmin has it. Returns null when the night
 // looks whole (or it's too early to tell), else what's missing, in the rider's local time ("01:03").
-export function nightGap(rec: { start: number; off: number; times: number[] }, nowMs: number, sleepEndMs: number | null = null): NightCheck | null {
+export function nightGap(
+  rec: { start: number; off: number; times: number[] },
+  nowMs: number,
+  sleepEndMs: number | null = null,
+): NightCheck | null {
   const { start: s0, off, times: all } = rec;
   if (!Number.isFinite(s0)) return null;
   const end = Math.min(nowMs, s0 + NIGHT_END_H * 36e5);
   if (end - s0 < NIGHT_GAP_MS) return null;
-  const ts = all
-    .filter((t: number) => t >= s0 && t <= end)
-    .sort((a: number, b: number) => a - b);
-  let prev = s0, hole: [number, number] | null = null;
+  const ts = all.filter((t: number) => t >= s0 && t <= end).sort((a: number, b: number) => a - b);
+  let prev = s0,
+    hole: [number, number] | null = null;
   for (const t of [...ts, end]) {
     if (t - prev >= NIGHT_GAP_MS && (!hole || t - prev > hole[1] - hole[0])) hole = [prev, t];
     prev = Math.max(prev, t);
@@ -46,13 +49,20 @@ export function nightGap(rec: { start: number; off: number; times: number[] }, n
   // The rider slept and got up, then took the watch off (an early start): the night itself is whole.
   if (toEnd && sleepEndMs != null && Number.isFinite(sleepEndMs) && sleepEndMs <= hole[0] - SLEEP_DONE_MS) return null;
   const synced = all.some((t) => t > end) || nowMs >= s0 + SYNCED_BY_H * 36e5;
-  return { kind: !toEnd ? "gap" : synced ? "stopped" : "waiting", from: ts.length && hole[0] > s0 ? hhmm(hole[0]) : null, to: toEnd ? null : hhmm(hole[1]) };
+  return {
+    kind: !toEnd ? "gap" : synced ? "stopped" : "waiting",
+    from: ts.length && hole[0] > s0 ? hhmm(hole[0]) : null,
+    to: toEnd ? null : hhmm(hole[1]),
+  };
 }
 
 // What the card and the coach say about it.
 export function nightText(n: NightCheck | null) {
   if (!n) return "";
-  if (n.kind === "gap") return n.from ? `Your watch recorded nothing from ${n.from} to ${n.to}.` : `Your watch recorded nothing until ${n.to}.`;
+  if (n.kind === "gap")
+    return n.from
+      ? `Your watch recorded nothing from ${n.from} to ${n.to}.`
+      : `Your watch recorded nothing until ${n.to}.`;
   return n.from ? `No heart rate from your watch after ${n.from}.` : "No heart rate from your watch last night.";
 }
 
@@ -68,7 +78,19 @@ export function setNight(plan: Plan, today: Day, ignore: boolean, by: "rider" | 
 export const nightIgnored = (choice: boolean | null, auto: NightCheck | null) => choice ?? auto?.kind === "stopped";
 
 // The wellness values that come from the night, dropped from today's record when the night is left out.
-export const NIGHT_FIELDS = ["restingHR", "hrv", "hrvSDNN", "sleepSecs", "sleepScore", "sleepQuality", "avgSleepingHR", "spO2", "respiration", "readiness", "bodyBattery"];
+export const NIGHT_FIELDS = [
+  "restingHR",
+  "hrv",
+  "hrvSDNN",
+  "sleepSecs",
+  "sleepScore",
+  "sleepQuality",
+  "avgSleepingHR",
+  "spO2",
+  "respiration",
+  "readiness",
+  "bodyBattery",
+];
 export function dropNight(day: any) {
   for (const k of NIGHT_FIELDS) delete day[k];
   return day;

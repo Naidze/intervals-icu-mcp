@@ -31,7 +31,19 @@ Answer with JSON only: {"reply": "your answer, plain text, no markdown", "workou
 - Follow the "What you know about the athlete" line. Never invent sessions they did; the recent activities list is all there is.
 - Write dates like "Wed 2 Dec", "today" or "tomorrow", never YYYY-MM-DD.`;
 
-export function dailyContext(state: SuggestState, pick: Pick | null, recent: Recent, acts: any[], ready: any, athlete: any, brain: Brain | null, today: string, gym: GymCtx | null = null, also: string | null = null, checkin: any = null) {
+export function dailyContext(
+  state: SuggestState,
+  pick: Pick | null,
+  recent: Recent,
+  acts: any[],
+  ready: any,
+  athlete: any,
+  brain: Brain | null,
+  today: string,
+  gym: GymCtx | null = null,
+  also: string | null = null,
+  checkin: any = null,
+) {
   const p = state.prefs!;
   const w = pick?.id ? workoutById(pick.id) : null;
   const pace = athlete?.runPace || athlete?.myPace;
@@ -39,14 +51,34 @@ export function dailyContext(state: SuggestState, pick: Pick | null, recent: Rec
     `Today is ${today}. ${athlete?.meterIn ? placeLine(thrAt({ rideIn: true, rideBy: athlete.rideBy }, pick?.place).rideBy) + ` FTP ${athlete?.ftp || "unknown"} W.` : athlete?.rideBy === "hr" ? HR_LINE : `FTP ${athlete?.ftp || "unknown"} W.`} Threshold running pace ${pace ? fmtPace(paceAt(100, pace)) + "/km" : "unknown"}.`,
     `Preferences: ${p.sport === "both" ? `rides and runs, ${p.runShare}% of suggestions runs` : p.sport === "run" ? "runs only" : "rides only"}; level ${p.level}; time per weekday: ${WD.map((d, i) => `${d} ${p.minutes[i + 1] ? p.minutes[i + 1] + " min" : "rest"}`).join(", ")}.`,
     brainLine(brain),
-    ready ? `Readiness today ${ready.score}/100 (${ready.band}). Reasons: ${ready.reasons.map((r: any) => r.text).join("; ") || "none"}. Form ${ready.form == null ? "unknown" : Math.round(ready.form)}.${noBodyLine(ready, checkin)}` : "No readiness data today.",
-    pick?.gym ? `For today they chose a ${gymById(pick.gym)?.kind || "strength"} session, ${gymById(pick.gym)?.n} (${pick.gym}), instead of the suggestion ${w?.name}.` : pick ? (w ? `Today's suggestion: ${w.name} (id ${w.id}, ${w.sport === "run" ? "run" : "ride"}, ${w.cat}, ${Math.round(w.duration / 60)} min, load ${w.tss}), a ${pick.kind} day. Why: ${pick.why}${pick.sent ? " It is on their Intervals.icu calendar." : ""}` : `Today is a rest day. Why: ${pick.why}`) : "No suggestion yet today.",
-    recent.doneToday.length ? `Done today: ${recent.doneToday.map((a: any) => `${a.name || a.type} ${Math.round((a.moving_time || 0) / 60)} min`).join("; ")}.` : "Nothing done yet today.",
+    ready
+      ? `Readiness today ${ready.score}/100 (${ready.band}). Reasons: ${ready.reasons.map((r: any) => r.text).join("; ") || "none"}. Form ${ready.form == null ? "unknown" : Math.round(ready.form)}.${noBodyLine(ready, checkin)}`
+      : "No readiness data today.",
+    pick?.gym
+      ? `For today they chose a ${gymById(pick.gym)?.kind || "strength"} session, ${gymById(pick.gym)?.n} (${pick.gym}), instead of the suggestion ${w?.name}.`
+      : pick
+        ? w
+          ? `Today's suggestion: ${w.name} (id ${w.id}, ${w.sport === "run" ? "run" : "ride"}, ${w.cat}, ${Math.round(w.duration / 60)} min, load ${w.tss}), a ${pick.kind} day. Why: ${pick.why}${pick.sent ? " It is on their Intervals.icu calendar." : ""}`
+          : `Today is a rest day. Why: ${pick.why}`
+        : "No suggestion yet today.",
+    recent.doneToday.length
+      ? `Done today: ${recent.doneToday.map((a: any) => `${a.name || a.type} ${Math.round((a.moving_time || 0) / 60)} min`).join("; ")}.`
+      : "Nothing done yet today.",
     "Activities in the last 14 days (date: type, minutes, load, hard?): " +
-      ((acts || []).filter((a) => String(a.start_date_local || "").slice(0, 10) >= addDays(today, -14)).map((a) => `${String(a.start_date_local).slice(0, 10)}: ${a.type}${a.commute ? " (commute)" : ""}, ${Math.round((a.moving_time || 0) / 60)} min, load ${Math.round(a.icu_training_load || 0)}${isHardActivity(a) ? ", hard" : ""}`).join("; ") || "none"),
-    p.gym?.strength ? `Strength ${p.gym.strength} times a week from the app's library, on easy and rest days.` : "The app plans no strength for them (they may have their own coach for it).",
+      ((acts || [])
+        .filter((a) => String(a.start_date_local || "").slice(0, 10) >= addDays(today, -14))
+        .map(
+          (a) =>
+            `${String(a.start_date_local).slice(0, 10)}: ${a.type}${a.commute ? " (commute)" : ""}, ${Math.round((a.moving_time || 0) / 60)} min, load ${Math.round(a.icu_training_load || 0)}${isHardActivity(a) ? ", hard" : ""}`,
+        )
+        .join("; ") || "none"),
+    p.gym?.strength
+      ? `Strength ${p.gym.strength} times a week from the app's library, on easy and rest days.`
+      : "The app plans no strength for them (they may have their own coach for it).",
     also ? `The app also offers today: ${gymById(also)?.n} (${also}).` : "",
-    gym ? `Strength equipment: ${kitWords(gym.kit)}. Strength and mobility sessions (id|kind|name|minutes|for):\n${(["strength", "mobility"] as const).flatMap((kind) => findSessions({ kind }, gym, 60).sessions.map((s) => `${s.id}|${kind}|${s.name}|${s.minutes}|${s.for}`)).join("\n")}` : "",
+    gym
+      ? `Strength equipment: ${kitWords(gym.kit)}. Strength and mobility sessions (id|kind|name|minutes|for):\n${(["strength", "mobility"] as const).flatMap((kind) => findSessions({ kind }, gym, 60).sessions.map((s) => `${s.id}|${kind}|${s.name}|${s.minutes}|${s.for}`)).join("\n")}`
+      : "",
     `Library for today (id|sport|category|minutes|level), up to ${p.minutes[isoDow(today)] || 60} min:\n${libraryLines(p.minutes[isoDow(today)] || 60, p.sport, athlete?.rideBy === "hr")}`,
   ];
   return withWeekdays(lines.filter(Boolean).join("\n"));
@@ -60,14 +92,25 @@ export function libraryLines(minutes: number, sport: string, hr = false) {
     const lib = libraryFor(sp, hr).filter((w: any) => w.duration <= max * 60 && w.cat !== "test");
     const cats = [...new Set(lib.map((w: any) => w.cat))];
     for (const c of cats)
-      lib.filter((w: any) => w.cat === c).sort((a: any, b: any) => b.duration - a.duration).slice(0, 4)
+      lib
+        .filter((w: any) => w.cat === c)
+        .sort((a: any, b: any) => b.duration - a.duration)
+        .slice(0, 4)
         .forEach((w: any) => out.push(`${w.id}|${sp}|${w.cat}|${Math.round(w.duration / 60)}|${w.level}`));
   }
   return out.join("\n");
 }
 
 // The answer, applied: today's pick changed (state) and facts remembered (brain). The caller saves both.
-export async function dailyAnswer(env: Env, state: SuggestState, brain: Brain, history: { role: string; text: string }[], context: string, today: string, gym: GymCtx | null = null) {
+export async function dailyAnswer(
+  env: Env,
+  state: SuggestState,
+  brain: Brain,
+  history: { role: string; text: string }[],
+  context: string,
+  today: string,
+  gym: GymCtx | null = null,
+) {
   const res = await askChatJSON(env, DAILY_PROMPT, context, history);
   const j: any = readJSON(res.text) || {};
   const reply = idsToNames(String(j.reply || "").trim()) || "Sorry, I don't have an answer for that.";
@@ -76,23 +119,62 @@ export async function dailyAnswer(env: Env, state: SuggestState, brain: Brain, h
   const minutes = state.prefs?.minutes[isoDow(today)] || 60;
   const ask = history.filter((m) => m.role === "user").at(-1)?.text || "";
   const offering = !!j.workout_options?.length || asksWorkoutChoices(ask);
-  const allowed = new Set(offering ? context.split("\n").filter((line) => /^[\w-]+\|(ride|run)\|/.test(line)).map((line) => line.split("|")[0]) : []);
-  const choices = workoutChoices(j.workout_options?.length ? j.workout_options : offering ? [j.workout_id] : [], today, ask, minutes, allowed).map((d) => ({ ...d, calendarOnly: true }));
+  const allowed = new Set(
+    offering
+      ? context
+          .split("\n")
+          .filter((line) => /^[\w-]+\|(ride|run)\|/.test(line))
+          .map((line) => line.split("|")[0])
+      : [],
+  );
+  const choices = workoutChoices(
+    j.workout_options?.length ? j.workout_options : offering ? [j.workout_id] : [],
+    today,
+    ask,
+    minutes,
+    allowed,
+  ).map((d) => ({ ...d, calendarOnly: true }));
   const w = !offering && j.workout_id ? workoutById(String(j.workout_id)) : null;
   // Only a library workout that fits the day (a little slack for runs' shorter times).
   if (w && !w.custom && w.duration <= (minutes + 10) * 60) {
     const old = state.picks[today];
     if (old?.id !== w.id) {
-      state.picks[today] = { id: w.id, seed: old?.seed || 0, kind: isHardCat(w.cat) ? "hard" : w.cat === "recovery" ? "recovery" : "easy", sport: w.sport === "run" ? "run" : "ride", cat: w.cat, why: "Picked with your coach in chat.", sent: old?.sent, at: new Date().toISOString() };
+      state.picks[today] = {
+        id: w.id,
+        seed: old?.seed || 0,
+        kind: isHardCat(w.cat) ? "hard" : w.cat === "recovery" ? "recovery" : "easy",
+        sport: w.sport === "run" ? "run" : "ride",
+        cat: w.cat,
+        why: "Picked with your coach in chat.",
+        sent: old?.sent,
+        at: new Date().toISOString(),
+      };
       changes.push(`Today's suggestion is now ${w.name}.`);
     }
   }
-  let draft = null, refused = "";
+  let draft = null,
+    refused = "";
   if (gym && j.session?.id) {
-    const r = gymDraft(null, { ...j.session, session_id: j.session.id, date: String(j.session.date || "").match(/\d{4}-\d{2}-\d{2}/)?.[0] || today }, gym, today, history.filter((m) => m.role === "user").slice(-3).map((m) => m.text));
+    const r = gymDraft(
+      null,
+      {
+        ...j.session,
+        session_id: j.session.id,
+        date: String(j.session.date || "").match(/\d{4}-\d{2}-\d{2}/)?.[0] || today,
+      },
+      gym,
+      today,
+      history
+        .filter((m) => m.role === "user")
+        .slice(-3)
+        .map((m) => m.text),
+    );
     if (r.draft) draft = r.draft;
     // The reply may already promise it: say what the app did instead.
-    else refused = r.pain ? "I won't pick exercises for pain or an injury. Take today easier, and see a doctor or physio if it stays or gets worse." : "I couldn't fit that session. Ask for another one, or pick it under Workouts.";
+    else
+      refused = r.pain
+        ? "I won't pick exercises for pain or an injury. Take today easier, and see a doctor or physio if it stays or gets worse."
+        : "I couldn't fit that session. Ask for another one, or pick it under Workouts.";
   }
   for (const f of Array.isArray(j.remember) ? j.remember.slice(0, 3) : []) {
     const { fact } = addFact(brain, null, f, "coach");

@@ -3,5 +3,7 @@ let show: (() => void) | null = null;
 export const openMore = () => show?.();
 export function onMore(f: () => void) {
   show = f;
-  return () => { if (show === f) show = null; };
+  return () => {
+    if (show === f) show = null;
+  };
 }

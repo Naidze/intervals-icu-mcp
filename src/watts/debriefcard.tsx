@@ -3,7 +3,15 @@
 
 import type { Day, Env, Plan } from "../types.js";
 import type { DebriefLines } from "./apptypes.js";
-import { compareRides, earlierLike, likeness, rideDebrief, type Compare, type Debrief as DebriefT, type Rep } from "./debrief.js";
+import {
+  compareRides,
+  earlierLike,
+  likeness,
+  rideDebrief,
+  type Compare,
+  type Debrief as DebriefT,
+  type Rep,
+} from "./debrief.js";
 import { allSessions } from "./planweeks.js";
 import { powerBests, powerCurves } from "./powerbests.js";
 import { withTimeout } from "./timeout.js";
@@ -11,7 +19,13 @@ import { withTimeout } from "./timeout.js";
 export type DebriefData = { highlights?: string[]; d: DebriefT; cmp: Compare | null } | null;
 
 /** The debrief of the day's finished ride and the ride to compare it with. Reads at most three earlier traces. */
-export async function loadDebrief(env: Env, plan: Plan | null, date: Day, trace: any, owner?: any): Promise<DebriefData> {
+export async function loadDebrief(
+  env: Env,
+  plan: Plan | null,
+  date: Day,
+  trace: any,
+  owner?: any,
+): Promise<DebriefData> {
   const s = plan && allSessions(plan).find((x) => x.date === date && x.status === "done");
   const d = s ? rideDebrief(s, trace) : null;
   if (!s || !d) return null;
@@ -58,12 +72,20 @@ export const Bests = ({ of }: { of?: string[] }) =>
       })}
     </ul>
   ) : null;
-const TROPHY = "M8 4h8v6a4 4 0 0 1-8 0zM8 6H4.5v1A3.5 3.5 0 0 0 8 10.5M16 6h3.5v1a3.5 3.5 0 0 1-3.5 3.5M12 14v4M8.5 20h7M10 18h4";
+const TROPHY =
+  "M8 4h8v6a4 4 0 0 1-8 0zM8 6H4.5v1A3.5 3.5 0 0 0 8 10.5M16 6h3.5v1a3.5 3.5 0 0 1-3.5 3.5M12 14v4M8.5 20h7M10 18h4";
 
 /** Pins for the ride graph (PowerGraph pins), numbered like the moments. */
-export const debriefPins = (data: DebriefData) => (data?.d.moments || []).map((m, i) => ({ seg: m.seg, at: m.at, n: i + 1, tone: m.tone }));
+export const debriefPins = (data: DebriefData) =>
+  (data?.d.moments || []).map((m, i) => ({ seg: m.seg, at: m.at, n: i + 1, tone: m.tone }));
 
-const day = (d: Day) => new Date(d + "T12:00:00Z").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+const day = (d: Day) =>
+  new Date(d + "T12:00:00Z").toLocaleDateString("en-GB", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    timeZone: "UTC",
+  });
 
 // Many short reps are shown in groups ("Reps 1–5") with their average, so the list stays at a glance.
 const MAX_ROWS = 6;
@@ -87,16 +109,24 @@ function rows(reps: Rep[]) {
 export const repCount = (data: DebriefData) => (data && data.d.reps.length > 1 ? data.d.reps.length : 0);
 function repLines(d: DebriefT): DebriefLines["reps"] {
   if (d.reps.length < 2) return null;
-  const list = rows(d.reps), target = d.reps[0].target;
+  const list = rows(d.reps),
+    target = d.reps[0].target;
   // Bars run from 60% of the target, so a few watts more or less can be seen; the tick marks the target.
-  const lo = target * 0.6, hi = Math.max(target * 1.08, ...list.map((r) => r.power));
+  const lo = target * 0.6,
+    hi = Math.max(target * 1.08, ...list.map((r) => r.power));
   const x = (w: number) => Math.max(0.02, Math.min(1, (w - lo) / (hi - lo)));
   const tone = (w: number) => (w >= target * 0.96 ? "good" : w >= target * 0.9 ? "ok" : "watch");
   return {
     target: `target ${target} W`,
     hint: `${d.reps.length} reps, target ${target} W`,
     mark: x(target),
-    rows: list.map((r) => ({ name: r.name, bar: x(r.power), tone: tone(r.power), power: `${r.power} W`, more: r.done || (r.hr ? `${r.hr} bpm` : "") })),
+    rows: list.map((r) => ({
+      name: r.name,
+      bar: x(r.power),
+      tone: tone(r.power),
+      power: `${r.power} W`,
+      more: r.done || (r.hr ? `${r.hr} bpm` : ""),
+    })),
   };
 }
 /** The debrief in words and figures, for the page and the phone app (workoutdata.ts). */
@@ -114,36 +144,50 @@ export const debriefLines = ({ d, cmp, highlights }: NonNullable<DebriefData>, d
 });
 export function Reps({ d }: { d: DebriefT }) {
   const r = repLines(d);
-  return r && (
-    <>
-      <h3 class="dbreps-h">
-        Rep by rep <span>{r.target}</span>
-      </h3>
-      <ol class="dbreps">
-        {r.rows.map((x) => (
-          <li>
-            <span>{x.name}</span>
-            <i aria-hidden="true">
-              <b class={x.tone} style={`width:${(x.bar * 100).toFixed(1)}%`}></b>
-              <u style={`left:${(r.mark * 100).toFixed(1)}%`}></u>
-            </i>
-            <strong>{x.power}</strong>
-            <em>{x.more}</em>
-          </li>
-        ))}
-      </ol>
-    </>
+  return (
+    r && (
+      <>
+        <h3 class="dbreps-h">
+          Rep by rep <span>{r.target}</span>
+        </h3>
+        <ol class="dbreps">
+          {r.rows.map((x) => (
+            <li>
+              <span>{x.name}</span>
+              <i aria-hidden="true">
+                <b class={x.tone} style={`width:${(x.bar * 100).toFixed(1)}%`}></b>
+                <u style={`left:${(r.mark * 100).toFixed(1)}%`}></u>
+              </i>
+              <strong>{x.power}</strong>
+              <em>{x.more}</em>
+            </li>
+          ))}
+        </ol>
+      </>
+    )
   );
 }
 
 /** The coach page with a question about this ride filled in. */
-const askText = (date: Day) => `Let's talk about my ride on ${day(date)}. What went well, and what should I do differently next time?`;
+const askText = (date: Day) =>
+  `Let's talk about my ride on ${day(date)}. What went well, and what should I do differently next time?`;
 export const askHref = (base: string, date: Day) => `${base}/coach?ask=${encodeURIComponent(askText(date))}`;
 
 // short: the moments, the ride before and the tip; the day page has the reps and Ask in rows of their own.
-export function Debrief({ base, date, data, short = false }: { base?: string; date: Day; data: DebriefData; short?: boolean }) {
+export function Debrief({
+  base,
+  date,
+  data,
+  short = false,
+}: {
+  base?: string;
+  date: Day;
+  data: DebriefData;
+  short?: boolean;
+}) {
   if (!data) return null;
-  const { d } = data, { moments, last, tip } = debriefLines(data, date);
+  const { d } = data,
+    { moments, last, tip } = debriefLines(data, date);
   return (
     <section class="debrief" aria-label="Ride debrief">
       <Bests of={data.highlights} />
