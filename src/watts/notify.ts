@@ -57,13 +57,15 @@ export const localHour = (tz: string, d = new Date()) => {
 // took it; devices the browser has dropped are forgotten.
 //   also    other kinds this message covers, with their keys
 //   day     a reminder (reminders.ts): counts towards the day's PER_DAY and isn't sent past it, unless it takes the
-//           place of an earlier one on the phone (`instead`)
+//           place of an earlier one on the phone (`instead`). A finished workout ("done") answers something the rider
+//           just did, so it always goes out and doesn't count
 export const PER_DAY = 2;
 export interface Sending { ttl?: number; urgent?: boolean; also?: Partial<Record<Kind, string>>; day?: Day; instead?: boolean; morning?: boolean; sessionId?: string }
 export async function deliver(env: Env, kind: Kind, key: string, msg: Message, { also = {}, day, instead, morning, sessionId, ...opts }: Sending = {}) {
   const rec = await loadPush(env);
   if (!wants(rec, kind) || rec.sent?.[kind] === key || (sessionId && rec.day?.date === day && rec.day?.sessions?.includes(sessionId))) return false;
-  if (day && !instead && rec.day?.date === day && rec.day.n >= PER_DAY) return false;
+  const counts = !instead && kind !== "done";
+  if (day && counts && rec.day?.date === day && rec.day.n >= PER_DAY) return false;
   const out = await sendAll(env, rec.subs, msg, opts);
   const ok = out.includes("ok");
   const gone = new Set(rec.subs.filter((_, i) => out[i] === "gone").map((s) => s.endpoint));
@@ -76,7 +78,7 @@ export async function deliver(env: Env, kind: Kind, key: string, msg: Message, {
       if (day) {
         const was = now.day?.date === day ? now.day : { date: day, n: 0 };
         if (sessionId) was.sessions = [...(was.sessions || []), sessionId];
-        now.day = { ...was, n: was.n + (instead ? 0 : 1), ...(morning ? { morning: true as const } : {}) };
+        now.day = { ...was, n: was.n + (counts ? 1 : 0), ...(morning ? { morning: true as const } : {}) };
       }
     }
     if (kind === "change" || (ok && also.change)) delete now.pending;
