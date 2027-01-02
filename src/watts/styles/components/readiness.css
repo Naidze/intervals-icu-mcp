@@ -680,3 +680,19 @@ svg.spark {
 .bbgraph .hov-tip div b {
   white-space: nowrap;
 }
+.debts,
+.debtline {
+  stroke: var(--z2);
+}
+.debtline {
+  fill: none;
+  stroke-width: 2.5;
+  vector-effect: non-scaling-stroke;
+}
+.debtfill {
+  fill: color-mix(in srgb, var(--z2) 16%, transparent);
+}
+.debtsay {
+  margin: 4px 0 14px;
+  color: var(--muted);
+}

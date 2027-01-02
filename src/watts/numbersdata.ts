@@ -127,6 +127,7 @@ const readyRow = (r: ReadyRow, to: string): Block => ({
       : "week" in p ? sleepChart(p.week, to)
       : "line" in p ? lineChart(p.line, p.opts)
       : "stress" in p ? stressChart(p.stress, to)
+      : "debt" in p ? small(p.debt.why) // prototype: the app's own graph comes with the real thing
       : small(p.note)
     ),
   },

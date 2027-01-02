@@ -159,7 +159,7 @@ export async function sentSnapshot(env: Env, rider: any, today: Day, timed = (p:
     })
     .filter(n => n.secs > 0);
   const nights = history.filter(n => n.d >= addDays(today, -6));
-  if (nights.length) out.sleep = { ...nights.at(-1)!, lastNight: nights.at(-1)!.d === today, nights };
+  if (nights.length) out.sleep = { ...nights.at(-1)!, lastNight: nights.at(-1)!.d === today, nights, month: history.map(({ d, secs, napSecs }) => ({ d, secs, napSecs })) };
 
   out.recoveryNights = [3, 2, 1, 0].map(n => nightSignals(recs, addDays(today, -n))).filter(Boolean);
   const bb = battery(recs, today, garmin.get(today)?.sleep);

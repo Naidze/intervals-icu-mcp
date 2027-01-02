@@ -1,5 +1,5 @@
 import { breakdown, readinessLevel, type Review } from "./readiness-review.js";
-import { sleepAdvice } from "./sleep-debt.js";
+import { sleepAdvice, type DebtTrend } from "./sleep-debt.js";
 // Readiness from Garmin: the compact stats on Today (ReadyMini) and the Readiness page (/readiness):
 // Body Battery as the big graph, then a row per metric that opens its chart. Drawn from the day's Garmin snapshot
 // (garminready.js), or without one from what Intervals.icu has (icuready.js): sleep, HRV, resting HR and form.
@@ -491,7 +491,7 @@ export function Metric({ id, name, sub, v, u = "", tone, spark, children }: { id
 
 // ---------- the rows ----------
 /** What a row opens to: charts and what they show. */
-type Part = { stages: any } | { title: string } | { week: any[] } | { line: any[]; opts: LineOpts } | { stress: any[] } | { note: string };
+type Part = { stages: any } | { title: string } | { week: any[] } | { line: any[]; opts: LineOpts } | { stress: any[] } | { debt: DebtTrend; baseline: number } | { note: string };
 /** One metric, for the page (Rows below) and the app (numbersdata.ts). Without parts there's nothing to open. */
 export interface ReadyRow extends Pick<Stat, "id" | "v" | "u" | "t" | "g" | "line" | "cls"> { name: string; sub: string; parts: Part[]; stages?: any }
 
@@ -514,14 +514,40 @@ const formRow = (form: any, date: string): ReadyRow[] =>
     : [];
 const band = (h: any): LineOpts => ({ band: h.lo && h.hi ? [h.lo, h.hi] : null, bandLabel: `Your baseline ${h.lo}–${h.hi} ms` });
 
+/** Sleep debt on each morning, hours up from zero, so a falling line is good news. */
+function DebtChart({ debt: { days, status, why }, baseline }: { debt: DebtTrend; baseline: number }) {
+  const from = days[0].d, to = days[days.length - 1].d, span = dayGap(from, to);
+  const most = Math.max(120, ...days.map((x) => x.debt)), step = most > 480 ? 4 : most > 240 ? 2 : 1, top = Math.ceil(most / 60 / step) * step;
+  const x = (d: string) => 6 + (dayGap(from, d) / span) * (W - 12), y = (m: number) => 96 - (m / 60 / top) * 90;
+  const lines = linePieces(days).map((l) => ({ a: x(l[0].d), b: x(l[l.length - 1].d), path: smoothCurve(l.map((p) => [dayGap(from, p.d) * 1440, p.debt]), (m) => 6 + (m / 1440 / span) * (W - 12), y) }));
+  const last = days[days.length - 1];
+  return (
+    <>
+      {status ? <p class="debtsay">{why}</p> : null}
+      <Chart
+        label={`Sleep debt, last 3 weeks${status ? `: ${status.toLowerCase()}` : ""}`}
+        pts={days.map((p) => ({ x: x(p.d) / W, t: dShort(p.d), r: [["Sleep debt", hm(p.debt), "z2"], ...(p.slept == null ? [] : [["Slept", hm(p.slept), "pf-none"], ["Against your need", `${p.slept < baseline ? "−" : "+"}${hm(Math.abs(p.slept - baseline))}`, "pf-none"]])] }))}
+        y={<div class="chlabels">{Array.from({ length: top / step + 1 }, (_, i) => <span class="chy" style={`top:${r1(y(i * step * 60))}%`}>{i * step}h</span>)}</div>}
+        x={<Ends from={from} to={to} />}
+      >
+        {Array.from({ length: top / step + 1 }, (_, i) => <line x1="0" x2={W} y1={r1(y(i * step * 60))} y2={r1(y(i * step * 60))} class={i ? "gl" : "gl0"} />)}
+        {lines.map((l) => <path d={`M${r1(l.a)},96 L${l.path} L${r1(l.b)},96Z`} class="debtfill" />)}
+        {lines.map((l) => <path d={`M${l.path}`} class="debtline" />)}
+        <NowDot x={x(last.d)} y={y(last.debt)} />
+      </Chart>
+    </>
+  );
+}
+
 function debtRow(snap: any, ignored: boolean, manual?: number | null, training = 0): ReadyRow[] {
-  const { baseline, source, debt, catchUp, hrvExtra, tonight } = sleepAdvice(snap, manual, ignored, training);
+  const { trend: way, baseline, source, debt, catchUp, hrvExtra, tonight } = sleepAdvice(snap, manual, ignored, training);
   if (!debt) return [];
   const extras = [catchUp && `${catchUp}m for sleep debt`, training && `${training}m for training`, hrvExtra && `${hrvExtra}m for low HRV`].filter(Boolean);
   return [{
-    id: "sleep-debt", name: "Sleep debt", v: debt.minutes ? hm(debt.minutes) : "0m", u: "", t: "",
-    sub: `${debt.count} of 7 nights · ${hm(baseline)} baseline`,
+    id: "sleep-debt", name: "Sleep debt", v: debt.minutes < 60 ? `${debt.minutes}m` : hm(debt.minutes), u: "", t: way?.tone ?? "",
+    sub: way?.status || `${debt.count} of 7 nights`, ...(way ? trend(byDay(way.days.map((x) => [x.d, x.debt]), snap.date), "debts") : {}),
     parts: [
+      ...(way ? [{ debt: way, baseline }, { note: `Each point = what you were short over the 7 nights before, next to ${hm(baseline)} a night (${debt.count} of 7 nights recorded this week). Lower is better.` }] : []),
       { title: `Tonight · ${hm(tonight)}` },
       { note: `${source} baseline of ${hm(baseline)}.${extras.length ? " Allowances include " + extras.join(", ") + "." : ""} Tonight’s estimate is capped at 12 hours and never increases tomorrow’s debt.` },
       { title: `Average overnight sleep · ${hm(debt.average)}` },
@@ -568,6 +594,7 @@ function Rows({ rows, to }: { rows: ReadyRow[]; to: string }) {
     : "title" in p ? <h4>{p.title}</h4>
     : "week" in p ? <SleepWeek nights={p.week} to={to} />
     : "line" in p ? <LineChart rows={p.line} {...p.opts} />
+    : "debt" in p ? <DebtChart {...p} />
     : "stress" in p ? <StressChart days={p.stress} to={to} />
     : <p class="note sm">{p.note}</p>;
   return (
