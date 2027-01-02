@@ -54,6 +54,43 @@ svg .gpint {
   margin: 0;
   padding: 0;
 }
+.bests {
+  display: grid;
+  gap: 8px;
+  list-style: none;
+  margin: 0 0 16px;
+  padding: 0;
+}
+.bests li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+.bests svg {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.bests b {
+  flex: 1;
+  font-weight: 650;
+}
+.bests span {
+  color: var(--accent);
+  font-weight: 700;
+  white-space: nowrap;
+}
+.ridesum + .bests {
+  margin-top: 12px;
+}
 .dbmoments li {
   display: flex;
   gap: 12px;

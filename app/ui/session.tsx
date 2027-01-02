@@ -5,7 +5,7 @@ import type { Extra, GymCard, Offer, PulseData, Send, TodayData } from "../../sr
 import { useGo } from "../lib/go";
 import { useTheme } from "../theme";
 import { Button, Card, Fold, Row, T } from "./parts";
-import { EffectBars } from "./score";
+import { Bests, EffectBars } from "./score";
 import { SportSign } from "./sign";
 import { still } from "./stills";
 import { Zones } from "./zones";
@@ -64,6 +64,7 @@ export function ExtraCard({ of: x, ...act }: { of: Extra } & Act) {
       </View>
       {x.credit ? <T kind="small" style={{ marginTop: 4 }}>{x.credit}</T> : null}
       <T kind="text" style={{ marginTop: 6 }}>{x.line || x.text}</T>
+      {x.highlights ? <View style={{ marginTop: 12 }}><Bests of={x.highlights} /></View> : null}
       {x.effect ? <View style={{ marginTop: 12 }}><EffectBars of={x.effect} /></View> : null}
       {x.graph ? <Pulse of={x.graph} name={x.name} /> : null}
       <View style={{ height: 14 }} />

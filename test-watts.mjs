@@ -2994,6 +2994,11 @@ assert(html.includes('action="/watts-next/login"'), "session is gone after sign-
     const asked = calls.slice(from).map((c) => c.url);
     assert(asked.length === 2 && asked.every((u) => u.includes("velocity_smooth")), "each run's speed is read once");
     assert((await getLiftTraces(tenv, tplan, "2026-11-20")).r1.v.join() === "2.76,2.76", "an older run gets its pace");
+    const xp = { extras: { "2026-11-20": [{ id: "x1", kind: "ride", name: "Group ride", time: 5400 }, { id: "x2", kind: "ride", commute: true, time: 900 }] } }, sought = [];
+    const xenv = { USERS: { get: async (k) => (sought.push(k), k === "watts:best:2026-11-20:x1" ? ["Best 5 minutes since June · 268 W"] : null) } };
+    const xt = await getLiftTraces(xenv, xp, "2026-11-20", { cred: "k" });
+    const { othersOn } = await import("./src/watts/workoutdata.js");
+    assert(liftCards(xp, "2026-11-20", xt, "/w").split('class="bests"').length === 2 && othersOn({ traces: xt }, { ...xp, weeks: [] }, "2026-11-20")[0].highlights[0].startsWith("Best 5 minutes") && !sought.some((k) => k.startsWith("watts:best") && k.endsWith("x2")), "an extra ride shows its power best; a commute isn't looked up");
   }
   const pausedRide = powerGraph(hw.steps, 230, { ride: { step: 30, ftp: 230, w: Array(n0).fill(200), h: Array(n0).fill(150).map((v, i) => (i % 7 === 3 ? 0 : v)) } });
   assert(lines(pausedRide) === 1, "heart rate over a planned ride is joined across dropouts");
@@ -5581,7 +5586,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
     const tp = { start: "2026-12-14", goal: { type: "fitness", date: "2027-03-01" }, weeks: [{ n: 1, start: "2026-12-14", phase: "base", sessions: [day] }] };
     const show = async (debrief) => (await homeWithPlan({ base: "/w", ftp: FTP, thr: { ftp: FTP }, url: new URL("https://x/w/"), trace: { step: 30, ftp: FTP, w: traceOf(faded.watts), h: traceOf(faded.hr, true) }, debrief }, tp, "2026-12-15")).text();
     const on = await show({ d: df, cmp: c, highlights: ["Best 5 minutes since June · 268 W"] }), pinsAt = [...(on.match(/<div class="hpins"[\s\S]*?<\/div>/)?.[0] || "").matchAll(/left:([\d.]+)%/g)].map((m) => +m[1]);
-    assert(on.includes("Best 5 minutes since June · 268 W"), "debrief: Today shows the power best");
+    assert(/class="bests"[^]*<b>Best 5 minutes since June<\/b><span>268 W/.test(on), "debrief: Today shows the power best");
     assert(on.includes('class="debrief"') && pinsAt.length === df.moments.length && pinsAt.every((v, i) => v >= 4 && v <= 96 && (!i || v - pinsAt[i - 1] >= 7.9)), `debrief: on Today's After view with its pins side by side (${pinsAt})`);
     const off = await show(null);
     assert(!off.includes('class="debrief"') && !off.includes('class="hpins"'), "debrief: Today without one shows no empty part");
@@ -6418,8 +6423,9 @@ const testEnv = env;
     delete first.focus.id; // existing plan
     first.status = "done";
     second.status = "missed";
-    const card = focusPart(copy, null, second.date, false);
+    const card = focusPart(copy, null, first.date, false);
     assert(card.swaps[0].completion === "✓ Completed for short attacks" && card.swaps[0].path === "/day/" + first.date, "profile credits the finished suggestion and skips missed rides");
+    assert(focusPart(copy, null, plus(first.date, 6), false).swaps.some((x) => x.completion) && !focusPart(copy, null, plus(first.date, 7), false).swaps.some((x) => x.completion), "profile: the finished one goes away after a week");
     dropFocus(copy, second.date);
     copy.focus = focusFor(copy, "hard", second.date);
     assert(focusNote(copy, first).includes("completed the suggested workout for power over 30 seconds") && !focusPart(copy, null, second.date, false).swaps.some(x => x.completion), "changing focus preserves the workout note without crediting the new target");

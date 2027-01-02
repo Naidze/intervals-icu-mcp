@@ -69,7 +69,7 @@ export async function todayRoutes({ request, env, base, path, exec, url, method,
     const [trace, debrief, liftTrace, gsnap, icu, kit, asks, years] = await Promise.all([
       ride,
       ride && !updating ? ride.then((t) => loadDebrief(env, plan!, today, t, owner)) : null,
-      plan ? getLiftTraces(env, plan, today) : null,
+      plan ? getLiftTraces(env, plan, today, updating ? null : owner) : null,
       plan && usesGarmin(owner) ? getSnapshot(env, today) : null,
       icuNow,
       // Only read when Today has stretches to offer (left out like the debrief while the first update runs).

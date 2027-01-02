@@ -222,7 +222,7 @@ async function day(v: Visit, date: string, message = "") {
 /** What the day's rides and sessions looked like: their lines, the debrief, Garmin's training effect. */
 async function seen({ env, owner }: Visit, plan: Plan, date: string) {
   const ride = sessionAt(plan, date)?.status === "done" ? getRideTrace(env, date) : Promise.resolve(null);
-  const [trace, debrief, liftTrace, te] = await Promise.all([ride, ride.then((t) => t && loadDebrief(env, plan, date, t, owner)), getLiftTraces(env, plan, date), getTE(env, date)]);
+  const [trace, debrief, liftTrace, te] = await Promise.all([ride, ride.then((t) => t && loadDebrief(env, plan, date, t, owner)), getLiftTraces(env, plan, date, owner), getTE(env, date)]);
   return { trace, debrief, liftTrace, te };
 }
 async function changeDay(v: Visit, date: string) {

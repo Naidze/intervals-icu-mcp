@@ -98,7 +98,7 @@ export async function planRoutes({ request, env, base, path, exec, url, method, 
     if (!plan) return redirect(base + "/plan/new");
     if (method === "GET") {
       const ride = getRideTrace(env, dm[1]);
-      const [trace, debrief, liftTrace, te] = await Promise.all([ride, ride.then((t) => loadDebrief(env, plan, dm[1], t, owner)), getLiftTraces(env, plan, dm[1]), getTE(env, dm[1])]);
+      const [trace, debrief, liftTrace, te] = await Promise.all([ride, ride.then((t) => loadDebrief(env, plan, dm[1], t, owner)), getLiftTraces(env, plan, dm[1], owner), getTE(env, dm[1])]);
       return dayPage({ ...ctx, trace, debrief, liftTrace, te }, plan, dm[1], today);
     }
     if (method === "POST") return dayAction(ctx, dm[1], await readForm(request), today);

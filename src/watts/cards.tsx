@@ -4,7 +4,7 @@
 
 import { GarminBy, garminName } from "./garmincredit.js";
 import { SportIcon, signOf, type SportSign } from "./sporticon.js";
-import { Debrief, type DebriefData } from "./debriefcard.js";
+import { Bests, Debrief, type DebriefData } from "./debriefcard.js";
 import type { Effect, WorkoutOption } from "./apptypes.js";
 import { fuelFor } from "./fuel.js";
 import { HrGraph, PowerGraph, StepRows, ZoneLegend, alignTrace, longDur, summaryLine } from "./graph.js";
@@ -419,6 +419,7 @@ export function LiftCards({ plan, date, traces, base, fromToday = false, te = nu
             </div>
             {l.sent ? <GarminBy text={garminName(l.device)} /> : null}
             <p class="ridesum">{line}</p>
+            <Bests of={traces?.bests?.[l.id || ""]} />
             <TeLine a={teFor(te, l.start ? { start: l.start } : { name: l.name, ...(run ? { sport: "run" } : ride ? { sport: "ride" } : {}) })} />
             <HrGraph trace={traces?.[l.id || ""]} moving={run || ride} />
             <ZonesFold z={l.zones} tops={ride ? hrTops?.ride : hrTops?.run} trace={traces?.[l.id || ""]} />
