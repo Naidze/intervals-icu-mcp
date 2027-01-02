@@ -1,6 +1,6 @@
 // Where a screen needs a plan and there is none: the ways to start, as on the website's first page. And what was just done.
 import { Linking, View } from "react-native";
-import type { NoToday } from "../../src/watts/apptypes";
+import type { NoToday } from "../../src/watts/phone/apptypes";
 import { SITE } from "../lib/api";
 import { useGo } from "../lib/go";
 import { useTold } from "../lib/told";

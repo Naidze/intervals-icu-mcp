@@ -1,6 +1,6 @@
 // Small things kept on this phone: how the library is laid out, the follow-along's switches and where you are in it.
 import { File, Paths } from "expo-file-system";
-import type { BarTabs, FollowData, Look } from "../../src/watts/apptypes";
+import type { BarTabs, FollowData, Look } from "../../src/watts/phone/apptypes";
 import type { State } from "./follow";
 
 export type View = "list" | "grid" | "dense";

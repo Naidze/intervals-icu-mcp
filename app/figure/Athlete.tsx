@@ -5,7 +5,7 @@ import { ActivityIndicator, AppState, Image, PixelRatio, StyleSheet, Text, View,
 import { Canvas, type CanvasRef, requestAnimationFrame } from "react-native-webgpu";
 import { bounds } from "../../src/watts/figure/body";
 import { MOVES, roundOf } from "../../src/watts/figure/poses";
-import type { Look } from "../../src/watts/apptypes";
+import type { Look } from "../../src/watts/phone/apptypes";
 import { LIGHT, pixels } from "../../src/watts/figure/real/frame.js";
 import places from "../../src/watts/figure/real/places.json";
 import type { Theme } from "../theme";

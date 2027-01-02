@@ -1,5 +1,5 @@
 // Going to a page of ours in the phone's browser and coming back with a code. Only this app can use the code: it proves
-// itself with the secret whose hash it sent along (src/watts/appcode.ts).
+// itself with the secret whose hash it sent along (src/watts/phone/appcode.ts).
 import * as Crypto from "expo-crypto";
 import * as WebBrowser from "expo-web-browser";
 import { SITE } from "./api";

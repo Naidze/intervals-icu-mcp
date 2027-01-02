@@ -1,4 +1,4 @@
-// Settings, as on the website (src/watts/settingsapp.ts): what is set, and a row opens to change it. What only the owner sees
+// Settings, as on the website (src/watts/account/settingsapp.ts): what is set, and a row opens to change it. What only the owner sees
 // opens there.
 import Constants from "expo-constants";
 import { useLocalSearchParams } from "expo-router";
@@ -16,7 +16,7 @@ import {
   View,
   type ViewInstance,
 } from "react-native";
-import type { Send, SettingsData } from "../../src/watts/apptypes";
+import type { Send, SettingsData } from "../../src/watts/phone/apptypes";
 import { useGarmin } from "../lib/garmin";
 import { useGo } from "../lib/go";
 import { useSettings } from "../lib/plan";

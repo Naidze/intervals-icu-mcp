@@ -16,7 +16,7 @@ import type { Env } from "../types.js";
 import { allRiders } from "./riders.js";
 import { TABLES, withTables, type Place, type Table } from "./schema.js";
 import { readRows, stamp } from "./store.js";
-import { withoutSent } from "../watts/garminplan.js";
+import { withoutSent } from "../watts/garmin/garminplan.js";
 
 const KEEP_DAILY = 7,
   KEEP_WEEKLY = 28; // days

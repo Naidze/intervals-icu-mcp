@@ -206,22 +206,22 @@ store.set(
 
 // Imported after the env exists (modules read nothing at import time, but keep it obvious).
 const { default: worker } = await import("../src/index.js");
-const { generatePlan, parseGoalForm } = await import("../src/watts/plan.js");
-const { allSessions } = await import("../src/watts/planweeks.js");
-const { savePlan, loadPlan } = await import("../src/watts/sync.js");
-const { runDaily } = await import("../src/watts/daily.js");
-const { CONSENT_V } = await import("../src/watts/consent.js");
-const { chat } = await import("../src/watts/chat.js");
-const { categoriesFor, flatten, libraryFor, workoutById } = await import("../src/watts/workouts.js");
-const { EXERCISES } = await import("../src/watts/exercises.js");
-const { pwaResponse } = await import("../src/watts/pwa.js");
+const { generatePlan, parseGoalForm } = await import("../src/watts/plan/plan.js");
+const { allSessions } = await import("../src/watts/plan/planweeks.js");
+const { savePlan, loadPlan } = await import("../src/watts/plan/sync.js");
+const { runDaily } = await import("../src/watts/today/daily.js");
+const { CONSENT_V } = await import("../src/watts/account/consent.js");
+const { chat } = await import("../src/watts/coach/chat.js");
+const { categoriesFor, flatten, libraryFor, workoutById } = await import("../src/watts/workouts/workouts.js");
+const { EXERCISES } = await import("../src/watts/strength/exercises.js");
+const { pwaResponse } = await import("../src/watts/ui/pwa.js");
 const { sha256, plainDates } = await import("../src/util.js");
-const { toDraft, draftReply, withThr, dayName: photoDay } = await import("../src/watts/photo.js");
-const { draftCard } = await import("../src/watts/cards.js");
-const { loadBrain } = await import("../src/watts/brain.js");
-const { memNote } = await import("../src/watts/coachpage.js");
-const { GYM, cleanOwn, finishGym, gymAhead, gymItems, gymOn, putGym } = await import("../src/watts/gym.js");
-const { cleanLog, loadWeights, nextWeight, saveWeights, takesWeight } = await import("../src/watts/gymlog.js");
+const { toDraft, draftReply, withThr, dayName: photoDay } = await import("../src/watts/workouts/photo.js");
+const { draftCard } = await import("../src/watts/ui/cards.js");
+const { loadBrain } = await import("../src/watts/coach/brain.js");
+const { memNote } = await import("../src/watts/coach/coachpage.js");
+const { GYM, cleanOwn, finishGym, gymAhead, gymItems, gymOn, putGym } = await import("../src/watts/strength/gym.js");
+const { cleanLog, loadWeights, nextWeight, saveWeights, takesWeight } = await import("../src/watts/strength/gymlog.js");
 
 // ---------- the plan's ride history ----------
 const MISSED = new Set(); // filled after the plan exists: one ride the rider "didn't do"
@@ -1346,7 +1346,7 @@ if (DAILY) {
     ]),
   );
   // The suggested questions, answered by the real chat, each from this same state.
-  const { DAILY_SUGGESTIONS } = await import("../src/watts/coachpage.js");
+  const { DAILY_SUGGESTIONS } = await import("../src/watts/coach/coachpage.js");
   const before = new Map(store);
   for (const k of Object.keys(replies)) delete replies[k];
   for (const qq of DAILY_SUGGESTIONS) {

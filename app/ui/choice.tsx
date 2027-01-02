@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, View } from "react-native";
 import { useTheme } from "../theme";
 import { T } from "./parts";
 import { SportSign } from "./sign";
-import type { Sign } from "../../src/watts/apptypes";
+import type { Sign } from "../../src/watts/phone/apptypes";
 
 /** wide: across the screen. signs: a sport's sign before its name. */
 export function Choice<V extends string | number>({

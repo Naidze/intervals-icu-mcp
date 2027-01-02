@@ -1,4 +1,4 @@
-// "Your 2026": the year as a full-screen story, as the website's player (yearPage in src/watts/year.tsx, yearstory.ts).
+// "Your 2026": the year as a full-screen story, as the website's player (yearPage in src/watts/progress/year.tsx, yearstory.ts).
 // A tap goes on, on the left third back; a sideways swipe does the same, a swipe down closes it.
 import { type Href, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";

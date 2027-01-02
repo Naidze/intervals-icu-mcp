@@ -5,8 +5,8 @@
   "scripts": {
     "css": "node scripts/build-css.mjs && node scripts/build-figure.mjs && node scripts/build-skel.mjs",
     "typecheck": "npm run css && tsc -p .",
-    "test": "npm run css && tsc -p . && node test-imports.mjs && tsx test-readiness-v2.mjs && tsx test-db.mjs && tsx test-safety.mjs && tsx test-overlap.mjs && tsx test-requests.mjs && tsx test.mjs && tsx test-watts.mjs && tsx test-start.mjs && tsx test-app.mjs && tsx test-follow.mjs && tsx test-garmin.mjs && npm run test:d1",
-    "test:d1": "WATTS_D1=1 tsx test.mjs && WATTS_D1=1 tsx test-watts.mjs && WATTS_D1=1 tsx test-start.mjs",
+    "test": "npm run css && tsc -p . && node test/test-imports.mjs && tsx test/test-readiness-v2.mjs && tsx test/test-db.mjs && tsx test/test-safety.mjs && tsx test/test-overlap.mjs && tsx test/test-requests.mjs && tsx test/test.mjs && tsx test/test-watts.mjs && tsx test/test-start.mjs && tsx test/test-app.mjs && tsx test/test-follow.mjs && tsx test/test-garmin.mjs && npm run test:d1",
+    "test:d1": "WATTS_D1=1 tsx test/test.mjs && WATTS_D1=1 tsx test/test-watts.mjs && WATTS_D1=1 tsx test/test-start.mjs",
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
     "format": "prettier --write .",

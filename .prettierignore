@@ -6,7 +6,7 @@ app/sample*.json
 app/figure/boxes.json
 app/google-services.json
 src/watts/skel/shapes.json
-test-db-v1.json
+test/test-db-v1.json
 src/watts/figure/real/places.json
-src/watts/icons.ts
+src/watts/ui/icons.ts
 app/lib/drawn.js

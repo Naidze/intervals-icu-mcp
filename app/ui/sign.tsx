@@ -1,7 +1,7 @@
-// The small sign of a sport: the website's own drawings (src/watts/signs.ts).
+// The small sign of a sport: the website's own drawings (src/watts/strength/signs.ts).
 import { SvgXml } from "react-native-svg";
-import type { Sign } from "../../src/watts/apptypes";
-import { SIGNS } from "../../src/watts/signs";
+import type { Sign } from "../../src/watts/phone/apptypes";
+import { SIGNS } from "../../src/watts/strength/signs";
 
 export const SportSign = ({ s, color, size = 20 }: { s: Sign; color: string; size?: number }) =>
   s ? (

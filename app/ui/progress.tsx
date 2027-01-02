@@ -1,6 +1,6 @@
 // How far you are: a bar in pieces, and the words beside it.
 import { View } from "react-native";
-import type { Progress as Of } from "../../src/watts/apptypes";
+import type { Progress as Of } from "../../src/watts/phone/apptypes";
 import { useTheme } from "../theme";
 import { T } from "./parts";
 

@@ -1,4 +1,4 @@
-// Notifications on this phone: asking for them, the address the server sends to (src/watts/apns.ts, fcm.ts), and what a tap opens.
+// Notifications on this phone: asking for them, the address the server sends to (src/watts/messages/apns.ts, fcm.ts), and what a tap opens.
 import * as Notifications from "expo-notifications";
 import * as SecureStore from "expo-secure-store";
 import { useEffect } from "react";

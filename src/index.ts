@@ -1,5 +1,5 @@
 // Multi-user remote MCP server (Streamable HTTP, stateless JSON) for Intervals.icu.
-// Everyone adds https://watts-next.cc/mcp and signs in with Intervals.icu (OAuth, see src/oauth/); new members also give
+// Everyone adds https://watts-next.cc/mcp and signs in with Intervals.icu (OAuth, see src/connector/oauth/); new members also give
 // the invite code. Each member's Intervals.icu access is stored in Cloudflare KV. The old personal /mcp/<token> URLs
 // are retired: they answer 410 with how to switch.
 //
@@ -22,18 +22,18 @@ import { connectorRoute, onWattsHost, wattsRoute } from "./address.js";
 import { mcpLink } from "./bridge/mcp.js";
 import { wattsLink } from "./bridge/watts.js";
 import { BASE_PATH, MCP_BASE } from "./config.js";
-import { answerConnector } from "./connector.js";
+import { answerConnector } from "./connector/connector.js";
 import { migrate, upToDate } from "./db/migrate.js";
 import { readRows, tidy, wattsStore } from "./db/store.js";
 import { finishIntervalsSignIn } from "./intervals/oauth.js";
-import { liveAnswer, wantsLive } from "./watts/live.js";
+import { liveAnswer, wantsLive } from "./watts/ui/live.js";
 import { scheduledWatts } from "./watts/cron.js";
 import { handleWatts } from "./watts/index.js";
-import { finishWattsSignIn } from "./watts/signin.js";
+import { finishWattsSignIn } from "./watts/account/signin.js";
 import { privacyPage } from "./pages/privacy.js";
 import { termsPage } from "./pages/terms.js";
-import { WATCH_CRON, checkJobs, lateJobs, ran, report, watch } from "./watts/alerts.js";
-import { HOURLY_CRON } from "./watts/notify.js";
+import { WATCH_CRON, checkJobs, lateJobs, ran, report, watch } from "./watts/messages/alerts.js";
+import { HOURLY_CRON } from "./watts/messages/notify.js";
 import { backupStep } from "./db/backup.js";
 import { sorry } from "./sorry.js";
 import { video } from "./video.js";

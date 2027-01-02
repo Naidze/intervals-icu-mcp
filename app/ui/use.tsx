@@ -1,6 +1,6 @@
 // The bottom of a workout or session: a day, and what to do with it.
 import { useState } from "react";
-import type { Send, UseData } from "../../src/watts/apptypes";
+import type { Send, UseData } from "../../src/watts/phone/apptypes";
 import { DateField } from "./calendar";
 import { ActionRow, Heading, Section } from "./parts";
 

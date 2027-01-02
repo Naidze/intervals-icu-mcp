@@ -1,10 +1,10 @@
-// The plan: the goal, a bar for every week, this week, and the weeks to open (src/watts/plandata.ts).
+// The plan: the goal, a bar for every week, this week, and the weeks to open (src/watts/plan/plandata.ts).
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Svg, { Path } from "react-native-svg";
-import type { PlanData } from "../../../src/watts/apptypes";
+import type { PlanData } from "../../../src/watts/phone/apptypes";
 import { useGo } from "../../lib/go";
 import { usePlan } from "../../lib/plan";
 import { UNDER_BAR } from "../../lib/bar";

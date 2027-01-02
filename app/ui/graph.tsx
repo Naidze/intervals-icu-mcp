@@ -2,7 +2,7 @@
 // top once it's done.
 import { View } from "react-native";
 import Svg, { Defs, G, LinearGradient, Polygon, Polyline, Stop } from "react-native-svg";
-import type { GraphData, Tone } from "../../src/watts/apptypes";
+import type { GraphData, Tone } from "../../src/watts/phone/apptypes";
 import { tone, useTheme, zone } from "../theme";
 import { PAD, T } from "./parts";
 import { useWidth } from "./width";

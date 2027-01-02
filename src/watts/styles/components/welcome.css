@@ -158,7 +158,7 @@ body.welcome main {
   max-width: 380px;
   color: var(--ink);
 }
-/* The way to the connector's join page (src/pages/join.tsx has the same row back). */
+/* The way to the connector's join page (src/connector/pages/join.tsx has the same row back). */
 .w-other {
   display: flex;
   align-items: center;

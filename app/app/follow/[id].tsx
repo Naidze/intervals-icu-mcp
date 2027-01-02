@@ -1,4 +1,4 @@
-// A session set by set, with the 3D athlete, timers and weights: the website's follow-along (src/watts/gymfollow.tsx) as
+// A session set by set, with the 3D athlete, timers and weights: the website's follow-along (src/watts/strength/gymfollow.tsx) as
 // a screen. What comes when is lib/follow.ts. Where you are is kept on the phone, so a closed app loses nothing; the
 // server hears about it once, at the end.
 import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
@@ -18,7 +18,7 @@ import {
   type ViewInstance,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import type { FollowData } from "../../../src/watts/apptypes";
+import type { FollowData } from "../../../src/watts/phone/apptypes";
 import { Athlete, type Who } from "../../figure/Athlete";
 import { clock, follow, MAX_AGE, sameSession, type State } from "../../lib/follow";
 import { useKeyboard } from "../../lib/keyboard";

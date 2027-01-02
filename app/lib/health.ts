@@ -1,4 +1,4 @@
-// Apple Health on this iPhone: asking for it, and sending the nights (lib/nights.ts) to the server (src/watts/apple.ts), which
+// Apple Health on this iPhone: asking for it, and sending the nights (lib/nights.ts) to the server (src/watts/readiness/apple.ts), which
 // uses them where Garmin and Intervals.icu have nothing.
 import { requireOptionalNativeModule } from "expo";
 import { Platform } from "react-native";

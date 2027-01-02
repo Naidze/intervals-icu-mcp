@@ -1,7 +1,7 @@
-// The parts of a page the server describes (Block in src/watts/apptypes.ts), one under the other.
+// The parts of a page the server describes (Block in src/watts/phone/apptypes.ts), one under the other.
 import { useState } from "react";
 import { type LayoutChangeEvent, Pressable, View } from "react-native";
-import type { Block, MetricData, Send } from "../../src/watts/apptypes";
+import type { Block, MetricData, Send } from "../../src/watts/phone/apptypes";
 import { useGo } from "../lib/go";
 import { painted, useTheme } from "../theme";
 import { Chart } from "./chart";

@@ -1,4 +1,4 @@
-/* The sign-in page an app opens (src/oauth/authorize.tsx), after hero.css. */
+/* The sign-in page an app opens (src/connector/oauth/authorize.tsx), after hero.css. */
 body {
   background: #14513b;
 }

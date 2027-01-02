@@ -1,6 +1,6 @@
 // "Your 2026 is ready", on Today with a plan and without one.
 import { View } from "react-native";
-import type { Send, TodayData } from "../../src/watts/apptypes";
+import type { Send, TodayData } from "../../src/watts/phone/apptypes";
 import { useGo } from "../lib/go";
 import { useTheme } from "../theme";
 import { Button, Card, T } from "./parts";

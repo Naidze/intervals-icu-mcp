@@ -1,8 +1,8 @@
-// One ride or run of the library, as the website's page (workoutPage in src/watts/workoutpages.tsx).
+// One ride or run of the library, as the website's page (workoutPage in src/watts/workouts/workoutpages.tsx).
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useRef } from "react";
 import { ActivityIndicator, ScrollView, type ScrollViewInstance, View } from "react-native";
-import type { Send } from "../../../src/watts/apptypes";
+import type { Send } from "../../../src/watts/phone/apptypes";
 import { useWorkout } from "../../lib/library";
 import { useTheme } from "../../theme";
 import { HeroGraph } from "../../ui/graph";

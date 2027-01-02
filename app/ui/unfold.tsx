@@ -1,5 +1,5 @@
 // A section that opens off the screen goes to the top of it: opening one can close another above it and pull it up. One whose
-// name is still in view leaves the page where it is. The same rule as the website's (UP_JS in src/watts/layout.tsx).
+// name is still in view leaves the page where it is. The same rule as the website's (UP_JS in src/watts/ui/layout.tsx).
 import { createContext, type ReactNode, type RefObject, useContext, useEffect, useMemo, useRef } from "react";
 import type { ScrollViewInstance, ViewInstance } from "react-native";
 import { useReducedMotion } from "react-native-reanimated";

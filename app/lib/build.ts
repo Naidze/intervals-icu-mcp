@@ -1,5 +1,5 @@
-// The session builder's sums and words, as in the website's script (src/watts/gymbuild.ts).
-import type { BuildData, BuildDef, OwnItem } from "../../src/watts/apptypes";
+// The session builder's sums and words, as in the website's script (src/watts/strength/gymbuild.ts).
+import type { BuildData, BuildDef, OwnItem } from "../../src/watts/phone/apptypes";
 
 export type Move = BuildData["library"][number]["list"][number];
 /** A row of the list: an exercise with a name of its own, so that it stays the same one while it moves. */

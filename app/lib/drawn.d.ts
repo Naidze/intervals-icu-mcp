@@ -1,5 +1,5 @@
 // What drawn.js (made from the website's code) takes and gives.
-import type { AboutData, ShareCard, YearCard } from "../../src/watts/apptypes";
+import type { AboutData, ShareCard, YearCard } from "../../src/watts/phone/apptypes";
 export interface Drawable {
   width: number;
   height: number;

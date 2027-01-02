@@ -1,4 +1,4 @@
-// The way in: the top of the website's welcome page (src/watts/welcomepage.tsx), in its green, light or dark.
+// The way in: the top of the website's welcome page (src/watts/account/welcomepage.tsx), in its green, light or dark.
 import { useState } from "react";
 import { ActivityIndicator, Image, Linking, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";

@@ -1,6 +1,6 @@
 // The workout's steps, one line each; the ones that repeat together in a box with how often.
 import { View } from "react-native";
-import type { StepLine } from "../../src/watts/apptypes";
+import type { StepLine } from "../../src/watts/phone/apptypes";
 import { useTheme, zone } from "../theme";
 import { T } from "./parts";
 

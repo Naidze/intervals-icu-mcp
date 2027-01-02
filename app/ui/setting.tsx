@@ -1,8 +1,8 @@
-// What a setting opens to: the parts the server lists (Setting in src/watts/apptypes.ts), in the sizes of the website's Settings.
+// What a setting opens to: the parts the server lists (Setting in src/watts/phone/apptypes.ts), in the sizes of the website's Settings.
 import { useState } from "react";
 import { Alert, Image, Pressable, StyleSheet, TextInput, View } from "react-native";
 import { SvgXml } from "react-native-svg";
-import type { Field, Look, Send, Setting } from "../../src/watts/apptypes";
+import type { Field, Look, Send, Setting } from "../../src/watts/phone/apptypes";
 import { useGo } from "../lib/go";
 import { LEFT } from "../lib/signs";
 import { useTheme } from "../theme";

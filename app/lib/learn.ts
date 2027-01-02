@@ -1,8 +1,8 @@
 // The setup guide and the lessons, and the sums behind what there is to try in them: the same as in the website's scripts
-// (LEARN_JS in src/watts/learntry.tsx, PRACTICE_JS in practice.tsx).
+// (LEARN_JS in src/watts/learn/learntry.tsx, PRACTICE_JS in practice.tsx).
 import { useCallback, useEffect, useRef } from "react";
 import { AppState } from "react-native";
-import type { LearnData, LearnPart, SetupData } from "../../src/watts/apptypes";
+import type { LearnData, LearnPart, SetupData } from "../../src/watts/phone/apptypes";
 import sample from "../sample-learn.json";
 import { change, getLearn, getSetup } from "./api";
 import { useAsked } from "./plan";

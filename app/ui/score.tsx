@@ -2,7 +2,7 @@
 import { Fragment } from "react";
 import { View } from "react-native";
 import Svg, { Path } from "react-native-svg";
-import type { DebriefLines, Effect, WorkoutData } from "../../src/watts/apptypes";
+import type { DebriefLines, Effect, WorkoutData } from "../../src/watts/phone/apptypes";
 import { tone, useTheme, zone } from "../theme";
 import { Pin } from "./graph";
 import { T } from "./parts";

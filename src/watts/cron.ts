@@ -1,17 +1,17 @@
 // What runs without a visit: the morning updates, the late ones and the hourly work.
 
 import { type Env } from "../types.js";
-import { HOURLY_CRON, localHour, runAndTell, tellPending, tellWeek, weekDue } from "./notify.js";
+import { HOURLY_CRON, localHour, runAndTell, tellPending, tellWeek, weekDue } from "./messages/notify.js";
 import { addDays } from "../util.js";
-import { listRiders, riderEnv, riderRecord, withClaudeKey } from "./rider.js";
-import { athleteInfo, getOwner } from "./owner.js";
-import { mayUseData } from "./consent.js";
-import { MORNING, localDay } from "./visit.js";
-import { loadPlan } from "./sync.js";
-import { report } from "./alerts.js";
-import { loadPush } from "./push.js";
-import { mailDue, tellMail } from "./history.js";
-import { laterDue, morningDue, tellLater, tellMorning } from "./reminders.js";
+import { listRiders, riderEnv, riderRecord, withClaudeKey } from "./account/rider.js";
+import { athleteInfo, getOwner } from "./account/owner.js";
+import { mayUseData } from "./account/consent.js";
+import { MORNING, localDay } from "./today/visit.js";
+import { loadPlan } from "./plan/sync.js";
+import { report } from "./messages/alerts.js";
+import { loadPush } from "./messages/push.js";
+import { mailDue, tellMail } from "./garmin/history.js";
+import { laterDue, morningDue, tellLater, tellMorning } from "./messages/reminders.js";
 
 // The morning update of a plan comes with last night's data: the webhook (webhook.ts), the hourly check for messages
 // (below) or the rider opening Today. This one, every hour at :20, is for a day when none of them did: from 10 in the

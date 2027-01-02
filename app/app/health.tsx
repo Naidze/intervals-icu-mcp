@@ -1,7 +1,7 @@
-// Apple Health: what is read from it, connecting and turning it off (src/watts/apple.ts). Only on iPhones.
+// Apple Health: what is read from it, connecting and turning it off (src/watts/readiness/apple.ts). Only on iPhones.
 import { useState } from "react";
 import { ActivityIndicator, Linking, RefreshControl, ScrollView, View } from "react-native";
-import type { HealthData } from "../../src/watts/apptypes";
+import type { HealthData } from "../../src/watts/phone/apptypes";
 import { sendHealth, Trouble as Failed } from "../lib/api";
 import { changed } from "../lib/changes";
 import { CAN, connect, connected, forgetHealth } from "../lib/health";

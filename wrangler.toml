@@ -41,9 +41,9 @@ enabled = true
 [triggers]
 # The one at :20 updates the plan of riders for whom it's past 10 in the morning and nothing else did it yet: normally
 # last night's sleep data does, as it comes in (src/watts/webhook.ts).
-# The hourly one sends what goes by each rider's clock: the Sunday evening week review (src/watts/notify.ts) and the
-# reminders (src/watts/reminders.ts). When none is due it only reads a few records.
-# The one at :40 looks for errors to tell the owner about (src/watts/alerts.ts) and makes the daily backups
+# The hourly one sends what goes by each rider's clock: the Sunday evening week review (src/watts/messages/notify.ts) and the
+# reminders (src/watts/messages/reminders.ts). When none is due it only reads a few records.
+# The one at :40 looks for errors to tell the owner about (src/watts/messages/alerts.ts) and makes the daily backups
 # (src/db/backup.ts), a few riders each hour. The free plan allows 5 of these per account.
 crons = ["20 * * * *", "0 * * * *", "40 * * * *"]
 
@@ -88,14 +88,14 @@ entrypoint = "McpLink"
 binding = "USERS"
 id = "acf53130e469421785d01412cded9ef0"
 
-# Cloudflare Workers AI: the training coach's free models, Gemma 4 and Llama 4 Scout (src/watts/ai-config.ts).
+# Cloudflare Workers AI: the training coach's free models, Gemma 4 and Llama 4 Scout (src/watts/coach/ai-config.ts).
 # Uses the account's free daily Workers AI allowance; no key needed.
 # Optional secret CF_API_TOKEN (Account > Account Analytics > Read) and variable CF_ACCOUNT_ID: Watts Next Settings then
-# shows today's Workers AI use against the free allowance, read from Cloudflare's analytics (src/watts/aiusage.js).
+# shows today's Workers AI use against the free allowance, read from Cloudflare's analytics (src/watts/coach/aiusage.js).
 [ai]
 binding = "AI"
 
-# Watts Next's email to its owner when someone asks to join (src/watts/mail.tsx). The free plan only sends to addresses
+# Watts Next's email to its owner when someone asks to join (src/watts/messages/mail.tsx). The free plan only sends to addresses
 # confirmed in Cloudflare (Email Routing > Destination addresses); which one is the OWNER_EMAIL secret, not in this public
 # file. Previews don't get it. The email to riders goes through Resend: secret RESEND_API_KEY.
 [[send_email]]

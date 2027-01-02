@@ -1,8 +1,8 @@
-// What Today asks or tells beside the day itself (AppCard in src/watts/apptypes.ts): the next step of the setup guide, news, a
+// What Today asks or tells beside the day itself (AppCard in src/watts/phone/apptypes.ts): the next step of the setup guide, news, a
 // lesson, what a test found, the question of the day.
 import { useState } from "react";
 import { Pressable, View } from "react-native";
-import type { AppCard, Asks, CardAction, Send } from "../../src/watts/apptypes";
+import type { AppCard, Asks, CardAction, Send } from "../../src/watts/phone/apptypes";
 import { change } from "../lib/api";
 import { useGo } from "../lib/go";
 import { SAMPLE, useSession } from "../lib/session";

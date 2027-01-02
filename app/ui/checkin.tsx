@@ -1,7 +1,7 @@
 // How the rider slept and feels, and the numbers of the night beside it.
 import { useEffect, useState } from "react";
 import { Pressable, View } from "react-native";
-import type { Send, TodayData } from "../../src/watts/apptypes";
+import type { Send, TodayData } from "../../src/watts/phone/apptypes";
 import { useGo } from "../lib/go";
 import { painted, useTheme } from "../theme";
 import { Reasons } from "./blocks";

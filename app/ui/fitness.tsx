@@ -1,7 +1,7 @@
 // Fitness from today to the goal: the plan as it is (dashed) and with a change, the changed days shaded.
 import { View } from "react-native";
 import Svg, { Circle, Line, Polyline, Rect } from "react-native-svg";
-import type { SeasonData } from "../../src/watts/apptypes";
+import type { SeasonData } from "../../src/watts/phone/apptypes";
 import { useTheme, zone } from "../theme";
 import { T } from "./parts";
 import { useWidth } from "./width";

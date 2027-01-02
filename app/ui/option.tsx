@@ -1,8 +1,8 @@
 // What forms and settings are made of: one answer of a few, and text with links in it.
 import type { ReactNode } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { type Marked } from "../../src/watts/apptypes";
-import { marks } from "../../src/watts/marked";
+import { type Marked } from "../../src/watts/phone/apptypes";
+import { marks } from "../../src/watts/strength/marked";
 import { useGo } from "../lib/go";
 import { useTheme } from "../theme";
 import { T } from "./parts";

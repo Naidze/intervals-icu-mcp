@@ -1,6 +1,6 @@
 // Time in zones: a bar per zone, for power (or pace) and for heart rate.
 import { View } from "react-native";
-import type { TodayData } from "../../src/watts/apptypes";
+import type { TodayData } from "../../src/watts/phone/apptypes";
 import { useTheme, zone } from "../theme";
 import { T } from "./parts";
 

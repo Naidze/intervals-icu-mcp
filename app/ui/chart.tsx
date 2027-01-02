@@ -1,9 +1,9 @@
-// A graph the server worked out (ChartData in src/watts/apptypes.ts): boxes, lines and dots, the words around them, and what
+// A graph the server worked out (ChartData in src/watts/phone/apptypes.ts): boxes, lines and dots, the words around them, and what
 // a finger on it reads.
 import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import Svg, { Circle, Defs, G, Line, LinearGradient, Path, Polyline, Rect, Stop } from "react-native-svg";
-import type { ChartData } from "../../src/watts/apptypes";
+import type { ChartData } from "../../src/watts/phone/apptypes";
 import { painted, useTheme } from "../theme";
 import { PAD, T } from "./parts";
 import { Sideways } from "./sideways";

@@ -1,5 +1,5 @@
 // Every workout ahead, a month at a time: the plan's open their day, the others can be moved, changed or deleted here; as the
-// website's page (src/watts/calendarpage.tsx). m: the month to start on, "2027-02".
+// website's page (src/watts/plan/calendarpage.tsx). m: the month to start on, "2027-02".
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useRef, useState } from "react";
 import {
@@ -14,7 +14,7 @@ import {
   View,
   type ViewInstance,
 } from "react-native";
-import type { CalendarData, Send } from "../../src/watts/apptypes";
+import type { CalendarData, Send } from "../../src/watts/phone/apptypes";
 import { UNDER_BAR } from "../lib/bar";
 import { addDays, dayName } from "../lib/days";
 import { useGo } from "../lib/go";

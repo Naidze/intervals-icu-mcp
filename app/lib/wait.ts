@@ -1,6 +1,6 @@
 // The loading screen while the server works on a tap that takes long: over whatever screen is up (ui/busy.tsx, in _layout.tsx).
 import { useSyncExternalStore } from "react";
-import type { Send } from "../../src/watts/apptypes";
+import type { Send } from "../../src/watts/phone/apptypes";
 
 let lines: string[] = [],
   on = false;

@@ -1,9 +1,9 @@
-// A form of the website: a new plan, the usual week, this week only, strength days, daily suggestions (src/watts/formdata.ts).
+// A form of the website: a new plan, the usual week, this week only, strength days, daily suggestions (src/watts/plan/formdata.ts).
 import { type Href, useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
 import { ActivityIndicator, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import type { FormPage } from "../../../src/watts/apptypes";
+import type { FormPage } from "../../../src/watts/phone/apptypes";
 import { useForm } from "../../lib/form";
 import { tell } from "../../lib/told";
 import { PAGES, placeOf } from "../../lib/tabs";

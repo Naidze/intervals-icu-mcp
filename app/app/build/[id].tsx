@@ -1,10 +1,10 @@
 // Building a session of your own: a new one (id "new"), a copy of a library one, or changing yours; as the website's page
-// (buildPage in src/watts/gympages.tsx).
+// (buildPage in src/watts/strength/gympages.tsx).
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useMemo, useRef, useState } from "react";
 import { ActivityIndicator, ScrollView, type ScrollViewInstance, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import type { BuildData } from "../../../src/watts/apptypes";
+import type { BuildData } from "../../../src/watts/phone/apptypes";
 import { saveBuild, Trouble as Failed } from "../../lib/api";
 import { added, type Item, missing, total, typed } from "../../lib/build";
 import { changed } from "../../lib/changes";

@@ -1,4 +1,4 @@
-// Stored credentials, for both sides (connector members in src/users.ts, Watts Next accounts in src/watts/account.ts).
+// Stored credentials, for both sides (connector members in src/connector/users.ts, Watts Next accounts in src/watts/account/account.ts).
 //
 // A record holds an Intervals.icu credential: `accessToken` from "Connect Intervals.icu" (OAuth) and/or `apiKey` (a
 // pasted API key, only on members who joined before OAuth-only; signing in with Intervals.icu adds a token, which then

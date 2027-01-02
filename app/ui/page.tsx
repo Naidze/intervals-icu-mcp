@@ -1,7 +1,7 @@
-// A page of the rider's numbers: its top, then the blocks the server sent (src/watts/numbersdata.ts).
+// A page of the rider's numbers: its top, then the blocks the server sent (src/watts/readiness/numbersdata.ts).
 import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, RefreshControl, ScrollView, type ScrollViewInstance, View } from "react-native";
-import type { NoToday } from "../../src/watts/apptypes";
+import type { NoToday } from "../../src/watts/phone/apptypes";
 import { type PageName, usePage } from "../lib/pages";
 import { UNDER_BAR } from "../lib/bar";
 import { useTheme } from "../theme";

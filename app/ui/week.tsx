@@ -1,6 +1,6 @@
 // This week as seven bars, as tall as each day's load and in the colour of its main zone, on Today and the Plan tab.
 import { Pressable, View } from "react-native";
-import type { TodayData } from "../../src/watts/apptypes";
+import type { TodayData } from "../../src/watts/phone/apptypes";
 import { useTheme, zone } from "../theme";
 import { Heading, T } from "./parts";
 import { Badge } from "./score";

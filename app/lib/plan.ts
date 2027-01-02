@@ -16,7 +16,7 @@ import type {
   Send,
   SettingsData,
   TabsData,
-} from "../../src/watts/apptypes";
+} from "../../src/watts/phone/apptypes";
 import rest from "../sample-more.json";
 import sample from "../sample-plan.json";
 import {

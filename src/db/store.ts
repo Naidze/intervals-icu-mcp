@@ -156,7 +156,7 @@ export function wattsStore(kv: any, db: D1Database) {
       );
       return results.length;
     },
-    // Everything a rider other than the owner has (deleteRiderData, src/watts/rider.ts). `keys`: theirs in KV, the
+    // Everything a rider other than the owner has (deleteRiderData, src/watts/account/rider.ts). `keys`: theirs in KV, the
     // short-lived copies.
     async wipe(riderId: string, keys: string[]) {
       const own = TABLE_NAMES.filter((t) => t !== "accounts" && (TABLES[t] as readonly string[]).includes("rider_id"));
@@ -165,7 +165,7 @@ export function wattsStore(kv: any, db: D1Database) {
       );
       await Promise.all(keys.map((k) => kv.delete(k)));
     },
-    // One rider's activity_data of some kinds (src/watts/garminlink.ts). rider: "owner" for the owner.
+    // One rider's activity_data of some kinds (src/watts/garmin/garminlink.ts). rider: "owner" for the owner.
     async dropKinds(rider: string, kinds: string[]) {
       used++;
       await withTables(db, () =>

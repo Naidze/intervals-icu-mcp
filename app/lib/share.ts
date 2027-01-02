@@ -1,6 +1,6 @@
 // What can be shared (a done session, a year) and the session builder's start: each asked for once, when its screen opens.
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { BuildData, NoToday, ShareData, YearData, YearsData } from "../../src/watts/apptypes";
+import type { BuildData, NoToday, ShareData, YearData, YearsData } from "../../src/watts/phone/apptypes";
 import sample from "../sample-share.json";
 import { getBuild, getShare, getYear, getYears, Trouble } from "./api";
 import { changed } from "./changes";

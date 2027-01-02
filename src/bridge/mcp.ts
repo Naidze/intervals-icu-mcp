@@ -2,9 +2,9 @@
 
 import { credOf } from "../credentials.js";
 import { garminPast } from "../garmin/past.js";
-import { handleRpc } from "../mcprpc.js";
+import { handleRpc } from "../connector/mcprpc.js";
 import type { Env } from "../types.js";
-import { findMember, garminNow, saveMemberToken, takeGarminKey } from "../users.js";
+import { findMember, garminNow, saveMemberToken, takeGarminKey } from "../connector/users.js";
 import type { McpLink } from "./links.js";
 
 export const mcpLink = (env: Env): McpLink => ({

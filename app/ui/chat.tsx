@@ -2,7 +2,7 @@
 import { useRouter } from "expo-router";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Animated, Image, Pressable, ScrollView, StyleSheet, View } from "react-native";
-import type { ChatLine, ChatMessage, DraftData, WorkoutOption } from "../../src/watts/apptypes";
+import type { ChatLine, ChatMessage, DraftData, WorkoutOption } from "../../src/watts/phone/apptypes";
 import { useTheme } from "../theme";
 import { Graph } from "./graph";
 import { Button, T } from "./parts";

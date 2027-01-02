@@ -8,19 +8,19 @@
 // client secret and that string to the Worker as INTERVALS_CLIENT_ID, INTERVALS_CLIENT_SECRET and INTERVALS_WEBHOOK_SECRET, then press
 // "Connect" in Settings so your account authorises the app (webhooks are only sent for athletes who did).
 
-import { report } from "./alerts.js";
+import { report } from "./messages/alerts.js";
 import { athleteKey, finishIntervalsSignIn, startIntervalsSignIn } from "../intervals/oauth.js";
 import { timingSafeEqual } from "../util.js";
-import { tokenRenewed } from "./account.js";
-import { athleteInfo, getOwner } from "./owner.js";
-import { listRiders, riderEnv, riderRecord, withClaudeKey } from "./rider.js";
-import { mayUseData } from "./consent.js";
-import { runAndTell } from "./notify.js";
-import { checkRides } from "./daily.js";
-import { loadPush } from "./push.js";
-import { sessionAt } from "./manage.js";
-import { tellAfter, tellNight } from "./reminders.js";
-import { loadPlan } from "./sync.js";
+import { tokenRenewed } from "./account/account.js";
+import { athleteInfo, getOwner } from "./account/owner.js";
+import { listRiders, riderEnv, riderRecord, withClaudeKey } from "./account/rider.js";
+import { mayUseData } from "./account/consent.js";
+import { runAndTell } from "./messages/notify.js";
+import { checkRides } from "./today/daily.js";
+import { loadPush } from "./messages/push.js";
+import { sessionAt } from "./plan/manage.js";
+import { tellAfter, tellNight } from "./messages/reminders.js";
+import { loadPlan } from "./plan/sync.js";
 import type { Day, Env } from "../types.js";
 
 const ACTIVITY_EVENTS = new Set(["ACTIVITY_UPLOADED", "ACTIVITY_ANALYZED", "ACTIVITY_UPDATED"]);

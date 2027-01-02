@@ -1,9 +1,9 @@
-// The lessons, with something to try and a few questions in each, then practice; as the website's page (src/watts/learn.tsx).
+// The lessons, with something to try and a few questions in each, then practice; as the website's page (src/watts/learn/learn.tsx).
 // part: the lesson to open, "zones".
 import { useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, ScrollView, type ScrollViewInstance, View, type ViewInstance } from "react-native";
-import type { LearnData } from "../../src/watts/apptypes";
+import type { LearnData } from "../../src/watts/phone/apptypes";
 import { useLearn } from "../lib/learn";
 import { UNDER_BAR } from "../lib/bar";
 import { useTheme } from "../theme";

@@ -1,4 +1,4 @@
-// The past years, as the website's page (pastYearsPage in src/watts/year.tsx).
+// The past years, as the website's page (pastYearsPage in src/watts/progress/year.tsx).
 import { ActivityIndicator, ScrollView, View } from "react-native";
 import { useGo } from "../lib/go";
 import { useYears } from "../lib/share";

@@ -1,4 +1,4 @@
-// Everything the app asks the server (src/watts/api.ts).
+// Everything the app asks the server (src/watts/phone/api.ts).
 import { Platform } from "react-native";
 import type {
   AboutData,
@@ -30,7 +30,7 @@ import type {
   WorkoutPageData,
   YearData,
   YearsData,
-} from "../../src/watts/apptypes";
+} from "../../src/watts/phone/apptypes";
 import type { Night } from "./nights";
 import { setLook } from "./look";
 import { setTabs } from "./tabs";

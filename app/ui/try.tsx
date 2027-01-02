@@ -1,9 +1,9 @@
-// What a lesson holds (LearnPart in src/watts/apptypes.ts): sentences, something to try, questions; in the sizes of the
+// What a lesson holds (LearnPart in src/watts/phone/apptypes.ts): sentences, something to try, questions; in the sizes of the
 // website's Learn page (styles/components/learn.css).
 import { type ReactNode, useRef, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import Svg, { Circle, Line as Rule, Path } from "react-native-svg";
-import type { LearnPart, LearnZone } from "../../src/watts/apptypes";
+import type { LearnPart, LearnZone } from "../../src/watts/phone/apptypes";
 import { goodWeek, hours, pace, ranges, restWeek, tss, type Verdict } from "../lib/learn";
 import { useTheme, zone } from "../theme";
 import { Line } from "./option";

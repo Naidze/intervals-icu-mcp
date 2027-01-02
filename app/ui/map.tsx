@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { View } from "react-native";
 import { useReducedMotion } from "react-native-reanimated";
 import Svg, { Defs, RadialGradient, Rect, Stop } from "react-native-svg";
-import type { AboutData, Paint } from "../../src/watts/apptypes";
+import type { AboutData, Paint } from "../../src/watts/phone/apptypes";
 import { kgMap, type MapNode } from "../lib/drawn";
 import { painted, useTheme } from "../theme";
 import { Drawing } from "./drawing";

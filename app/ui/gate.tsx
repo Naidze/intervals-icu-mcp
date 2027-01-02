@@ -1,9 +1,9 @@
 // A new rider's way in, on Today: what to agree to, then that they're on the list; as the website's two pages
-// (src/watts/consent.tsx, waitingPage). The words come from the server (src/watts/gate.ts).
+// (src/watts/account/consent.tsx, waitingPage). The words come from the server (src/watts/account/gate.ts).
 import { useState } from "react";
 import { Alert, Image, Pressable, StyleSheet, TextInput, View } from "react-native";
 import Svg, { Defs, LinearGradient, Path, Rect, Stop } from "react-native-svg";
-import type { Gate as Data } from "../../src/watts/apptypes";
+import type { Gate as Data } from "../../src/watts/phone/apptypes";
 import { sendGate, Trouble } from "../lib/api";
 import { useGo } from "../lib/go";
 import { NOT_SAMPLE } from "../lib/plan";

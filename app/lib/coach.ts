@@ -2,7 +2,7 @@
 // worked out to the end on the server, so when the connection drops (or the app was left) the app asks for the answer afterwards.
 import * as Crypto from "expo-crypto";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { ChatData, ChatMessage } from "../../src/watts/apptypes";
+import type { ChatData, ChatMessage } from "../../src/watts/phone/apptypes";
 import sample from "../sample-coach.json";
 import { answered, askCoach, change, getCoach, type Message, Trouble } from "./api";
 import { changed } from "./changes";
