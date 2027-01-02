@@ -44,6 +44,7 @@ export default function Calendar({
   const [turned, setTurned] = useState(m),
     [open, setOpen] = useState(""),
     [picked, setPicked] = useState<Item | null>(null), // tapped: what to do with it?
+    [all, setAll] = useState(false), // more than the first few of the list
     [moving, setMoving] = useState<Item | null>(null), // its new day is tapped next
     [pulled, setPulled] = useState(false),
     scroll = useRef<ScrollViewInstance>(null),
@@ -54,10 +55,16 @@ export default function Calendar({
     there = !!d && !!month && (month >= d.today.slice(0, 7) || month === d.month); // an earlier month comes by itself
   const turnTo = (to: string) => {
     setTurned(to);
+    setAll(false);
     turn(to);
   };
+  // The list under the month: those of the weeks on screen.
+  const span = month ? gridOf(month) : ["", ""],
+    list = d?.list.filter((w) => w.date >= span[0] && w.date <= span[1]) || [],
+    listed = !!d?.heading && span[1] >= d.today;
   // Tapped in the month: on to its row, opened.
   const show = (id: string) => {
+    if (d && list.findIndex((w) => w.id === id) >= d.few) setAll(true);
     setOpen(id);
     setTimeout(() => {
       if (page.current)
@@ -136,13 +143,13 @@ export default function Calendar({
                 <T kind="small" style={{ marginTop: 8 }}>
                   {d.hint}
                 </T>
-                {d.heading ? <Heading>{d.heading}</Heading> : null}
-                {d.empty ? (
+                {listed ? <Heading>{d.heading}</Heading> : null}
+                {listed && !list.length ? (
                   <T kind="note" style={{ marginBottom: 12 }}>
                     {d.empty}
                   </T>
                 ) : null}
-                {d.list.map((w) => (
+                {(all ? list : list.slice(0, d.few)).map((w) => (
                   <View
                     key={w.id}
                     ref={(v) => {
@@ -160,6 +167,19 @@ export default function Calendar({
                     />
                   </View>
                 ))}
+                {!all && list.length > d.few ? (
+                  <Section>
+                    <Pressable
+                      onPress={() => setAll(true)}
+                      accessibilityRole="button"
+                      style={({ pressed }) => pressed && { opacity: 0.6 }}
+                    >
+                      <T kind="strong" color={t.accent}>
+                        Show {list.length - d.few} more
+                      </T>
+                    </Pressable>
+                  </Section>
+                ) : null}
                 <ActionRow title={d.add.title} text={d.add.text} button={d.add.button} onPress={() => go(d.add.open)} />
               </View>
             ) : data ? (
@@ -201,6 +221,13 @@ export default function Calendar({
   );
 }
 
+/** The whole weeks a month is drawn with: the first day and the last. */
+const gridOf = (month: string) => {
+  const day = (d: string) => (new Date(d + "T12:00:00Z").getUTCDay() + 6) % 7, // 0 = Monday
+    end = addDays(next(month, 1) + "-01", -1);
+  return [addDays(month + "-01", -day(month + "-01")), addDays(end, 6 - day(end))];
+};
+
 /** The plan's are quiet, the others stand out in green. */
 const useChip = (own?: boolean, past = false) => {
   const t = useTheme();
@@ -230,12 +257,9 @@ interface MonthProps {
 }
 function Month({ d, month, there, turn, moving, onDay, onItem }: MonthProps) {
   const t = useTheme(),
-    start = month + "-01",
-    gap = (new Date(start + "T12:00:00Z").getUTCDay() + 6) % 7,
-    end = addDays(next(month, 1) + "-01", -1);
-  const weeks = Array.from({ length: Math.ceil((gap + Number(end.slice(8))) / 7) }, (_, i) =>
-    addDays(start, i * 7 - gap),
-  );
+    [start, end] = gridOf(month),
+    weeks: string[] = [];
+  for (let w = start; w <= end; w = addDays(w, 7)) weeks.push(w);
   const arrow = (by: number, sign: string, name: string) => {
     const to = next(month, by);
     return (

@@ -335,8 +335,9 @@ const libraryOf = (plan: Plan | null) => `/workouts?${plan && isRunGoal(plan.goa
 const headingOf = (plan: unknown) => (plan ? "Not in your plan" : "Scheduled workouts");
 const emptyOf = (plan: unknown) =>
   plan
-    ? "Nothing else is scheduled. Workouts you add to the calendar without putting them on your plan show here."
-    : "Nothing is scheduled yet.";
+    ? "Nothing else this month. Workouts you add to the calendar without putting them on your plan show here."
+    : "Nothing is scheduled this month.";
+const FEW = 5; // of them show, the rest behind a tap
 const ADD = {
   title: "Add a workout",
   text: "Pick one from the library and send it to your calendar.",
@@ -390,7 +391,8 @@ export async function calendarData(ctx: any, today: Day, asked: unknown, message
     hint: HINT.add,
     library: libraryOf(plan),
     ...(plan ? { legend: { plan: "In your plan", own: "Not in your plan" } } : {}),
-    ...(got ? { heading: headingOf(plan), ...(ahead.length ? {} : { empty: emptyOf(plan) }) } : { trouble: DOWN }),
+    ...(got ? { heading: headingOf(plan), empty: emptyOf(plan) } : { trouble: DOWN }),
+    few: FEW,
     list: ahead.map((e: any) => ({
       id: String(e.id),
       date: dayOf(e),
@@ -415,6 +417,20 @@ export async function calendarPage(ctx: any, today: Day): Promise<Response> {
   const ok = MSG[url.searchParams.get("ok")],
     err = ERR[url.searchParams.get("err")],
     at = url.searchParams.get("at");
+  // Those of the weeks on screen: a year of them would be a long list.
+  const [from, to] = gridOf(m),
+    list = ahead.filter((e: any) => dayOf(e) >= from && dayOf(e) <= to);
+  const rows = (some: any[]) =>
+    some.map((e: any) => (
+      <EditRow
+        e={e}
+        base={base}
+        m={m}
+        today={today}
+        ours={String(env.INTERVALS_CLIENT_ID || "")}
+        open={!!err && at === String(e.id)}
+      />
+    ));
   return wattsPage(
     base,
     "Calendar",
@@ -444,20 +460,17 @@ export async function calendarPage(ctx: any, today: Day): Promise<Response> {
         <input type="hidden" name="date" />
       </form>
       <script dangerouslySetInnerHTML={{ __html: DRAG_JS }} />
-      {got ? (
+      {got && to >= today ? (
         <>
           <h2>{headingOf(plan)}</h2>
-          {ahead.length ? null : <p class="note">{emptyOf(plan)}</p>}
-          {ahead.map((e: any) => (
-            <EditRow
-              e={e}
-              base={base}
-              m={m}
-              today={today}
-              ours={String(env.INTERVALS_CLIENT_ID || "")}
-              open={!!err && at === String(e.id)}
-            />
-          ))}
+          {list.length ? null : <p class="note">{emptyOf(plan)}</p>}
+          {rows(list.slice(0, FEW))}
+          {list.length > FEW ? (
+            <details class="calmore" open={!!err && list.slice(FEW).some((e: any) => at === String(e.id))}>
+              <summary>Show {list.length - FEW} more</summary>
+              {rows(list.slice(FEW))}
+            </details>
+          ) : null}
         </>
       ) : null}
       <ActRow title={ADD.title} sub={ADD.text} button={ADD.button} label="Browse workouts" href={base + ADD.open} />

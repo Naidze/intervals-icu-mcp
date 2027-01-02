@@ -18974,7 +18974,8 @@ const testEnv = env;
       html.includes('href="/day/2027-01-07"') &&
         html.includes('href="#w20"') &&
         html.includes('id="w20"') &&
-        html.includes('id="w21"') &&
+        !html.includes('id="w21"') &&
+        (await page("?m=2027-02")).includes('id="w21"') &&
         !html.includes('id="w1"'),
       "calendar: the plan's open their day, the others can be edited, in any month",
     );
@@ -18983,7 +18984,7 @@ const testEnv = env;
         !html.includes('id="w23"') &&
         !html.includes("W24") &&
         html.includes("Easy &lt;spin&gt;") &&
-        html.includes("from another app"),
+        (await page("?m=2027-02")).includes("from another app"),
       "calendar: past and done ones aren't listed, nor notes",
     );
     assert(
@@ -19069,6 +19070,14 @@ const testEnv = env;
         html.includes('data-move="20"') &&
         !html.includes('data-move="2027-01-04"'),
       "calendar: a day from today on takes a workout, and what's ahead can be dragged",
+    );
+    evs.push(...[11, 12, 13, 14, 15, 16].map((i) => ev(100 + i, "2027-01-" + i)));
+    html = await page();
+    assert(
+      /Show \d+ more<\/summary>/.test(html) &&
+        html.indexOf('id="w116"') > html.indexOf('class="calmore"') &&
+        !(await page("?m=2026-11")).includes("Not in your plan</h2>"),
+      "calendar: a long list shows its first few, and a past month none",
     );
     // Moving: one outside the plan, then the plan's own.
     sent.length = 0;

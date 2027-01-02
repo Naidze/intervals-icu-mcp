@@ -932,10 +932,12 @@ export interface CalendarData {
   library: string;
   legend?: { plan: string; own: string };
   heading?: string;
+  /** When the month on screen has none of the list. */
   empty?: string;
   /** Intervals.icu didn't answer. */
   trouble?: string;
-  /** What can be changed. locked: why this one can't. */
+  /** What can be changed, a year of it: the app shows the month on screen's, the first `few` until asked for more. locked: why this one can't. */
+  few: number;
   list: { id: string; date: string; sign: Sign; name: string; sub: string; text: string; locked?: string }[];
   /** Under the steps: how they're written. */
   steps: string;

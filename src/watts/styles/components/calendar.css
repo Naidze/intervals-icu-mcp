@@ -233,6 +233,18 @@
     display: inline;
   }
 }
+.calmore > summary {
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+  font-weight: 600;
+  color: var(--accent);
+  list-style: none;
+  cursor: pointer;
+}
+.calmore > summary::-webkit-details-marker,
+.calmore[open] > summary {
+  display: none;
+}
 .caledit .row {
   margin-bottom: 14px;
 }
