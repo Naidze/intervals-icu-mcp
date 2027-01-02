@@ -195,7 +195,7 @@ function Races({ list, ready }: { list: RaceTime[]; ready: boolean }) {
 
 const everyText = (n: number) => (n === 2 ? "Every two or three weeks" : "About once a month");
 
-const DONE_DAYS = 7; // a finished one is shown this long
+const DONE_DAYS = 7; // the last finished one is still shown this long, once there is nothing left to train
 interface Swap { day: string; name: string; was: string; completion?: string; path: string }
 /** The card about the plan: what trains the weak spot, or could. note: under the list. */
 export interface FocusPart { title: string; lead: string; swaps: Swap[]; note: string; forms: { id: string; text: string; button: string }[]; link: { text: string; button: string; path: string } | null }
@@ -210,8 +210,9 @@ export function focusPart(plan: Plan | null, p: ProfileBase | null, today: Day, 
     const done = sessions.filter((s) => s.status === "done" && s.date <= today).sort((a, b) => b.date.localeCompare(a.date));
     const next = sessions.filter((s) => s.status === "planned" && s.date >= today).slice(0, 3).map((s) => ({ date: s.date, from: s.focus.from, to: s.workoutId }));
     const swaps = next.map(swap((c) => `/day/${c.date}`));
-    const latest = done[0];
-    if (latest && latest.date > addDays(today, -DONE_DAYS)) swaps.unshift({
+    // A finished one stays while this is still a weak spot with more of its sessions to come.
+    const latest = done[0], tone = p?.ready ? p.abilities.find((a) => a.id === on.id)?.tone : "weak";
+    if (latest && ((next.length && tone === "weak") || latest.date > addDays(today, -DONE_DAYS))) swaps.unshift({
       day: dShort(latest.date), name: workoutById(latest.workoutId)?.name || "", path: `/day/${latest.date}`, was: "",
       completion: done.length === 1 ? `✓ Completed for ${on.name.toLowerCase()}` : `✓ Latest of ${done.length} completed for ${on.name.toLowerCase()}`,
     });

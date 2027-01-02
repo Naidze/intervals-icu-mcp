@@ -3,6 +3,7 @@
 `app/tools/testflight.sh` sends "Next" to TestFlight with the build ("What to Test"). After that, "Next" gets the build's number here.
 
 ## Next
+- Power bests ("Best 5 minutes since October") get a trophy row after a ride, on extra rides too.
 - Readiness: sleep debt has a graph of the last three weeks, and says whether you're catching up or building it up.
 - Settings: pick how much sleep you need from a list, no typing.
 - The 3D athlete switches to another exercise at once, and is there right away on the next page.
