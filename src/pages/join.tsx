@@ -125,8 +125,21 @@ export function joinForm(base: string, error = "", env: Partial<Env> = {}) {
   );
 }
 
-const COPY_JS = `(function(){var b=document.getElementById('copy');if(!navigator.clipboard)return;b.hidden=false;
-b.addEventListener('click',function(){navigator.clipboard.writeText(document.querySelector('.addr .url').textContent).then(function(){b.textContent='Copied';setTimeout(function(){b.textContent='Copy';},2000);});});})();`;
+const COPY_JS = `
+(function () {
+  var b = document.getElementById("copy");
+  if (!navigator.clipboard) return;
+  b.hidden = false;
+  b.addEventListener("click", function () {
+    navigator.clipboard.writeText(document.querySelector(".addr .url").textContent).then(function () {
+      b.textContent = "Copied";
+      setTimeout(function () {
+        b.textContent = "Copy";
+      }, 2000);
+    });
+  });
+})();
+`;
 
 // The "You're in" page: the one connector URL everyone uses, and how to add it.
 export function connectorPage(

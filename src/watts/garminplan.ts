@@ -12,7 +12,8 @@ export const KEEP_DAYS = 60;
  *  figures go. before: only what's older than that day. */
 export function withoutSent(plan: Plan | null, before?: Day): Plan | undefined {
   if (!plan) return undefined;
-  const p: Plan = structuredClone(plan), old = (d: Day) => !before || d < before;
+  const p: Plan = structuredClone(plan),
+    old = (d: Day) => !before || d < before;
   const gone = new Set<string>();
   let n = 0;
   for (const s of (p.weeks || []).flatMap((w) => w.sessions || [])) {
@@ -30,7 +31,7 @@ export function withoutSent(plan: Plan | null, before?: Day): Plan | undefined {
     else delete p.extras![d];
   }
   for (const days of [p.lifts, p.runs] as (Record<Day, any> | undefined)[]) {
-    for (const [d, x] of Object.entries(days || {})) if (x?.sent && old(d)) delete days![d], n++;
+    for (const [d, x] of Object.entries(days || {})) if (x?.sent && old(d)) (delete days![d], n++);
   }
   // The rider's choices about those activities.
   for (const days of [p.picked, p.liftMain] as (Record<Day, any> | undefined)[]) {

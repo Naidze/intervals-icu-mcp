@@ -40,7 +40,11 @@ async function load(name: string) {
   return new File(asset.localUri).bytes();
 }
 const own = (b: Uint8Array) => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer;
-const open = async (name: string): Promise<ImageBitmap> => (RNWebGPU.createImageBitmap as any)(own(await load(name)), { premultiplyAlpha: "none", colorSpaceConversion: "none" });
+const open = async (name: string): Promise<ImageBitmap> =>
+  (RNWebGPU.createImageBitmap as any)(own(await load(name)), {
+    premultiplyAlpha: "none",
+    colorSpaceConversion: "none",
+  });
 
 /** How the athlete's code reads its files (`gear` in src/watts/figure/real/web.js). `device`: the graphics chip. */
 export const filesFor = (device: GPUDevice) => ({
@@ -54,8 +58,14 @@ export const filesFor = (device: GPUDevice) => ({
 
   // The phone unpacks a picture onto the graphics chip; its dots are read back from there.
   async pixels(name: string) {
-    const from = await open(name), n = from.width, row = Math.ceil((n * 4) / 256) * 256;
-    const texture = device.createTexture({ size: [n, n], format: "rgba8unorm", usage: GPUTextureUsage.COPY_DST | GPUTextureUsage.COPY_SRC | GPUTextureUsage.RENDER_ATTACHMENT });
+    const from = await open(name),
+      n = from.width,
+      row = Math.ceil((n * 4) / 256) * 256;
+    const texture = device.createTexture({
+      size: [n, n],
+      format: "rgba8unorm",
+      usage: GPUTextureUsage.COPY_DST | GPUTextureUsage.COPY_SRC | GPUTextureUsage.RENDER_ATTACHMENT,
+    });
     const buffer = device.createBuffer({ size: row * n, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
     device.queue.copyExternalImageToTexture({ source: from }, { texture }, [n, n]);
     const todo = device.createCommandEncoder();

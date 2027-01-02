@@ -23,12 +23,15 @@ const dayOf = (e: any): Day => String(e.start_date_local || "").slice(0, 10);
 /** Whether a calendar workout is one the plan put there and looks after. One of ours the plan has let go of isn't. */
 export function isPlans(plan: Plan | null, e: any): boolean {
   if (!plan) return false;
-  const date = dayOf(e), sessions = allSessions(plan).filter((s) => s.status !== "skipped");
+  const date = dayOf(e),
+    sessions = allSessions(plan).filter((s) => s.status !== "skipped");
   if (sessions.some((s) => s.eventId != null && String(s.eventId) === String(e.id))) return true;
-  if (Object.values(plan.gym || {}).some((l: any) => l.some((x: any) => x.ev != null && String(x.ev) === String(e.id)))) return true;
+  if (Object.values(plan.gym || {}).some((l: any) => l.some((x: any) => x.ev != null && String(x.ev) === String(e.id))))
+    return true;
   // Waiting to be deleted by the next sync.
   if ((plan.pendingDeletes || []).some((id: any) => String(id) === String(e.id))) return true;
-  const [, kind, on] = String(e.external_id || "").match(/^(?:watts|train)-(plan|gym|mobility|physio)-(\d{4}-\d{2}-\d{2})$/) || [];
+  const [, kind, on] =
+    String(e.external_id || "").match(/^(?:watts|train)-(plan|gym|mobility|physio)-(\d{4}-\d{2}-\d{2})$/) || [];
   if (!kind || on !== date) return false;
   // Sent, but its id isn't known here. With another id known, this one is a leftover.
   if (kind === "plan") return sessions.some((s) => s.date === date && s.eventId == null);
@@ -37,7 +40,13 @@ export function isPlans(plan: Plan | null, e: any): boolean {
 
 const signFor = (e: any): SportSign | null => {
   const t = String(e.type || "");
-  return /run/i.test(t) ? "run" : /ride|cycling/i.test(t) ? "ride" : t === "WeightTraining" ? "strength" : signOf({ type: t, name: e.name });
+  return /run/i.test(t)
+    ? "run"
+    : /ride|cycling/i.test(t)
+      ? "ride"
+      : t === "WeightTraining"
+        ? "strength"
+        : signOf({ type: t, name: e.name });
 };
 const nameOf = (e: any) => String(e.name || "Workout");
 
@@ -65,12 +74,14 @@ const monthAdd = (m: string, n: number) => {
   return d.toISOString().slice(0, 7);
 };
 const cleanMonth = (m: unknown, today: Day) => {
-  const now = today.slice(0, 7), s = String(m || "");
+  const now = today.slice(0, 7),
+    s = String(m || "");
   return /^\d{4}-(0[1-9]|1[0-2])$/.test(s) && s >= now && s <= monthAdd(now, MONTHS - 1) ? s : now;
 };
 
 function Month({ m, items, today, base }: { m: string; items: Item[]; today: Day; base: string }) {
-  const first = m + "-01", last = addDays(monthAdd(m, 1) + "-01", -1);
+  const first = m + "-01",
+    last = addDays(monthAdd(m, 1) + "-01", -1);
   const start = addDays(first, -((new Date(first + "T12:00:00Z").getUTCDay() + 6) % 7));
   const days: Day[] = [];
   for (let d = start; d <= last || days.length % 7; d = addDays(d, 1)) days.push(d);
@@ -109,7 +120,12 @@ function Month({ m, items, today, base }: { m: string; items: Item[]; today: Day
                 );
                 const label = `${dayLabel(d)}: ${x.name}${x.own ? ", not in your plan" : ""}`;
                 return x.id || !x.own ? (
-                  <a class={x.own ? "own" : undefined} href={x.id ? `#w${x.id}` : `${base}/day/${d}`} aria-label={label} title={x.name}>
+                  <a
+                    class={x.own ? "own" : undefined}
+                    href={x.id ? `#w${x.id}` : `${base}/day/${d}`}
+                    aria-label={label}
+                    title={x.name}
+                  >
                     {inside}
                   </a>
                 ) : (
@@ -131,16 +147,55 @@ const SURE = "return this.dataset.armed?true:(this.dataset.armed=1,this.textCont
 
 /** The line under a workout's name. */
 const subOf = (e: any, ours: string) => {
-  const from = e.oauth_client_id != null && String(e.oauth_client_id) !== ours && !/^(watts|train)-/.test(String(e.external_id || "")) ? "from another app" : "";
-  return [dayLabel(dayOf(e)), e.moving_time ? hm(e.moving_time) : "", e.icu_training_load ? `${Math.round(e.icu_training_load)} TSS` : "", from].filter(Boolean).join(" · ");
+  const from =
+    e.oauth_client_id != null &&
+    String(e.oauth_client_id) !== ours &&
+    !/^(watts|train)-/.test(String(e.external_id || ""))
+      ? "from another app"
+      : "";
+  return [
+    dayLabel(dayOf(e)),
+    e.moving_time ? hm(e.moving_time) : "",
+    e.icu_training_load ? `${Math.round(e.icu_training_load)} TSS` : "",
+    from,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 };
 const LOCKED = "Your coach put this one on your calendar and keeps it locked.";
-const STEPS = "A line starting with “-” is a step, like “- 10m 65%”. Change the time or the number to change the workout.";
+const STEPS =
+  "A line starting with “-” is a step, like “- 10m 65%”. Change the time or the number to change the workout.";
 
-function EditRow({ e, base, m, today, ours, open }: { e: any; base: string; m: string; today: Day; ours: string; open: boolean }) {
-  const id = String(e.id), date = dayOf(e);
+function EditRow({
+  e,
+  base,
+  m,
+  today,
+  ours,
+  open,
+}: {
+  e: any;
+  base: string;
+  m: string;
+  today: Day;
+  ours: string;
+  open: boolean;
+}) {
+  const id = String(e.id),
+    date = dayOf(e);
   return (
-    <OpenRow id={"w" + id} title={<><SportIcon s={signFor(e)} />{nameOf(e)}</>} sub={subOf(e, ours)} button="Edit" open={open}>
+    <OpenRow
+      id={"w" + id}
+      title={
+        <>
+          <SportIcon s={signFor(e)} />
+          {nameOf(e)}
+        </>
+      }
+      sub={subOf(e, ours)}
+      button="Edit"
+      open={open}
+    >
       {e.athlete_cannot_edit ? (
         <p class="note mt-0">{LOCKED}</p>
       ) : (
@@ -159,7 +214,11 @@ function EditRow({ e, base, m, today, ours, open }: { e: any; base: string; m: s
           </div>
           <label for={"t" + id}>Steps and notes</label>
           {/* The parser drops a line break right after the tag, so one is put there for it. */}
-          <textarea id={"t" + id} name="text" rows={Math.min(14, Math.max(4, String(e.description || "").split("\n").length + 1))}>
+          <textarea
+            id={"t" + id}
+            name="text"
+            rows={Math.min(14, Math.max(4, String(e.description || "").split("\n").length + 1))}
+          >
             {"\n" + String(e.description || "")}
           </textarea>
           <p class="note">{STEPS}</p>
@@ -177,7 +236,10 @@ function EditRow({ e, base, m, today, ours, open }: { e: any; base: string; m: s
   );
 }
 
-const MSG: Record<string, string> = { saved: "Saved. It's changed on your Intervals.icu calendar too.", deleted: "Deleted from your calendar." };
+const MSG: Record<string, string> = {
+  saved: "Saved. It's changed on your Intervals.icu calendar too.",
+  deleted: "Deleted from your calendar.",
+};
 const ERR: Record<string, string> = {
   date: "Pick a day from today on.",
   name: "Give the workout a name.",
@@ -188,31 +250,50 @@ const ERR: Record<string, string> = {
 
 const DOWN = "Intervals.icu couldn't be reached, so only your plan shows. Try again in a moment.";
 const headingOf = (plan: unknown) => (plan ? "Not in your plan" : "Scheduled workouts");
-const emptyOf = (plan: unknown) => (plan ? "Nothing else is scheduled. Workouts you add to the calendar without putting them on your plan show here." : "Nothing is scheduled yet.");
-const ADD = { title: "Add a workout", text: "Pick one from the library and send it to your calendar.", button: "Browse", open: "/workouts" };
+const emptyOf = (plan: unknown) =>
+  plan
+    ? "Nothing else is scheduled. Workouts you add to the calendar without putting them on your plan show here."
+    : "Nothing is scheduled yet.";
+const ADD = {
+  title: "Add a workout",
+  text: "Pick one from the library and send it to your calendar.",
+  button: "Browse",
+  open: "/workouts",
+};
 
 /** This month and the next 11. got: Intervals.icu answered. ahead: what can be changed here. */
 async function lookAhead({ owner, env }: any, today: Day) {
-  const first = today.slice(0, 7) + "-01", last = addDays(monthAdd(today.slice(0, 7), MONTHS) + "-01", -1);
+  const first = today.slice(0, 7) + "-01",
+    last = addDays(monthAdd(today.slice(0, 7), MONTHS) + "-01", -1);
   const [plan, got] = await Promise.all([
     loadPlan(env),
-    owner ? intervals(owner.cred, `/athlete/0/events?oldest=${first}&newest=${last}&category=WORKOUT`).catch(() => null) : [],
+    owner
+      ? intervals(owner.cred, `/athlete/0/events?oldest=${first}&newest=${last}&category=WORKOUT`).catch(() => null)
+      : [],
   ]);
   const others = (Array.isArray(got) ? got : [])
     .filter((e: any) => e?.id != null && e.category === "WORKOUT" && !isPlans(plan, e))
     .sort((a: any, b: any) => String(a.start_date_local).localeCompare(String(b.start_date_local)));
   // Done ones (Intervals.icu paired them with an activity) have nothing left to change.
-  const ahead = others.filter((e: any) => dayOf(e) >= today && !e.paired_activity_id), ids = new Set(ahead.map((e: any) => e.id));
+  const ahead = others.filter((e: any) => dayOf(e) >= today && !e.paired_activity_id),
+    ids = new Set(ahead.map((e: any) => e.id));
   const items: Item[] = [
     ...planItems(plan, first, last),
-    ...others.map((e: any) => ({ date: dayOf(e), sign: signFor(e), name: nameOf(e), own: true, ...(ids.has(e.id) ? { id: String(e.id) } : {}) })),
+    ...others.map((e: any) => ({
+      date: dayOf(e),
+      sign: signFor(e),
+      name: nameOf(e),
+      own: true,
+      ...(ids.has(e.id) ? { id: String(e.id) } : {}),
+    })),
   ];
   return { plan, got: !!got, ahead, items };
 }
 
 /** The same for the phone app (GET /api/v1/calendar). It turns the months itself. */
 export async function calendarData(ctx: any, today: Day, message = ""): Promise<CalendarData> {
-  const { plan, got, ahead, items } = await lookAhead(ctx, today), ours = String(ctx.env.INTERVALS_CLIENT_ID || "");
+  const { plan, got, ahead, items } = await lookAhead(ctx, today),
+    ours = String(ctx.env.INTERVALS_CLIENT_ID || "");
   return {
     state: "plan",
     message,
@@ -221,17 +302,30 @@ export async function calendarData(ctx: any, today: Day, message = ""): Promise<
     items,
     ...(plan ? { legend: { plan: "In your plan", own: "Not in your plan" } } : {}),
     ...(got ? { heading: headingOf(plan), ...(ahead.length ? {} : { empty: emptyOf(plan) }) } : { trouble: DOWN }),
-    list: ahead.map((e: any) => ({ id: String(e.id), date: dayOf(e), sign: signFor(e), name: nameOf(e), sub: subOf(e, ours), text: String(e.description || ""), ...(e.athlete_cannot_edit ? { locked: LOCKED } : {}) })),
+    list: ahead.map((e: any) => ({
+      id: String(e.id),
+      date: dayOf(e),
+      sign: signFor(e),
+      name: nameOf(e),
+      sub: subOf(e, ours),
+      text: String(e.description || ""),
+      ...(e.athlete_cannot_edit ? { locked: LOCKED } : {}),
+    })),
     steps: STEPS,
     add: ADD,
   };
 }
 /** What came of a change, from where the website goes after it. */
-export const calendarSays = (q: URLSearchParams) => (q.has("ok") ? { message: MSG[q.get("ok")!] } : { error: ERR[q.get("err") || "send"] || ERR.send });
+export const calendarSays = (q: URLSearchParams) =>
+  q.has("ok") ? { message: MSG[q.get("ok")!] } : { error: ERR[q.get("err") || "send"] || ERR.send };
 
 export async function calendarPage(ctx: any, today: Day): Promise<Response> {
-  const { base, owner, env, url } = ctx, m = cleanMonth(url.searchParams.get("m"), today), { plan, got, ahead, items } = await lookAhead(ctx, today);
-  const ok = MSG[url.searchParams.get("ok")], err = ERR[url.searchParams.get("err")], at = url.searchParams.get("at");
+  const { base, owner, env, url } = ctx,
+    m = cleanMonth(url.searchParams.get("m"), today),
+    { plan, got, ahead, items } = await lookAhead(ctx, today);
+  const ok = MSG[url.searchParams.get("ok")],
+    err = ERR[url.searchParams.get("err")],
+    at = url.searchParams.get("at");
   return wattsPage(
     base,
     "Calendar",
@@ -256,14 +350,21 @@ export async function calendarPage(ctx: any, today: Day): Promise<Response> {
           <h2>{headingOf(plan)}</h2>
           {ahead.length ? null : <p class="note">{emptyOf(plan)}</p>}
           {ahead.map((e: any) => (
-            <EditRow e={e} base={base} m={m} today={today} ours={String(env.INTERVALS_CLIENT_ID || "")} open={!!err && at === String(e.id)} />
+            <EditRow
+              e={e}
+              base={base}
+              m={m}
+              today={today}
+              ours={String(env.INTERVALS_CLIENT_ID || "")}
+              open={!!err && at === String(e.id)}
+            />
           ))}
         </>
       ) : null}
       <ActRow title={ADD.title} sub={ADD.text} button={ADD.button} label="Browse workouts" href={base + ADD.open} />
       <script dangerouslySetInnerHTML={{ __html: OPEN_JS }} />
     </div>,
-    { active: "/calendar" }
+    { active: "/calendar" },
   );
 }
 
@@ -279,7 +380,8 @@ async function forgetSent(env: Env, e: any, today: Day) {
 
 /** Save or Delete on one workout that isn't the plan's. */
 export async function changeCalendar({ base, owner, env }: any, form: FormData, today: Day): Promise<Response> {
-  const get = (k: string) => String(form.get(k) ?? ""), id = get("id");
+  const get = (k: string) => String(form.get(k) ?? ""),
+    id = get("id");
   const back = (q: Record<string, string>, month = get("m")) => {
     const m = cleanMonth(month, today);
     return redirect(`${base}/calendar?${new URLSearchParams({ ...(m === today.slice(0, 7) ? {} : { m }), ...q })}`);
@@ -295,19 +397,31 @@ export async function changeCalendar({ base, owner, env }: any, form: FormData, 
       await forgetSent(env, e, today);
       return back({ ok: "deleted" });
     }
-    const date = get("date"), was = dayOf(e), name = get("name").trim(), text = get("text").replace(/\r\n?/g, "\n").trim();
+    const date = get("date"),
+      was = dayOf(e),
+      name = get("name").trim(),
+      text = get("text").replace(/\r\n?/g, "\n").trim();
     if (!DATE_RE.test(date) || Number.isNaN(Date.parse(date)) || date < today) return back({ err: "date", at: id });
     if (!name) return back({ err: "name", at: id });
     const change: any = {};
     if (name !== nameOf(e)) change.name = name;
-    if (text !== String(e.description || "").replace(/\r\n?/g, "\n").trim()) change.description = text;
+    if (
+      text !==
+      String(e.description || "")
+        .replace(/\r\n?/g, "\n")
+        .trim()
+    )
+      change.description = text;
     if (date !== was) {
       change.start_date_local = date + String(e.start_date_local).slice(10);
-      if (e.end_date_local) change.end_date_local = addDays(String(e.end_date_local).slice(0, 10), daysBetween(was, date)) + String(e.end_date_local).slice(10);
+      if (e.end_date_local)
+        change.end_date_local =
+          addDays(String(e.end_date_local).slice(0, 10), daysBetween(was, date)) + String(e.end_date_local).slice(10);
       // Ours are named after their day, and sending to that day again would replace this one: it gets a name of its own.
       if (/^(watts|train|claude)-/.test(String(e.external_id || ""))) change.external_id = `watts-moved-${id}`;
     }
-    if (Object.keys(change).length) await intervals(owner.cred, path, { method: "PUT", body: JSON.stringify({ category: "WORKOUT", ...change }) });
+    if (Object.keys(change).length)
+      await intervals(owner.cred, path, { method: "PUT", body: JSON.stringify({ category: "WORKOUT", ...change }) });
     if (date !== was) await forgetSent(env, e, today);
     return back({ ok: "saved" }, date.slice(0, 7));
   } catch (x: any) {

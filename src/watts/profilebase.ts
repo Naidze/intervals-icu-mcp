@@ -35,7 +35,8 @@ export interface ProfileBase<A = AbilityBase & { rel: number | null; tone: Tone 
 }
 export const mean = (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length;
 export const median = (v: number[]) => {
-  const s = [...v].sort((a, b) => a - b), m = s.length >> 1;
+  const s = [...v].sort((a, b) => a - b),
+    m = s.length >> 1;
   return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
 };
 

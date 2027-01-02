@@ -8,38 +8,94 @@ import type { Env } from "../types.js";
 
 // Browser page for admins. The page itself is public and holds no data;
 // it calls /admin/* with the token typed in, which is kept only in memory.
-const adminJs = (base: string) => `(function(){
-var B=${JSON.stringify(base)},tok='',list=document.getElementById('list'),msg=document.getElementById('msg'),panel=document.getElementById('panel');
-function say(t){msg.textContent=t;msg.hidden=!t;}
-function call(path,method){return fetch(B+path,{method:method||'GET',headers:{Authorization:'Bearer '+tok}});}
-function render(users){
-  list.innerHTML='';
-  if(!users.length){var e=document.createElement('li');e.textContent='No members yet.';list.appendChild(e);return;}
-  users.sort(function(a,b){return String(a.name).localeCompare(String(b.name));});
-  users.forEach(function(u){
-    var li=document.createElement('li'),who=document.createElement('div'),n=document.createElement('b'),s=document.createElement('span'),b=document.createElement('button');
-    who.className='who';n.textContent=u.name;s.textContent=u.athleteId+' · joined '+String(u.created||'').slice(0,10)+(u.oauth?' · Intervals.icu connected':' · old API key, not signed in with Intervals.icu yet')+(u.garmin?' · Garmin connected':'');
-    who.appendChild(n);who.appendChild(s);
-    b.type='button';b.className='danger';b.textContent='Remove';
-    b.addEventListener('click',function(){
-      if(b.dataset.armed!=='1'){b.dataset.armed='1';b.textContent='Tap again to remove';return;}
-      b.disabled=true;
-      call('/admin/users/'+encodeURIComponent(u.athleteId),'DELETE').then(function(r){if(!r.ok)throw 0;li.remove();if(!list.children.length)render([]);})
-      .catch(function(){b.disabled=false;say('Could not remove '+u.name+'.');});
+const adminJs = (base: string) => `
+(function () {
+  var B = ${JSON.stringify(base)},
+    tok = "",
+    list = document.getElementById("list"),
+    msg = document.getElementById("msg"),
+    panel = document.getElementById("panel");
+  function say(t) {
+    msg.textContent = t;
+    msg.hidden = !t;
+  }
+  function call(path, method) {
+    return fetch(B + path, { method: method || "GET", headers: { Authorization: "Bearer " + tok } });
+  }
+  function render(users) {
+    list.innerHTML = "";
+    if (!users.length) {
+      var e = document.createElement("li");
+      e.textContent = "No members yet.";
+      list.appendChild(e);
+      return;
+    }
+    users.sort(function (a, b) {
+      return String(a.name).localeCompare(String(b.name));
     });
-    li.appendChild(who);li.appendChild(b);list.appendChild(li);
+    users.forEach(function (u) {
+      var li = document.createElement("li"),
+        who = document.createElement("div"),
+        n = document.createElement("b"),
+        s = document.createElement("span"),
+        b = document.createElement("button");
+      who.className = "who";
+      n.textContent = u.name;
+      s.textContent =
+        u.athleteId +
+        " · joined " +
+        String(u.created || "").slice(0, 10) +
+        (u.oauth ? " · Intervals.icu connected" : " · old API key, not signed in with Intervals.icu yet") +
+        (u.garmin ? " · Garmin connected" : "");
+      who.appendChild(n);
+      who.appendChild(s);
+      b.type = "button";
+      b.className = "danger";
+      b.textContent = "Remove";
+      b.addEventListener("click", function () {
+        if (b.dataset.armed !== "1") {
+          b.dataset.armed = "1";
+          b.textContent = "Tap again to remove";
+          return;
+        }
+        b.disabled = true;
+        call("/admin/users/" + encodeURIComponent(u.athleteId), "DELETE")
+          .then(function (r) {
+            if (!r.ok) throw 0;
+            li.remove();
+            if (!list.children.length) render([]);
+          })
+          .catch(function () {
+            b.disabled = false;
+            say("Could not remove " + u.name + ".");
+          });
+      });
+      li.appendChild(who);
+      li.appendChild(b);
+      list.appendChild(li);
+    });
+  }
+  document.getElementById("auth").addEventListener("submit", function (e) {
+    e.preventDefault();
+    tok = document.getElementById("tok").value.trim();
+    say("");
+    call("/admin/users")
+      .then(function (r) {
+        if (r.status === 404) throw new Error("That admin token isn't right.");
+        if (!r.ok) throw new Error("Something went wrong.");
+        return r.json();
+      })
+      .then(function (users) {
+        render(users);
+        panel.hidden = false;
+      })
+      .catch(function (err) {
+        panel.hidden = true;
+        say(err.message);
+      });
   });
-}
-document.getElementById('auth').addEventListener('submit',function(e){
-  e.preventDefault();tok=document.getElementById('tok').value.trim();say('');
-  call('/admin/users').then(function(r){
-    if(r.status===404)throw new Error('That admin token isn\\'t right.');
-    if(!r.ok)throw new Error('Something went wrong.');
-    return r.json();
-  }).then(function(users){render(users);panel.hidden=false;})
-  .catch(function(err){panel.hidden=true;say(err.message);});
-});
-})();`;
+})();
+`;
 export const adminPage = (base: string) =>
   page(
     "Admin · " + APP_NAME,

@@ -30,7 +30,8 @@ export function windowProblems(plan: Plan, from: Day, to: Day) {
       if (hardOn(addDays(s.date, -1)) || hardOn(addDays(s.date, 1))) out.add("back to back " + s.date);
       if (isStrengthDay(plan, s.date)) out.add("strength day " + s.date);
       if (isStrengthDay(plan, addDays(s.date, -1))) out.add("after strength " + s.date);
-    } else if (isStrengthDay(plan, s.date) && w.duration > LIMITS.strengthRideMax * 60) out.add("long on strength day " + s.date);
+    } else if (isStrengthDay(plan, s.date) && w.duration > LIMITS.strengthRideMax * 60)
+      out.add("long on strength day " + s.date);
     const mins = minutesOn(plan, s.date);
     if (w.duration > Math.max(mins, 30) * 60) out.add("too long " + s.date);
     if (ss.filter((x) => x.date === s.date && x.status === "planned").length > 1) out.add("two rides " + s.date);
@@ -54,20 +55,39 @@ Answer with JSON only:
  "changes": [{"action": "swap", "date": "YYYY-MM-DD", "workout_id": "id", "why": "short reason"}, {"action": "move", "from": "YYYY-MM-DD", "to": "YYYY-MM-DD", "why": "..."}, {"action": "skip", "date": "YYYY-MM-DD", "why": "..."}, {"action": "restore", "date": "YYYY-MM-DD", "why": "..."}]}`;
 
 function prompt(plan: Plan, today: Day, athlete: any, checkin: any, brain: Brain | null = null) {
-  const maxMin = Math.max(30, ...Object.values(plan.days || {}), ...(Object.values(weekOf(plan, today)?.days || {}) as number[]));
-  const lib = libraryFor("ride", !!plan.goal?.hr).filter((w: any) => w.duration <= maxMin * 60 && w.cat !== "test")
+  const maxMin = Math.max(
+    30,
+    ...Object.values(plan.days || {}),
+    ...(Object.values(weekOf(plan, today)?.days || {}) as number[]),
+  );
+  const lib = libraryFor("ride", !!plan.goal?.hr)
+    .filter((w: any) => w.duration <= maxMin * 60 && w.cat !== "test")
     .map((w: any) => `${w.id}|${w.cat}|${Math.round(w.duration / 60)}|${w.level}|${w.tss}`)
     .join("\n");
   const originals = allSessions(plan)
     .filter((s) => s.date >= today && s.date < addDays(today, DAYS) && s.original && s.original !== s.workoutId)
     .map((s) => `${s.date}: originally ${s.original} (${workoutById(s.original)?.name})`);
-  const c = checkin ? `Check-in today: ${[checkin.feel ? `feels ${checkin.feel}/5 (${FEELINGS[checkin.feel] || ""})` : "", checkin.sick ? "sick or injured" : ""].filter(Boolean).join(", ") || "given"}.` : "No check-in today.";
+  const c = checkin
+    ? `Check-in today: ${[checkin.feel ? `feels ${checkin.feel}/5 (${FEELINGS[checkin.feel] || ""})` : "", checkin.sick ? "sick or injured" : ""].filter(Boolean).join(", ") || "given"}.`
+    : "No check-in today.";
   const prof = profileFor(plan.goal);
   const goal = `What this plan is for: ${prof.focus}. Intensity spread: ${prof.intensity}. When swapping a hard session, prefer one of the goal's key categories for this phase.`;
-  return [planContext(plan, today, athlete, { brain }) + momentLine(plan, today), goal, c, originals.length ? withWeekdays(`Adjusted sessions (restore puts these back):\n${originals.join("\n")}`) : "", `Library (id|category|minutes|level|load):\n${lib}`].filter(Boolean).join("\n\n");
+  return [
+    planContext(plan, today, athlete, { brain }) + momentLine(plan, today),
+    goal,
+    c,
+    originals.length ? withWeekdays(`Adjusted sessions (restore puts these back):\n${originals.join("\n")}`) : "",
+    `Library (id|category|minutes|level|load):\n${lib}`,
+  ]
+    .filter(Boolean)
+    .join("\n\n");
 }
 
-const clean = (t: string, n = 160) => String(t || "").replace(/\s+/g, " ").trim().slice(0, n);
+const clean = (t: string, n = 160) =>
+  String(t || "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, n);
 
 // A reason is shown on the day it is about, maybe days after it was written: "yesterday" / "today" / "tomorrow"
 // become the dates they meant when written, and the page says them again from the day it is read (plainDates).
@@ -84,16 +104,27 @@ const strengthOn = (plan: Plan, d: string) => !!plan.lifts?.[d] || isStrengthDay
 export function dropFalseStrength(text: string, plan: Plan, today: Day) {
   const t = String(text || "");
   if (!/strength/i.test(t)) return t;
-  const named = (part: string) => [...new Set([...(part.match(/\d{4}-\d{2}-\d{2}/g) || []), .../\byesterday\b/i.test(part) ? [addDays(today, -1)] : [], .../\btoday\b/i.test(part) ? [today] : []])];
+  const named = (part: string) => [
+    ...new Set([
+      ...(part.match(/\d{4}-\d{2}-\d{2}/g) || []),
+      ...(/\byesterday\b/i.test(part) ? [addDays(today, -1)] : []),
+      ...(/\btoday\b/i.test(part) ? [today] : []),
+    ]),
+  ];
   const wrong = (part: string) => /strength/i.test(part) && named(part).some((d) => !strengthOn(plan, d));
   return t
     .split(/(?<=[.!?])\s+/)
     .map((sentence) => {
       if (!wrong(sentence)) return sentence;
       // "Low form and strength day 2026-12-04." → "Low form."
-      const parts = sentence.replace(/[.!?]$/, "").split(/\s*(?:,|;|\band\b|\bplus\b)\s*/i).filter(Boolean);
+      const parts = sentence
+        .replace(/[.!?]$/, "")
+        .split(/\s*(?:,|;|\band\b|\bplus\b)\s*/i)
+        .filter(Boolean);
       const kept = parts.filter((x) => !wrong(x) && !/strength/i.test(x));
-      return kept.length && kept.length < parts.length ? kept.join(" and ").replace(/^[a-z]/, (c) => c.toUpperCase()) + "." : "";
+      return kept.length && kept.length < parts.length
+        ? kept.join(" and ").replace(/^[a-z]/, (c) => c.toUpperCase()) + "."
+        : "";
     })
     .filter(Boolean)
     .join(" ")
@@ -129,7 +160,8 @@ function apply(plan: Plan, c0: any, today: Day, great = false) {
   }
   if (c.action === "restore" && inWin(c.date)) {
     const s = sessionAt(plan, c.date);
-    if (!s || s.status !== "planned" || !s.original || s.original === s.workoutId) return { error: "nothing to restore" };
+    if (!s || s.status !== "planned" || !s.original || s.original === s.workoutId)
+      return { error: "nothing to restore" };
     const was = workoutById(s.workoutId);
     s.workoutId = s.original;
     delete s.original;
@@ -143,8 +175,13 @@ function apply(plan: Plan, c0: any, today: Day, great = false) {
 // Why the AI couldn't answer, in a few plain words for the Today page (and the Worker log).
 export function failReason(e: any) {
   const groups = e?.fails?.length ? failGroups(e.fails) : [];
-  const past = (t: string) => t.replace(/ is used up \(it resets at midnight UTC\)/, " was used up").replace(/ is used up$/, " was used up").replace(/ are busy$/, " were busy");
-  if ((groups.length > 1 || groups[0]?.names.length > 1) && !e.fails.every((f: any) => f.e?.timeout)) return groups.map((g: any) => past(g.tpl.replace("\u0001", g.names.join(" and ")))).join(", and ");
+  const past = (t: string) =>
+    t
+      .replace(/ is used up \(it resets at midnight UTC\)/, " was used up")
+      .replace(/ is used up$/, " was used up")
+      .replace(/ are busy$/, " were busy");
+  if ((groups.length > 1 || groups[0]?.names.length > 1) && !e.fails.every((f: any) => f.e?.timeout))
+    return groups.map((g: any) => past(g.tpl.replace("\u0001", g.names.join(" and ")))).join(", and ");
   // All too slow: named, so it's clear the backups were asked too.
   const names = [...new Set<string>(groups.flatMap((g: any) => g.names))];
   if (names.length > 1 && e.fails.every((f: any) => f.e?.timeout)) return `${andList(names)} took too long`;
@@ -158,7 +195,15 @@ export function failReason(e: any) {
 
 // Returns { changes, note, via, rejected } or null when the AI couldn't answer (then the rules adapt instead);
 // onFail(reason) hears why.
-export async function aiAdapt(env: any, plan: any, today: string, ready: any, athlete: any, checkin: any, { timeoutMs = 0, onFail = null }: any = {}) {
+export async function aiAdapt(
+  env: any,
+  plan: any,
+  today: string,
+  ready: any,
+  athlete: any,
+  checkin: any,
+  { timeoutMs = 0, onFail = null }: any = {},
+) {
   const fail = (why: string, detail = "") => {
     console.log(`AI daily review failed: ${why}${detail ? ` (${detail})` : ""}`);
     onFail?.(why);
@@ -166,12 +211,22 @@ export async function aiAdapt(env: any, plan: any, today: string, ready: any, at
   };
   let reply;
   try {
-    reply = await askJSON(env, SYSTEM, prompt(plan, today, athlete, checkin, await loadBrain(env).catch(() => null)), 3000, { timeoutMs });
+    reply = await askJSON(
+      env,
+      SYSTEM,
+      prompt(plan, today, athlete, checkin, await loadBrain(env).catch(() => null)),
+      3000,
+      { timeoutMs },
+    );
   } catch (e: any) {
     return fail(failReason(e), String(e?.message || e).slice(0, 200));
   }
   const out = readJSON(reply.text);
-  if (!out) return fail(`${stepName({ ai: reply.via, model: reply.model })}'s answer couldn't be read`, `${reply.via}: ${String(reply.text || "").slice(0, 300)}`);
+  if (!out)
+    return fail(
+      `${stepName({ ai: reply.via, model: reply.model })}'s answer couldn't be read`,
+      `${reply.via}: ${String(reply.text || "").slice(0, 300)}`,
+    );
   const end = addDays(today, DAYS);
   const changes = [];
   let rejected = 0;
@@ -191,11 +246,16 @@ export async function aiAdapt(env: any, plan: any, today: string, ready: any, at
       continue;
     }
     const why = clean(dropFalseStrength(absDays(c.why, today), plan, today));
-    changes.push({ date: isoOf(c.date) || isoOf(c.to) || today, kind: "ai", text: `${r.text}${why ? ` ${why.replace(/^[a-z]/, (x) => x.toUpperCase())}${/[.!?]$/.test(why) ? "" : "."}` : ""}` });
+    changes.push({
+      date: isoOf(c.date) || isoOf(c.to) || today,
+      kind: "ai",
+      text: `${r.text}${why ? ` ${why.replace(/^[a-z]/, (x) => x.toUpperCase())}${/[.!?]$/.test(why) ? "" : "."}` : ""}`,
+    });
   }
   // Readiness says rest: today is a day off, whatever the AI said.
   const s = allSessions(plan).find((x) => x.date === today && x.status === "planned");
-  if (ready?.band === "rest" && s && s.adapted !== "manual") restToday(plan, s, today, changes, "because readiness says rest");
+  if (ready?.band === "rest" && s && s.adapted !== "manual")
+    restToday(plan, s, today, changes, "because readiness says rest");
   // The AI wrote its note for all its changes. When one was undone, the note may describe a plan that isn't
   // there ("moved to Friday"), so it's dropped and the daily note is written afresh from the real plan.
   const note = rejected ? "" : clean(dropFalseStrength(out.note, plan, today), 700);

@@ -17,7 +17,8 @@ const r1 = (v: number) => Math.round(v * 10) / 10;
  *  nights are all alike. far: a night twice as far below the average as the range goes. */
 export function hrvRange(nights: number[]): { lo: number; hi: number; far: number } | null {
   if (nights.length < HRV_MIN) return null;
-  const m = avg(nights), sd = Math.sqrt(nights.reduce((t, v) => t + (v - m) ** 2, 0) / (nights.length - 1));
+  const m = avg(nights),
+    sd = Math.sqrt(nights.reduce((t, v) => t + (v - m) ** 2, 0) / (nights.length - 1));
   const lo = Math.round(Math.min(m * 0.93, m - 0.7 * sd));
   return { lo, hi: Math.round(Math.max(m * 1.07, m + 1.95 * sd)), far: 2 * lo - m };
 }
@@ -27,22 +28,39 @@ export function hrvRange(nights: number[]): { lo: number; hi: number; far: numbe
  *  Garmin's is. */
 export function hrvOf(rows: [Day, number][], older: [Day, number][] = []) {
   if (!rows.length) return null;
-  const all = [...older, ...rows], rangeAt = (d: Day) => hrvRange(all.filter((x) => x[0] < d && x[0] > addDays(d, -RANGE_DAYS)).map((x) => x[1]));
+  const all = [...older, ...rows],
+    rangeAt = (d: Day) => hrvRange(all.filter((x) => x[0] < d && x[0] > addDays(d, -RANGE_DAYS)).map((x) => x[1]));
   const days = rows.map(([d, v], i): [Day, number, number, number | null, number | null] => {
-    const week = rows.slice(0, i + 1).filter((y) => y[0] > addDays(d, -7)).map((y) => Math.log(y[1])), r = rangeAt(d);
+    const week = rows
+        .slice(0, i + 1)
+        .filter((y) => y[0] > addDays(d, -7))
+        .map((y) => Math.log(y[1])),
+      r = rangeAt(d);
     return [d, r1(v), r1(Math.exp(avg(week))), r?.lo ?? null, r?.hi ?? null];
   });
-  const [d, last, week] = days.at(-1)!, range = rangeAt(d);
-  return { d, last: Math.round(last), week: Math.round(week), lo: range?.lo ?? null, hi: range?.hi ?? null, far: range?.far ?? null, days };
+  const [d, last, week] = days.at(-1)!,
+    range = rangeAt(d);
+  return {
+    d,
+    last: Math.round(last),
+    week: Math.round(week),
+    lo: range?.lo ?? null,
+    hi: range?.hi ?? null,
+    far: range?.far ?? null,
+    days,
+  };
 }
 
 /** HRV of Intervals.icu's records before `from`, for the ranges. */
-export const olderHrv = (days: any[], from: Day): [Day, number][] => days.filter((x) => x?.id < from && x.hrv > 0).map((x) => [x.id, x.hrv]);
+export const olderHrv = (days: any[], from: Day): [Day, number][] =>
+  days.filter((x) => x?.id < from && x.hrv > 0).map((x) => [x.id, x.hrv]);
 
 // Garmin's HRV status in lower case ("balanced", "unbalanced", "low", "poor"), or "" when it has none. Garmin sends
 // "NONE" when it has too few recent nights for a status (after days without the watch), which is no status at all.
 export const hrvStatus = (h: any) => {
-  const s = String(h?.status || "").toLowerCase().replace(/_/g, " ");
+  const s = String(h?.status || "")
+    .toLowerCase()
+    .replace(/_/g, " ");
   return s === "none" || s === "no status" ? "" : s;
 };
 

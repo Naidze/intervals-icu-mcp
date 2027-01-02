@@ -68,7 +68,8 @@ export function readinessV2(
         lowNights++;
       }
     }
-    const base = v < hrv.lo ? 60 - (200 * (hrv.lo - v)) / hrv.lo : v > hrv.hi ? 70 : 70 + (40 * (v - hrv.lo)) / (hrv.hi - hrv.lo);
+    const base =
+      v < hrv.lo ? 60 - (200 * (hrv.lo - v)) / hrv.lo : v > hrv.hi ? 70 : 70 + (40 * (v - hrv.lo)) / (hrv.hi - hrv.lo);
     put("hrv", base - Math.max(0, lowNights - 1) * 5);
   }
   const nights = snap.recoveryNights ?? [];
@@ -88,7 +89,9 @@ export function readinessV2(
     put("battery", wakeLevel - penalty - (falling ? 5 : 0));
   }
 
-  const stress = (snap.stress?.days ?? []).flatMap(([d, v]) => (d >= prior && d < date && Number.isFinite(v) ? [v] : []));
+  const stress = (snap.stress?.days ?? []).flatMap(([d, v]) =>
+    d >= prior && d < date && Number.isFinite(v) ? [v] : [],
+  );
   const overnight = night?.stress;
   if (stress.length >= 2) {
     const daily = clamp(140 - 2 * mean(stress));
@@ -106,13 +109,18 @@ export function readinessV2(
   const confidence =
     weight < 60 || parts.recovery == null || sleep?.score == null || parts.sleep == null || parts.hrv == null
       ? "low"
-      : missing.length || stress.length < 3 || (night ? night.wake : bb?.wake) == null || overnight == null || recharge == null
+      : missing.length ||
+          stress.length < 3 ||
+          (night ? night.wake : bb?.wake) == null ||
+          overnight == null ||
+          recharge == null
         ? "medium"
         : "high";
   // With sparse data, pad to 60 weight at the lower edge of Ready. A single
   // perfect night or an empty activity list cannot produce a score of 100.
   const reserve = Math.max(0, 60 - weight);
-  const raw = (factors.reduce((sum, k) => sum + weights[k] * (parts[k] ?? 0), 0) + reserve * sparseBaseline) / (weight + reserve);
+  const raw =
+    (factors.reduce((sum, k) => sum + weights[k] * (parts[k] ?? 0), 0) + reserve * sparseBaseline) / (weight + reserve);
   const adjustment = [0, -30, -15, 0, 3, 8][checkin?.feel ?? 3] ?? 0;
   const extras: { delta: number; text: string }[] = [];
   if (parts.sleep == null && checkin?.slept === 1) extras.push({ delta: -12, text: "you slept badly" });
@@ -138,7 +146,9 @@ export function readinessV2(
     caps.limited = 64;
   if (checkin?.feel === 1) caps.exhausted = limits.rest;
   if (checkin?.feel === 2) caps.tired = 64;
-  const score = Math.round(clamp(Math.min(raw + adjustment + extras.reduce((n, x) => n + x.delta, 0), ...Object.values(caps))));
+  const score = Math.round(
+    clamp(Math.min(raw + adjustment + extras.reduce((n, x) => n + x.delta, 0), ...Object.values(caps))),
+  );
   return {
     version: 2,
     revision: 4,

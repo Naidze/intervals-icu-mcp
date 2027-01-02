@@ -9,7 +9,14 @@ import { readRows } from "./store.js";
 // version: what brings the one before it up to this version.
 const MIGRATIONS: Record<number, () => string[]> = {
   // Definitions without commas in the calculated columns, which crashed the dashboard's table viewer.
-  2: () => [...dropViews, ...remake("plans"), ...remake("chats"), ...remake("notification_settings"), "ALTER TABLE activity_data DROP COLUMN day", ...makeViews],
+  2: () => [
+    ...dropViews,
+    ...remake("plans"),
+    ...remake("chats"),
+    ...remake("notification_settings"),
+    "ALTER TABLE activity_data DROP COLUMN day",
+    ...makeViews,
+  ],
   // The errors table (src/watts/alerts.ts).
   3: () => [ERRORS],
   // Notes of the move from KV, finished in December 2026.
@@ -24,7 +31,9 @@ export async function migrate(db: D1Database) {
   const at = async () => Number((await readRows(db, [{ table: "app_state", id: ["schema"] }]))[0]) || 1;
   const from = await at();
   if (from < VERSION) {
-    const steps = Object.entries(MIGRATIONS).filter(([v]) => Number(v) > from).flatMap(([, make]) => make());
+    const steps = Object.entries(MIGRATIONS)
+      .filter(([v]) => Number(v) > from)
+      .flatMap(([, make]) => make());
     try {
       await withTables(db, () => db.batch([...steps, setVersion].map((s) => db.prepare(s))));
       console.log(`Watts Next database: version ${from} to ${VERSION}`);

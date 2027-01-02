@@ -14,9 +14,14 @@ async function shrink(from: ImagePicker.ImagePickerAsset, longest: number, compr
 
 /** Null: the rider changed their mind. */
 export async function takePhoto(camera: boolean): Promise<{ photo: string; thumb: string } | null> {
-  if (camera && !(await ImagePicker.requestCameraPermissionsAsync()).granted) throw new Trouble("Watts Next may not use the camera. You can allow it in your phone's settings, or pick a photo you already have.");
+  if (camera && !(await ImagePicker.requestCameraPermissionsAsync()).granted)
+    throw new Trouble(
+      "Watts Next may not use the camera. You can allow it in your phone's settings, or pick a photo you already have.",
+    );
   try {
-    const r = await (camera ? ImagePicker.launchCameraAsync({ mediaTypes: ["images"] }) : ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"] }));
+    const r = await (camera
+      ? ImagePicker.launchCameraAsync({ mediaTypes: ["images"] })
+      : ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"] }));
     if (r.canceled) return null;
     const [photo, thumb] = await Promise.all([shrink(r.assets[0], 1600, 0.82), shrink(r.assets[0], 400, 0.7)]);
     return { photo, thumb };

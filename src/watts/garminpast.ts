@@ -19,9 +19,19 @@ const BUSY = 20;
 /** Sleep stages and stress from the copies made while the key was in use, the newest copy of a day first. */
 async function fromCopies(env: Env, days: Day[]) {
   const out: Record<Day, any> = {};
-  for (const s of await Promise.all(days.map((d) => env.USERS.get<any>("watts:garmin:" + d, "json").catch(() => null)))) {
+  for (const s of await Promise.all(
+    days.map((d) => env.USERS.get<any>("watts:garmin:" + d, "json").catch(() => null)),
+  )) {
     for (const n of s?.sleep?.nights || []) {
-      if (n.deep || n.light) (out[n.d] ||= {}).sleep ||= { secs: n.secs, deep: n.deep * 60, light: n.light * 60, rem: n.rem * 60, awake: n.awake * 60, score: n.score ?? undefined };
+      if (n.deep || n.light)
+        (out[n.d] ||= {}).sleep ||= {
+          secs: n.secs,
+          deep: n.deep * 60,
+          light: n.light * 60,
+          rem: n.rem * 60,
+          awake: n.awake * 60,
+          score: n.score ?? undefined,
+        };
     }
     for (const [d, avg] of s?.stress?.days || []) (out[d] ||= {}).daily ||= { stressAvg: avg };
   }
@@ -33,15 +43,28 @@ export async function bringGarminPast(env: Env, rider: any, today: Day) {
   if (((env.USERS as any).used?.() || 0) > BUSY) return;
   const days = Array.from({ length: DAYS }, (_, i) => addDays(today, -i)); // newest first
   // Null: they have no key there. Undefined: it didn't answer, and is asked again next time.
-  const read = await env.MCP?.garminPast(String(rider.athleteId), days.at(-1)!, today).catch((e: any) => void console.log("Garmin's past days not read:", String(e?.message || e)));
+  const read = await env.MCP?.garminPast(String(rider.athleteId), days.at(-1)!, today).catch(
+    (e: any) => void console.log("Garmin's past days not read:", String(e?.message || e)),
+  );
   const past = read || (await fromCopies(env, days));
   const found = days.filter((d) => past[d]);
   // Only what's missing: what Garmin sent itself is newer.
-  await Promise.all(found.map((d) => updateRecord(env, dayKey(d), (old) => {
-    const next = { ...past[d], ...old };
-    return Object.keys(next).length > Object.keys(old || {}).length ? next : undefined;
-  }, { expirationTtl: KEEP_DAYS * 86400 })));
-  if (read !== undefined) await updateAccount(env, rider.athleteId, (rec) => ({ ...rec, garminPast: new Date().toISOString() }));
+  await Promise.all(
+    found.map((d) =>
+      updateRecord(
+        env,
+        dayKey(d),
+        (old) => {
+          const next = { ...past[d], ...old };
+          return Object.keys(next).length > Object.keys(old || {}).length ? next : undefined;
+        },
+        { expirationTtl: KEEP_DAYS * 86400 },
+      ),
+    ),
+  );
+  if (read !== undefined)
+    await updateAccount(env, rider.athleteId, (rec) => ({ ...rec, garminPast: new Date().toISOString() }));
   // Disconnected while this was being saved: it goes too.
-  if (!(await readAccount(env, rider.athleteId))?.garminLink) await Promise.all(found.map((d) => env.USERS.delete(dayKey(d))));
+  if (!(await readAccount(env, rider.athleteId))?.garminLink)
+    await Promise.all(found.map((d) => env.USERS.delete(dayKey(d))));
 }

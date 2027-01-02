@@ -20,10 +20,21 @@ import { openSecret, sealSecret } from "../util.js";
 import { ownerClaudeKey } from "./claude.js";
 import type { Day, Env } from "../types.js";
 
-const SHARED = ["watts:sid:", "watts:owner", "watts:webhook:", "watts:ai-out", "watts:u:", "watts:riders", "watts:rider:", "watts:vapid", "watts:garmin-off", "watts:garmin-user:"];
+const SHARED = [
+  "watts:sid:",
+  "watts:owner",
+  "watts:webhook:",
+  "watts:ai-out",
+  "watts:u:",
+  "watts:riders",
+  "watts:rider:",
+  "watts:vapid",
+  "watts:garmin-off",
+  "watts:garmin-user:",
+];
 
-const isRiderKey = (key: string) => typeof key === "string" && key.startsWith("watts:") && !SHARED.some((p) => key.startsWith(p));
-
+const isRiderKey = (key: string) =>
+  typeof key === "string" && key.startsWith("watts:") && !SHARED.some((p) => key.startsWith(p));
 
 export function scopedKV(kv: any, riderId: any) {
   const prefix = riderPrefix(riderId);
@@ -51,7 +62,8 @@ async function listScoped(kv: any, prefix: any, opts: any) {
 // The env for one rider: same bindings and secrets, USERS scoped to their data. Never the owner's Anthropic key
 // (the owner pays for it): a rider's coach chat uses Claude only with their own key (riderClaudeKey), set on the
 // request's env in index.ts.
-export const riderEnv = (env: Env, riderId: string) => (riderPrefix(riderId) ? { ...env, USERS: scopedKV(env.USERS, riderId), ANTHROPIC_API_KEY: undefined } : env);
+export const riderEnv = (env: Env, riderId: string) =>
+  riderPrefix(riderId) ? { ...env, USERS: scopedKV(env.USERS, riderId), ANTHROPIC_API_KEY: undefined } : env;
 
 // Every key a rider has, for "Delete my data" (never the owner's: their keys aren't under watts:u:).
 export async function deleteRiderData(env: Env, riderId: string) {
@@ -75,7 +87,8 @@ export async function deleteRiderData(env: Env, riderId: string) {
 // members: signing in to Watts Next saves their record.
 export async function riderRecord(env: Env, athleteId: any) {
   if (!athleteId) return null;
-  const id = String(athleteId), rec = await dropGarminKey(env, id, await fromConnector(env, id, await readAccount(env, id)));
+  const id = String(athleteId),
+    rec = await dropGarminKey(env, id, await fromConnector(env, id, await readAccount(env, id)));
   return hasAccess(rec) ? withCred(env, rec, accountKey(id)) : null;
 }
 const hasAccess = (rec: any) => !!(rec?.accessToken || rec?.apiKey);
@@ -86,21 +99,38 @@ async function fromConnector(env: Env, id: string, rec: any) {
   const owner = !rec?.fromConnector && (await isOwner({ athleteId: id }, env));
   if (!owner && (hasAccess(rec) || !(await listRiders(env))[id])) return rec;
   // Undefined: the connector didn't answer. Asked again next time.
-  const m = await env.MCP?.member(id).catch((e: any) => void console.log("the connector didn't answer:", String(e?.message || e)));
+  const m = await env.MCP?.member(id).catch(
+    (e: any) => void console.log("the connector didn't answer:", String(e?.message || e)),
+  );
   if (m === undefined || (!m && !rec)) return rec || null;
   const newer = (a: any, b: any) => String(a || "") > String(b || "");
   const out = { ...(rec || { name: m!.name, athleteId: id }), fromConnector: new Date().toISOString() };
-  if (m && hasAccess(m) && (!hasAccess(rec) || newer(m.tokenSavedAt, rec.savedAt))) Object.assign(out, { accessToken: m.accessToken, apiKey: m.apiKey, scope: m.scope, savedAt: m.tokenSavedAt });
+  if (m && hasAccess(m) && (!hasAccess(rec) || newer(m.tokenSavedAt, rec.savedAt)))
+    Object.assign(out, { accessToken: m.accessToken, apiKey: m.apiKey, scope: m.scope, savedAt: m.tokenSavedAt });
   const sealed = await sealRecord(env, out);
-  await env.USERS.put(accountKey(id), JSON.stringify(sealed)).catch((e: any) => console.log("account not copied:", String(e?.message || e)));
+  await env.USERS.put(accountKey(id), JSON.stringify(sealed)).catch((e: any) =>
+    console.log("account not copied:", String(e?.message || e)),
+  );
   return sealed;
 }
 
-// email: where to send a new rider's "You're in" email. Signing in again keeps the rider's consent, their Garmin connection and Anthropic key, and the address for the "You're in" email (mail.ts).
-export async function saveRiderRecord(env: Env, athleteId: string, name: any, accessToken: any, scope = "", email: string | null = null) {
-  const token = await sealSecret(env, accessToken), mail = email ? await sealSecret(env, email) : null;
+// email: where to send a new rider's "You're in" email. Signing in again keeps the rider's consent, their Garmin connection and Anthropic key, and the address for the "You're in" email (mail.tsx).
+export async function saveRiderRecord(
+  env: Env,
+  athleteId: string,
+  name: any,
+  accessToken: any,
+  scope = "",
+  email: string | null = null,
+) {
+  const token = await sealSecret(env, accessToken),
+    mail = email ? await sealSecret(env, email) : null;
   await updateRecord(env, accountKey(athleteId), (prev) => ({
-    name: String(name || athleteId).slice(0, 80), athleteId, accessToken: token, scope, savedAt: new Date().toISOString(),
+    name: String(name || athleteId).slice(0, 80),
+    athleteId,
+    accessToken: token,
+    scope,
+    savedAt: new Date().toISOString(),
     ...(prev?.fromConnector ? { fromConnector: prev.fromConnector } : {}),
     ...(prev?.garminLink ? { garminLink: prev.garminLink } : {}),
     // A key from before (garminkeys.ts) that still has to go to the connector.
@@ -108,7 +138,11 @@ export async function saveRiderRecord(env: Env, athleteId: string, name: any, ac
     ...(prev?.hadGarminKey ? { hadGarminKey: true } : {}),
     ...(prev?.garminPast ? { garminPast: prev.garminPast } : {}),
     ...(prev?.garminMail ? { garminMail: prev.garminMail } : {}),
-    ...(mail ? { approvalEmail: mail, approvalEmailAt: new Date().toISOString() } : prev?.approvalEmail ? { approvalEmail: prev.approvalEmail, approvalEmailAt: prev.approvalEmailAt } : {}),
+    ...(mail
+      ? { approvalEmail: mail, approvalEmailAt: new Date().toISOString() }
+      : prev?.approvalEmail
+        ? { approvalEmail: prev.approvalEmail, approvalEmailAt: prev.approvalEmailAt }
+        : {}),
     ...(prev?.consent ? { consent: prev.consent } : {}),
     ...(prev?.anthropicKey ? { anthropicKey: prev.anthropicKey, anthropicSavedAt: prev.anthropicSavedAt } : {}),
   }));
@@ -128,7 +162,7 @@ const saveRiders = (env: Env, all: any) => env.USERS.put(RIDERS_KEY, JSON.string
 export const approvedCount = (all: Record<string, any>) => Object.values(all).filter((r) => r.approved).length;
 
 // Ask to join. Returns the rider's entry (isNew: they hadn't asked before), or null when too many are already waiting.
-export async function requestRider(env: Env, athleteId: string|number, name: any, today: Day) {
+export async function requestRider(env: Env, athleteId: string | number, name: any, today: Day) {
   const all = await listRiders(env);
   if (all[athleteId]) return all[athleteId];
   if (Object.values(all).filter((r) => !r.approved).length >= MAX_WAITING) return null;
@@ -199,9 +233,14 @@ export async function removeRider(env: Env, athleteId: string) {
 export const AI_LIMITS: Record<string, number> = { chat: 15, plan: 3 };
 
 // Count one use; false when today's allowance of this kind is used up. `env` is the rider's (riderEnv).
-export async function takeAI(env: Env, kind: string|number, today: Day) {
+export async function takeAI(env: Env, kind: string | number, today: Day) {
   const key = "watts:aiuse:" + today;
-  const used = await updateRecord(env, key, (u) => ((u?.[kind] || 0) >= AI_LIMITS[kind] ? undefined : { ...u, [kind]: (u?.[kind] || 0) + 1 }), { expirationTtl: 2 * 86400 });
+  const used = await updateRecord(
+    env,
+    key,
+    (u) => ((u?.[kind] || 0) >= AI_LIMITS[kind] ? undefined : { ...u, [kind]: (u?.[kind] || 0) + 1 }),
+    { expirationTtl: 2 * 86400 },
+  );
   return !!used;
 }
 
@@ -215,7 +254,12 @@ export async function riderClaudeKey(env: Env, rec: any) {
 // A rider space's env with its Anthropic key: a rider's own saved key, or for the owner ("") the key saved in
 // Settings, else the ANTHROPIC_API_KEY secret. renv is riderEnv(sharedEnv, riderId), which already drops the
 // owner's secret for riders. Returns { env, source } (source "saved" | "secret" | null).
-export async function withClaudeKey(sharedEnv: Env, renv: Env, riderId: string, rec: any): Promise<{ env: Env; source: string | null }> {
+export async function withClaudeKey(
+  sharedEnv: Env,
+  renv: Env,
+  riderId: string,
+  rec: any,
+): Promise<{ env: Env; source: string | null }> {
   if (riderPrefix(riderId)) {
     const key = await riderClaudeKey(sharedEnv, rec);
     return key ? { env: { ...renv, ANTHROPIC_API_KEY: String(key) }, source: "saved" } : { env: renv, source: null };
@@ -228,5 +272,7 @@ export async function withClaudeKey(sharedEnv: Env, renv: Env, riderId: string, 
 export async function setRiderClaudeKey(env: Env, athleteId: string, key: string | null) {
   if (!athleteId) return false;
   const sealed = key ? await sealSecret(env, key) : null;
-  return !!(await updateAccount(env, athleteId, ({ anthropicKey: _, anthropicSavedAt: __, ...rec }) => (sealed ? { ...rec, anthropicKey: sealed, anthropicSavedAt: new Date().toISOString() } : rec)));
+  return !!(await updateAccount(env, athleteId, ({ anthropicKey: _, anthropicSavedAt: __, ...rec }) =>
+    sealed ? { ...rec, anthropicKey: sealed, anthropicSavedAt: new Date().toISOString() } : rec,
+  ));
 }

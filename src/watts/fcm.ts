@@ -6,7 +6,11 @@
 import type { Message } from "./push.js";
 import type { Env } from "../types.js";
 
-interface Account { project_id: string; client_email: string; private_key: string }
+interface Account {
+  project_id: string;
+  client_email: string;
+  private_key: string;
+}
 function account(env: Env): Account | null {
   try {
     const a = JSON.parse(env.FCM_KEY || "");
@@ -19,7 +23,11 @@ export const fcmReady = (env: Env) => !!account(env);
 /** An Android phone's address. Google doesn't say how long it can be. */
 export const isFcmToken = (x: unknown): x is string => typeof x === "string" && /^[\w:-]{20,1000}$/.test(x);
 
-const b64url = (b: Uint8Array) => btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const b64url = (b: Uint8Array) =>
+  btoa(String.fromCharCode(...b))
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "");
 const part = (o: unknown) => b64url(new TextEncoder().encode(JSON.stringify(o)));
 
 // Google's pass is good for an hour.
@@ -28,11 +36,20 @@ let pass: { text: string; until: number; of: string } | null = null;
 async function passFor(a: Account, now = Date.now()) {
   if (pass?.of === a.private_key && now < pass.until) return pass.text;
   const der = Uint8Array.from(atob(a.private_key.replace(/-----[^-]+-----|\\n|\s/g, "")), (c) => c.charCodeAt(0));
-  const key = await crypto.subtle.importKey("pkcs8", der, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]);
+  const key = await crypto.subtle.importKey("pkcs8", der, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, [
+    "sign",
+  ]);
   const at = Math.floor(now / 1000);
   const text = `${part({ alg: "RS256", typ: "JWT" })}.${part({ iss: a.client_email, scope: "https://www.googleapis.com/auth/firebase.messaging", aud: TOKEN_URL, iat: at, exp: at + 3600 })}`;
   const sig = new Uint8Array(await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, new TextEncoder().encode(text)));
-  const res = await fetch(TOKEN_URL, { method: "POST", body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion: `${text}.${b64url(sig)}` }), signal: AbortSignal.timeout(8000) });
+  const res = await fetch(TOKEN_URL, {
+    method: "POST",
+    body: new URLSearchParams({
+      grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+      assertion: `${text}.${b64url(sig)}`,
+    }),
+    signal: AbortSignal.timeout(8000),
+  });
   if (!res.ok) throw new Error(`Google's sign-in said ${res.status}`);
   const got = await res.json<{ access_token: string; expires_in: number }>();
   pass = { text: got.access_token, until: now + (got.expires_in - 300) * 1000, of: a.private_key };
@@ -40,13 +57,24 @@ async function passFor(a: Account, now = Date.now()) {
 }
 
 /** "gone": the app isn't on that phone any more, or its notifications have a new address. */
-export async function sendFcm(env: Env, token: string, msg: Message, { ttl = 12 * 3600 }: { ttl?: number } = {}): Promise<"ok" | "gone" | "failed"> {
+export async function sendFcm(
+  env: Env,
+  token: string,
+  msg: Message,
+  { ttl = 12 * 3600 }: { ttl?: number } = {},
+): Promise<"ok" | "gone" | "failed"> {
   const a = account(env);
   if (!a) return "failed";
   try {
     // Only data: then the app's notifications library shows it itself (`message` is the text, `body` what isn't shown),
     // and a tap opens its page the same way whether the app was open or not. A later one with the same tag replaces it.
-    const data = { title: msg.title, message: msg.body, body: JSON.stringify({ path: msg.path }), tag: msg.tag, channelId: "coach" };
+    const data = {
+      title: msg.title,
+      message: msg.body,
+      body: JSON.stringify({ path: msg.path }),
+      tag: msg.tag,
+      channelId: "coach",
+    };
     const res = await fetch(`https://fcm.googleapis.com/v1/projects/${a.project_id}/messages:send`, {
       method: "POST",
       headers: { authorization: "Bearer " + (await passFor(a)), "content-type": "application/json" },

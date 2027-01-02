@@ -56,7 +56,8 @@ const hrMean = (hr: number[] | null, a: number, b: number) => {
   const v = (hr || []).slice(Math.round(a), Math.round(b)).filter((x) => x > 0);
   return v.length > (b - a) * 0.5 ? Math.round(mean(v)) : null;
 };
-const peak = (hr: number[] | null, a: number, b: number) => Math.round(Math.max(0, ...(hr || []).slice(Math.round(a), Math.round(b)))) || null;
+const peak = (hr: number[] | null, a: number, b: number) =>
+  Math.round(Math.max(0, ...(hr || []).slice(Math.round(a), Math.round(b)))) || null;
 const mins = (s: number) => `${Math.round(s / 60)} min`;
 const repWord = (n: number, of: number) => (of === 1 ? "The effort" : n === of ? "The last rep" : `Rep ${n}`);
 
@@ -69,7 +70,8 @@ function mainSet(steps: ReturnType<typeof matchSteps>) {
     const k = `${s.d}/${Math.round(s.pct)}`;
     groups.set(k, [...(groups.get(k) || []), i]);
   });
-  let best: number[] = [], top = 0;
+  let best: number[] = [],
+    top = 0;
   for (const idx of groups.values()) {
     const v = idx.reduce((t, i) => t + steps[i].d * (steps[i].pct / 100) ** 2, 0);
     if (v > top) [best, top] = [idx, v];
@@ -78,7 +80,13 @@ function mainSet(steps: ReturnType<typeof matchSteps>) {
 }
 
 /** power, hr: one value per second (res 1), or each 30 s average repeated 30 times (res 30). Null when there's nothing to say. */
-export function debriefOf(planned: Step[] | undefined, power: number[] | null, hr: number[] | null, ftp: number | null | undefined, res = 1): Debrief | null {
+export function debriefOf(
+  planned: Step[] | undefined,
+  power: number[] | null,
+  hr: number[] | null,
+  ftp: number | null | undefined,
+  res = 1,
+): Debrief | null {
   if (!planned?.length || !power?.length || !ftp) return null;
   const segs = flatten(planned).filter((s: any) => s.d > 0);
   const m = matchSteps(planned, power, ftp, res);
@@ -90,21 +98,40 @@ export function debriefOf(planned: Step[] | undefined, power: number[] | null, h
   return hardPlanned ? null : steadyDebrief(segs, power, hr, ftp);
 }
 
-function repsDebrief(m: ReturnType<typeof matchSteps>, set: number[], segs: any[], hr: number[] | null, ftp: number): Debrief | null {
+function repsDebrief(
+  m: ReturnType<typeof matchSteps>,
+  set: number[],
+  segs: any[],
+  hr: number[] | null,
+  ftp: number,
+): Debrief | null {
   const first = m[set[0]];
-  const pct = Math.round(first.pct), target = first.target;
-  const planned = segs.filter((s: any) => Math.round(s.d) === first.d && Math.round(s.p != null ? s.p : (s.from + s.to) / 2) === pct).length;
+  const pct = Math.round(first.pct),
+    target = first.target;
+  const planned = segs.filter(
+    (s: any) => Math.round(s.d) === first.d && Math.round(s.p != null ? s.p : (s.from + s.to) / 2) === pct,
+  ).length;
   // A rep that never got near its target wasn't ridden.
   const reps: Rep[] = set
     .filter((i) => m[i].power >= 0.75 * target)
     .map((i) => {
-      const s = m[i], len = s.done || s.d;
+      const s = m[i],
+        len = s.done || s.d;
       // Heart rate lags the effort: its second half says what it cost. Under 90 s it never settles, so
       // the highest reading up to 20 s after the rep stands for it.
-      return { seg: i, d: s.d, target, power: s.power, hr: len >= 90 ? hrMean(hr, s.start + len / 2, s.start + len) : peak(hr, s.start, s.start + len + 20), ...(s.done && s.done < 0.9 * s.d ? { done: s.done } : {}) };
+      return {
+        seg: i,
+        d: s.d,
+        target,
+        power: s.power,
+        hr: len >= 90 ? hrMean(hr, s.start + len / 2, s.start + len) : peak(hr, s.start, s.start + len + 20),
+        ...(s.done && s.done < 0.9 * s.d ? { done: s.done } : {}),
+      };
     });
   if (!reps.length) return null;
-  const n = reps.length, last = reps[n - 1], open = reps[0];
+  const n = reps.length,
+    last = reps[n - 1],
+    open = reps[0];
   const sprint = pct >= 150; // sprints: more is better, no "started too hard"
   const off = (r: Rep) => r.power / target - 1;
   const w = (v: number) => `${v} W`;
@@ -112,42 +139,110 @@ function repsDebrief(m: ReturnType<typeof matchSteps>, set: number[], segs: any[
 
   // 1. The opening
   const o = off(open);
-  if (open.power >= target * 1.05 && !sprint) moments.push({ seg: open.seg, tone: "ok", title: "A strong start", text: `${w(open.power)}, ${open.power - target} W over the target of ${w(target)}.` });
-  else if (o >= -0.03) moments.push({ seg: open.seg, tone: "good", title: sprint ? "Sharp from the start" : "Right on target from the start", text: `${w(open.power)} with a target of ${w(target)}.` });
-  else moments.push({ seg: open.seg, tone: "ok", title: "A gentle start", text: `${w(open.power)}, ${target - open.power} W under the target of ${w(target)}.` });
+  if (open.power >= target * 1.05 && !sprint)
+    moments.push({
+      seg: open.seg,
+      tone: "ok",
+      title: "A strong start",
+      text: `${w(open.power)}, ${open.power - target} W over the target of ${w(target)}.`,
+    });
+  else if (o >= -0.03)
+    moments.push({
+      seg: open.seg,
+      tone: "good",
+      title: sprint ? "Sharp from the start" : "Right on target from the start",
+      text: `${w(open.power)} with a target of ${w(target)}.`,
+    });
+  else
+    moments.push({
+      seg: open.seg,
+      tone: "ok",
+      title: "A gentle start",
+      text: `${w(open.power)}, ${target - open.power} W under the target of ${w(target)}.`,
+    });
 
   // 2. Where heart rate climbed for the same power (6 beats or more, power no higher than 2% above the first rep)
-  const climbed = open.hr ? reps.find((r, i) => i > 0 && r.hr && r.hr - open.hr! >= 6 && r.power <= open.power * 1.02) : undefined;
-  if (climbed) moments.push({ seg: climbed.seg, tone: "ok", title: "Heart rate started to climb", text: `${climbed.power < open.power * 0.98 ? "Slightly less" : "The same"} power as the first rep, ${climbed.hr! - open.hr!} beats higher.` });
+  const climbed = open.hr
+    ? reps.find((r, i) => i > 0 && r.hr && r.hr - open.hr! >= 6 && r.power <= open.power * 1.02)
+    : undefined;
+  if (climbed)
+    moments.push({
+      seg: climbed.seg,
+      tone: "ok",
+      title: "Heart rate started to climb",
+      text: `${climbed.power < open.power * 0.98 ? "Slightly less" : "The same"} power as the first rep, ${climbed.hr! - open.hr!} beats higher.`,
+    });
 
   // 3. The end: cut short, slipped or held
   const before = n > 2 ? mean(reps.slice(0, -1).map((r) => r.power)) : open.power;
   const fade = n > 1 ? Math.round((1 - last.power / before) * 1000) / 10 : null;
   const cut = [...reps].reverse().find((r) => r.done);
-  if (cut) moments.push({ seg: cut.seg, tone: "watch", title: `${repWord(reps.indexOf(cut) + 1, planned)} was cut short`, text: `${mins(cut.done!)} of ${mins(cut.d)}, at ${w(cut.power)}.` });
-  else if (n > 1 && fade! >= 4) moments.push({ seg: last.seg, tone: "watch", title: `The last rep slipped to ${w(last.power)}`, text: `${Math.round(fade!)}% under the ones before it.` });
-  else if (n > 1 && fade! <= -3) moments.push({ seg: last.seg, tone: "good", title: "You finished stronger", text: `${w(last.power)} in the last rep, your ${last.power >= Math.max(...reps.map((r) => r.power)) ? "best" : "closing effort"} of the set.` });
-  else if (n > 1) moments.push({ seg: last.seg, tone: "good", title: "You held it to the end", text: `${w(last.power)} in the last rep, level with the ones before it.` });
+  if (cut)
+    moments.push({
+      seg: cut.seg,
+      tone: "watch",
+      title: `${repWord(reps.indexOf(cut) + 1, planned)} was cut short`,
+      text: `${mins(cut.done!)} of ${mins(cut.d)}, at ${w(cut.power)}.`,
+    });
+  else if (n > 1 && fade! >= 4)
+    moments.push({
+      seg: last.seg,
+      tone: "watch",
+      title: `The last rep slipped to ${w(last.power)}`,
+      text: `${Math.round(fade!)}% under the ones before it.`,
+    });
+  else if (n > 1 && fade! <= -3)
+    moments.push({
+      seg: last.seg,
+      tone: "good",
+      title: "You finished stronger",
+      text: `${w(last.power)} in the last rep, your ${last.power >= Math.max(...reps.map((r) => r.power)) ? "best" : "closing effort"} of the set.`,
+    });
+  else if (n > 1)
+    moments.push({
+      seg: last.seg,
+      tone: "good",
+      title: "You held it to the end",
+      text: `${w(last.power)} in the last rep, level with the ones before it.`,
+    });
 
   const avg = Math.round(mean(reps.map((r) => r.power)));
   const missing = planned - n;
   const tip =
-    missing > 0 ? `You did ${n} of ${planned} reps. Next time drop the target by about 5 W if that's what it takes to finish the set: all the reps count for more than a few perfect ones.`
-    : cut ? "If the efforts get too long, a short breather and then finishing the time still counts. Don't chase lost minutes."
-    : fade != null && fade >= 4 && o >= 0.03 && !sprint ? `The first rep was the hardest one. Next time open at ${target} W and save the extra for the end.`
-    : fade != null && fade >= 4 ? "The set was right at your limit, which is fine for a hard day. Next time make sure you have eaten well in the hours before, and keep the first two reps calm."
-    : avg < target * 0.95 ? "The power was a little under target throughout. If that happens again on fresh legs, tell the coach and we look at your FTP."
-    : climbed ? "Power held while heart rate rose, a normal sign of the work piling up. Drink between the efforts and keep the easy parts truly easy."
-    : "Even power from first to last. That is how this workout should look.";
-  return { kind: "reps", d: first.d, pct, n: planned, power: avg, hr: reps.every((r) => r.hr) ? Math.round(mean(reps.map((r) => r.hr!))) : null, fade, reps, moments: inOrder(moments), tip };
+    missing > 0
+      ? `You did ${n} of ${planned} reps. Next time drop the target by about 5 W if that's what it takes to finish the set: all the reps count for more than a few perfect ones.`
+      : cut
+        ? "If the efforts get too long, a short breather and then finishing the time still counts. Don't chase lost minutes."
+        : fade != null && fade >= 4 && o >= 0.03 && !sprint
+          ? `The first rep was the hardest one. Next time open at ${target} W and save the extra for the end.`
+          : fade != null && fade >= 4
+            ? "The set was right at your limit, which is fine for a hard day. Next time make sure you have eaten well in the hours before, and keep the first two reps calm."
+            : avg < target * 0.95
+              ? "The power was a little under target throughout. If that happens again on fresh legs, tell the coach and we look at your FTP."
+              : climbed
+                ? "Power held while heart rate rose, a normal sign of the work piling up. Drink between the efforts and keep the easy parts truly easy."
+                : "Even power from first to last. That is how this workout should look.";
+  return {
+    kind: "reps",
+    d: first.d,
+    pct,
+    n: planned,
+    power: avg,
+    hr: reps.every((r) => r.hr) ? Math.round(mean(reps.map((r) => r.hr!))) : null,
+    fade,
+    reps,
+    moments: inOrder(moments),
+    tip,
+  };
 }
 
 function steadyDebrief(segs: any[], power: number[], hr: number[] | null, ftp: number): Debrief | null {
   // Moving seconds only (a stop has neither power nor heart rate); smoothed a little for the range check.
-  const p: number[] = [], h: number[] = [];
+  const p: number[] = [],
+    h: number[] = [];
   power.forEach((v, i) => {
     const b = hr?.[i] || 0;
-    if (v > 0 || b > 0 || !hr) p.push(v), h.push(b);
+    if (v > 0 || b > 0 || !hr) (p.push(v), h.push(b));
   });
   if (p.length < 1200) return null;
   // The main step: the longest one that isn't a ramp.
@@ -158,43 +253,107 @@ function steadyDebrief(segs: any[], power: number[], hr: number[] | null, ftp: n
   if (main < 0) return null;
   const pct = segs[main].p;
   // Leave out the first 10 minutes (warming up) and the last 5.
-  const a = Math.min(600, Math.round(p.length * 0.15)), b = p.length - Math.min(300, Math.round(p.length * 0.08));
-  const core = p.slice(a, b), hcore = h.slice(a, b);
+  const a = Math.min(600, Math.round(p.length * 0.15)),
+    b = p.length - Math.min(300, Math.round(p.length * 0.08));
+  const core = p.slice(a, b),
+    hcore = h.slice(a, b);
   const roll: number[] = [];
   for (let i = 0, t = 0; i < core.length; i++) {
     t += core[i] - (i >= 30 ? core[i - 30] : 0);
     roll.push(t / Math.min(30, i + 1));
   }
   const hot = roll.filter((v) => v > ftp).length;
-  const steady = roll.filter((v) => v >= ftp * (pct / 100) * 0.75 && v <= Math.max(0.8 * ftp, ftp * (pct / 100) * 1.15)).length / roll.length;
-  const avg = Math.round(mean(core)), avgHr = hrMean(hcore, 0, hcore.length);
+  const steady =
+    roll.filter((v) => v >= ftp * (pct / 100) * 0.75 && v <= Math.max(0.8 * ftp, ftp * (pct / 100) * 1.15)).length /
+    roll.length;
+  const avg = Math.round(mean(core)),
+    avgHr = hrMean(hcore, 0, hcore.length);
   // Aerobic drift: power per heartbeat in the first half against the second. Only from 40 minutes, with heart rate
   // on most of it and halves ridden about as hard as each other (otherwise it says more about the route).
   let drift: number | null = null;
   const half = Math.floor(core.length / 2);
-  const h1 = hrMean(hcore, 0, half), h2 = hrMean(hcore, half, hcore.length);
-  const p1 = mean(core.slice(0, half)), p2 = mean(core.slice(half));
-  if (core.length >= 2400 && h1 && h2 && p1 > 0 && p2 > 0 && Math.abs(p2 / p1 - 1) <= 0.12) drift = Math.round((1 - p2 / h2 / (p1 / h1)) * 1000) / 10;
+  const h1 = hrMean(hcore, 0, half),
+    h2 = hrMean(hcore, half, hcore.length);
+  const p1 = mean(core.slice(0, half)),
+    p2 = mean(core.slice(half));
+  if (core.length >= 2400 && h1 && h2 && p1 > 0 && p2 > 0 && Math.abs(p2 / p1 - 1) <= 0.12)
+    drift = Math.round((1 - p2 / h2 / (p1 / h1)) * 1000) / 10;
 
   const moments: Moment[] = [];
   const share = Math.round(steady * 100);
-  if (share >= 80) moments.push({ seg: main, at: 0.2, tone: "good", title: "Steady, just as planned", text: `${share}% of the ride in the right range, ${avg} W on average.` });
-  else moments.push({ seg: main, at: 0.2, tone: "ok", title: "Power moved around", text: `${share}% of the ride in the right range. Hills, wind and traffic do that.` });
-  if (hot >= 120) moments.push({ seg: main, tone: "watch", title: `${mins(hot)} above your FTP`, text: "More than an easy ride needs. It adds fatigue without adding much." });
+  if (share >= 80)
+    moments.push({
+      seg: main,
+      at: 0.2,
+      tone: "good",
+      title: "Steady, just as planned",
+      text: `${share}% of the ride in the right range, ${avg} W on average.`,
+    });
+  else
+    moments.push({
+      seg: main,
+      at: 0.2,
+      tone: "ok",
+      title: "Power moved around",
+      text: `${share}% of the ride in the right range. Hills, wind and traffic do that.`,
+    });
+  if (hot >= 120)
+    moments.push({
+      seg: main,
+      tone: "watch",
+      title: `${mins(hot)} above your FTP`,
+      text: "More than an easy ride needs. It adds fatigue without adding much.",
+    });
   if (drift != null) {
-    if (drift < 5) moments.push({ seg: main, at: 0.8, tone: "good", title: "Heart rate stayed with you", text: drift <= 0.5 ? "No drift at all in the second half." : `Only ${drift.toFixed(1)}% drift in the second half. Under 5% is a strong aerobic base.` });
-    else moments.push({ seg: main, at: 0.8, tone: drift < 8 ? "ok" : "watch", title: "Heart rate crept up", text: `The same power cost ${drift.toFixed(1)}% more heartbeats in the second half.` });
+    if (drift < 5)
+      moments.push({
+        seg: main,
+        at: 0.8,
+        tone: "good",
+        title: "Heart rate stayed with you",
+        text:
+          drift <= 0.5
+            ? "No drift at all in the second half."
+            : `Only ${drift.toFixed(1)}% drift in the second half. Under 5% is a strong aerobic base.`,
+      });
+    else
+      moments.push({
+        seg: main,
+        at: 0.8,
+        tone: drift < 8 ? "ok" : "watch",
+        title: "Heart rate crept up",
+        text: `The same power cost ${drift.toFixed(1)}% more heartbeats in the second half.`,
+      });
   }
   const tip =
-    hot >= 120 ? "On the next easy ride, let the short climbs slow you down instead of pushing over them."
-    : drift != null && drift >= 5 ? "Heat, too little to drink and tired legs all do this. Drink early next time, and if it keeps happening, a slightly easier pace builds more."
-    : drift != null ? "This pace is comfortable for you now. Longer rides at the same effort are the next step."
-    : "Easy riding like this is what your hard days stand on.";
-  return { kind: "steady", d: segs[main].d, pct: Math.round(pct), n: 1, power: avg, hr: avgHr, drift, steady: Math.round(steady * 100) / 100, reps: [], moments, tip };
+    hot >= 120
+      ? "On the next easy ride, let the short climbs slow you down instead of pushing over them."
+      : drift != null && drift >= 5
+        ? "Heat, too little to drink and tired legs all do this. Drink early next time, and if it keeps happening, a slightly easier pace builds more."
+        : drift != null
+          ? "This pace is comfortable for you now. Longer rides at the same effort are the next step."
+          : "Easy riding like this is what your hard days stand on.";
+  return {
+    kind: "steady",
+    d: segs[main].d,
+    pct: Math.round(pct),
+    n: 1,
+    power: avg,
+    hr: avgHr,
+    drift,
+    steady: Math.round(steady * 100) / 100,
+    reps: [],
+    moments,
+    tip,
+  };
 }
 
 // Pins are numbered from left to right on the graph.
-const inOrder = (m: Moment[]) => m.map((x, i) => [x, i] as const).sort((a, b) => a[0].seg - b[0].seg || a[1] - b[1]).map(([x]) => x);
+const inOrder = (m: Moment[]) =>
+  m
+    .map((x, i) => [x, i] as const)
+    .sort((a, b) => a[0].seg - b[0].seg || a[1] - b[1])
+    .map(([x]) => x);
 
 /** From the saved 30 s trace, for rides scored before debriefs were kept. */
 export function debriefFromTrace(planned: Step[] | undefined, trace: any): Debrief | null {
@@ -202,7 +361,8 @@ export function debriefFromTrace(planned: Step[] | undefined, trace: any): Debri
   const sec = (a: number[] | undefined) => (a?.length ? a.flatMap((v) => new Array(trace.step).fill(v || 0)) : null);
   return debriefOf(planned, sec(trace.w), sec(trace.h), trace.ftp, trace.step);
 }
-export const rideDebrief = (s: Session, trace: any): Debrief | null => (s.status !== "done" ? null : trace?.d || debriefFromTrace(workoutById(s.workoutId)?.steps, trace));
+export const rideDebrief = (s: Session, trace: any): Debrief | null =>
+  s.status !== "done" ? null : trace?.d || debriefFromTrace(workoutById(s.workoutId)?.steps, trace);
 
 /** One line for the coach (today's note and the chat), kept with the session in the plan. */
 export function debriefLine(d: Debrief): string {
@@ -218,7 +378,8 @@ export function debriefLine(d: Debrief): string {
 
 /** How alike two workouts are (0: not comparable): the same workout, or the same kind of set. */
 export function likeness(aId: string, bId: string): number {
-  const a = workoutById(aId), b = workoutById(bId);
+  const a = workoutById(aId),
+    b = workoutById(bId);
   if (!a || !b || (a.sport || "ride") !== (b.sport || "ride")) return 0;
   if (a.id === b.id) return 3;
   const [x, y] = [shape(a.steps), shape(b.steps)];
@@ -229,7 +390,9 @@ export function likeness(aId: string, bId: string): number {
   return Math.abs(x.pct - y.pct) <= 8 && near(a.duration, b.duration, 0.6) ? 1 : 0;
 }
 function shape(steps: Step[]) {
-  const segs = flatten(steps).filter((s: any) => s.d > 0).map((s: any) => ({ d: Math.round(s.d), pct: s.p != null ? s.p : (s.from + s.to) / 2 }));
+  const segs = flatten(steps)
+    .filter((s: any) => s.d > 0)
+    .map((s: any) => ({ d: Math.round(s.d), pct: s.p != null ? s.p : (s.from + s.to) / 2 }));
   const hard = segs.filter((s) => s.pct >= 80);
   if (!hard.length) {
     const main = segs.reduce((m, s) => (!m || s.d > m.d ? s : m), null as any);
@@ -237,7 +400,8 @@ function shape(steps: Step[]) {
   }
   const by = new Map<string, { d: number; pct: number; v: number }>();
   for (const s of hard) {
-    const k = `${s.d}/${Math.round(s.pct)}`, g = by.get(k) || { ...s, v: 0 };
+    const k = `${s.d}/${Math.round(s.pct)}`,
+      g = by.get(k) || { ...s, v: 0 };
     g.v += s.d * (s.pct / 100) ** 2;
     by.set(k, g);
   }
@@ -247,7 +411,12 @@ function shape(steps: Step[]) {
 
 /** The done rides a new plan takes along from the old one, newest last: only their day and workout. */
 export function pastRides(old: Plan, today: Day): { date: Day; workoutId: string }[] {
-  const mine = allSessions(old).filter((s) => s.date <= today && s.status === "done" && s.actual?.scored?.power && !String(s.workoutId).startsWith("custom")).map((s) => ({ date: s.date, workoutId: s.workoutId }));
+  const mine = allSessions(old)
+    .filter(
+      (s) =>
+        s.date <= today && s.status === "done" && s.actual?.scored?.power && !String(s.workoutId).startsWith("custom"),
+    )
+    .map((s) => ({ date: s.date, workoutId: s.workoutId }));
   return [...(old.past || []).filter((p: any) => !mine.some((m) => m.date === p.date)), ...mine].slice(-60);
 }
 
@@ -269,12 +438,21 @@ export interface Compare {
   /** label, value, whether it's better (null: neither) */
   rows: [string, string, boolean | null][];
 }
-export function compareRides(now: Debrief, was: Debrief, before: { date: Day; workoutId: string }, same: boolean): Compare | null {
+export function compareRides(
+  now: Debrief,
+  was: Debrief,
+  before: { date: Day; workoutId: string },
+  same: boolean,
+): Compare | null {
   if (now.kind !== was.kind) return null;
   const sign = (v: number, unit: string) => `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v)}${unit}`;
   const rows: Compare["rows"] = [];
   const dw = now.power - was.power;
-  rows.push([now.kind === "reps" ? "Average rep" : "Average power", sign(dw, " W"), now.kind === "reps" && Math.abs(dw) >= 2 ? dw > 0 : null]);
+  rows.push([
+    now.kind === "reps" ? "Average rep" : "Average power",
+    sign(dw, " W"),
+    now.kind === "reps" && Math.abs(dw) >= 2 ? dw > 0 : null,
+  ]);
   // Short reps are judged on their peak heart rate, longer ones on the average: never one against the other.
   if (now.hr && was.hr && (now.kind === "steady" || now.d < 90 === was.d < 90)) {
     const dh = now.hr - was.hr;

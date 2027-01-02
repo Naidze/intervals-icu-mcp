@@ -1,4 +1,4 @@
-/* Skeletons (skeleton.ts, skel/): grey shapes where content is on its way. The pulse is opacity only, on one layer, so
+/* Skeletons (skeleton.tsx, skel/): grey shapes where content is on its way. The pulse is opacity only, on one layer, so
    it keeps going while the next page loads. */
 .sk,
 .sk-x,

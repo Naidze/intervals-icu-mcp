@@ -4,7 +4,9 @@
 
 /** "Garmin Edge 540"; "Garmin" when the device isn't known. */
 export const garminName = (device?: string | null) => {
-  const model = String(device || "").replace(/^garmin\b\s*/i, "").trim();
+  const model = String(device || "")
+    .replace(/^garmin\b\s*/i, "")
+    .trim();
   return model && !/^unknown/i.test(model) ? `Garmin ${model}` : "Garmin";
 };
 

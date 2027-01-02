@@ -7,7 +7,9 @@ import type { McpLink as Link } from "../bridge/links.js";
 import type { Env } from "../types.js";
 import { answerMcp } from "./mcpfetch.js";
 
-export default { fetch: (request: Request, env: Env, ctx: ExecutionContext) => answerMcp(request, env, ctx) } satisfies ExportedHandler<Env>;
+export default {
+  fetch: (request: Request, env: Env, ctx: ExecutionContext) => answerMcp(request, env, ctx),
+} satisfies ExportedHandler<Env>;
 
 export class McpLink extends WorkerEntrypoint<Env> implements Link {
   fetch(request: Request) {

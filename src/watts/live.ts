@@ -12,13 +12,22 @@
 import type { Env } from "../types.js";
 
 export const LIVE_TYPE = "application/x-ndjson";
-export const wantsLive = (request: Request) => request.method === "POST" && (request.headers.get("accept") || "").includes(LIVE_TYPE);
+export const wantsLive = (request: Request) =>
+  request.method === "POST" && (request.headers.get("accept") || "").includes(LIVE_TYPE);
 
 const BEAT_MS = 5000;
 
 /** Runs a form's own handler and streams its news. onError makes the answer for a handler that threw. */
-export function liveAnswer(env: Env, home: string, run: (env: Env) => Promise<Response>, onError: (e: any) => Promise<Response>, exec: any = null) {
-  const enc = new TextEncoder(), pipe = new TransformStream<Uint8Array, Uint8Array>(undefined, undefined, { highWaterMark: 64 }), out = pipe.writable.getWriter();
+export function liveAnswer(
+  env: Env,
+  home: string,
+  run: (env: Env) => Promise<Response>,
+  onError: (e: any) => Promise<Response>,
+  exec: any = null,
+) {
+  const enc = new TextEncoder(),
+    pipe = new TransformStream<Uint8Array, Uint8Array>(undefined, undefined, { highWaterMark: 64 }),
+    out = pipe.writable.getWriter();
   let open = true;
   // The rider may have closed the page: the work goes on, the news goes nowhere.
   const send = (o: any) => {
@@ -42,5 +51,11 @@ export function liveAnswer(env: Env, home: string, run: (env: Env) => Promise<Re
     }
   })();
   exec?.waitUntil?.(job);
-  return new Response(pipe.readable, { headers: { "content-type": LIVE_TYPE, "cache-control": "no-store, no-transform", "x-content-type-options": "nosniff" } });
+  return new Response(pipe.readable, {
+    headers: {
+      "content-type": LIVE_TYPE,
+      "cache-control": "no-store, no-transform",
+      "x-content-type-options": "nosniff",
+    },
+  });
 }

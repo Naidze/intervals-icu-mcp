@@ -8,17 +8,26 @@ import { sorry } from "../sorry.js";
 import type { Env } from "../types.js";
 import { whereOf } from "../util.js";
 
-const NEEDED = ["INVITE_CODE", "ADMIN_TOKEN", "INTERVALS_CLIENT_ID", "INTERVALS_CLIENT_SECRET", "CREDENTIALS_KEY"] as const;
+const NEEDED = [
+  "INVITE_CODE",
+  "ADMIN_TOKEN",
+  "INTERVALS_CLIENT_ID",
+  "INTERVALS_CLIENT_SECRET",
+  "CREDENTIALS_KEY",
+] as const;
 
-export const answerMcp = async (request: Request, env: Env, ctx?: ExecutionContext) => withHeaders(await handle(request, env, ctx));
+export const answerMcp = async (request: Request, env: Env, ctx?: ExecutionContext) =>
+  withHeaders(await handle(request, env, ctx));
 
 async function handle(request: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
   try {
     if (/^\/(mcp\/)?status$/.test(new URL(request.url).pathname)) return await status(env);
     // Until it's switched on (MCP_LIVE), Watts Next's Worker answers as before.
-    if (env.MCP_LIVE !== "1") return env.WATTS?.fetch ? await env.WATTS.fetch(request) : new Response("Not set up yet", { status: 503 });
+    if (env.MCP_LIVE !== "1")
+      return env.WATTS?.fetch ? await env.WATTS.fetch(request) : new Response("Not set up yet", { status: 503 });
     // An old Watts Next address below the connector's (/intervals-mcp/watts-next).
-    if (wattsRoute(request, env)) return env.WATTS?.fetch ? await env.WATTS.fetch(request) : new Response("Not found", { status: 404 });
+    if (wattsRoute(request, env))
+      return env.WATTS?.fetch ? await env.WATTS.fetch(request) : new Response("Not found", { status: 404 });
     return await answerConnector(request, env);
   } catch (e: any) {
     const no = refused(request, e);
@@ -36,7 +45,12 @@ async function handle(request: Request, env: Env, ctx?: ExecutionContext): Promi
 // UptimeRobot looks for "ready":true here (README.md).
 async function status(env: Env) {
   const missing: string[] = NEEDED.filter((k) => !env[k]);
-  const reached = await env.WATTS?.open([]).then(() => true).catch((e: any) => void console.log("Watts Next not reachable:", String(e?.message || e)));
+  const reached = await env.WATTS?.open([])
+    .then(() => true)
+    .catch((e: any) => void console.log("Watts Next not reachable:", String(e?.message || e)));
   const watts = reached ? "reachable" : "not reachable";
-  return Response.json({ ready: !missing.length && !!reached, live: env.MCP_LIVE === "1", missing, watts }, { headers: { "cache-control": "no-store" } });
+  return Response.json(
+    { ready: !missing.length && !!reached, live: env.MCP_LIVE === "1", missing, watts },
+    { headers: { "cache-control": "no-store" } },
+  );
 }

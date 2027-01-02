@@ -9,7 +9,8 @@ import type { Env } from "../types.js";
 
 // Garmin's daily figures for a date range: { "<date>": { bodyBattery, sleepScore, sleepSecs, restingHR, hrv } }.
 // earlyHR: today's resting HR is still from the middle of the night, so it's left out (garminsent.ts).
-export const garminDays = async (env: Env, rider: any, oldest: string, newest: string) => (rider?.garminLink ? sentDays(env, oldest, newest) : null);
+export const garminDays = async (env: Env, rider: any, oldest: string, newest: string) =>
+  rider?.garminLink ? sentDays(env, oldest, newest) : null;
 
 const WELLNESS_FIELDS = ["hrv", "restingHR", "sleepSecs", "sleepScore"];
 
@@ -43,10 +44,12 @@ export function wellnessBlanked(days: any, garmin: any) {
 }
 
 // An activity Intervals.icu returned without its data (like its Strava stubs): no time and no load.
-export const isStub = (a: any) => !!a && (!!a._note || (a.moving_time == null && a.elapsed_time == null && a.icu_training_load == null));
+export const isStub = (a: any) =>
+  !!a && (!!a._note || (a.moving_time == null && a.elapsed_time == null && a.icu_training_load == null));
 
 // Garmin's activities for a date range, in the shape Watts Next reads from Intervals.icu.
-export const garminActivities = async (env: Env, rider: any, oldest: string, newest: string) => (rider?.garminLink ? sentActivities(env, oldest, newest) : null);
+export const garminActivities = async (env: Env, rider: any, oldest: string, newest: string) =>
+  rider?.garminLink ? sentActivities(env, oldest, newest) : null;
 
 const startMs = (a: any) => Date.parse(String(a.start_date_local || "").slice(0, 19) + "Z");
 const near = (a: any, b: any) => Math.abs(startMs(a) - startMs(b)) <= 15 * 60e3;

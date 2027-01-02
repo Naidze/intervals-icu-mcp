@@ -49,7 +49,12 @@ export const HeadTags = ({ base, theme, home = false }: { base: string; theme?: 
     <meta name="apple-mobile-web-app-title" content="Watts Next" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <script
-      dangerouslySetInnerHTML={{ __html: `if("serviceWorker"in navigator)addEventListener("load",()=>navigator.serviceWorker.register("${base}/sw.js",{scope:"${base}/"}).catch(()=>{}))` }}
+      dangerouslySetInnerHTML={{
+        __html: `
+if ("serviceWorker" in navigator)
+  addEventListener("load", () => navigator.serviceWorker.register("${base}/sw.js", { scope: "${base}/" }).catch(() => {}));
+`,
+      }}
     />
   </>
 );
@@ -77,22 +82,81 @@ export function manifest(base: string) {
 const VERSION = "watts-v1";
 
 function serviceWorker(base: string) {
-  return `const B=${JSON.stringify(base)},C=${JSON.stringify(VERSION)},OFF=${JSON.stringify(base + "/offline")};
-self.addEventListener("install",e=>{e.waitUntil(caches.open(C).then(c=>c.add(OFF)).then(()=>self.skipWaiting()))});
-self.addEventListener("activate",e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==C).map(x=>caches.delete(x)))).then(()=>self.clients.claim()))});
-${SW_PAGES}self.addEventListener("push",e=>{let m={};try{m=e.data.json()}catch{}e.waitUntil(self.registration.showNotification(m.title||"Watts Next",{body:m.body||"",tag:m.tag||undefined,renotify:!!m.tag,icon:B+"/icon-192.png${ICON_V}",data:{path:m.path||"/"}}))});
-self.addEventListener("notificationclick",e=>{e.notification.close();const u=new URL(B+((e.notification.data||{}).path||"/"),self.location.origin).href;
-e.waitUntil(self.clients.matchAll({type:"window"}).then(async l=>{for(const c of l)try{await c.focus();if(await c.navigate(u))return}catch{}return self.clients.openWindow(u)}))});
+  return `
+const B = ${JSON.stringify(base)},
+  C = ${JSON.stringify(VERSION)},
+  OFF = ${JSON.stringify(base + "/offline")};
+self.addEventListener("install", (e) => {
+  e.waitUntil(
+    caches
+      .open(C)
+      .then((c) => c.add(OFF))
+      .then(() => self.skipWaiting()),
+  );
+});
+self.addEventListener("activate", (e) => {
+  e.waitUntil(
+    caches
+      .keys()
+      .then((k) => Promise.all(k.filter((x) => x !== C).map((x) => caches.delete(x))))
+      .then(() => self.clients.claim()),
+  );
+});
+${SW_PAGES}
+self.addEventListener("push", (e) => {
+  let m = {};
+  try {
+    m = e.data.json();
+  } catch {}
+  e.waitUntil(
+    self.registration.showNotification(m.title || "Watts Next", {
+      body: m.body || "",
+      tag: m.tag || undefined,
+      renotify: !!m.tag,
+      icon: B + "/icon-192.png${ICON_V}",
+      data: { path: m.path || "/" },
+    }),
+  );
+});
+self.addEventListener("notificationclick", (e) => {
+  e.notification.close();
+  const u = new URL(B + ((e.notification.data || {}).path || "/"), self.location.origin).href;
+  e.waitUntil(
+    self.clients.matchAll({ type: "window" }).then(async (l) => {
+      for (const c of l)
+        try {
+          await c.focus();
+          if (await c.navigate(u)) return;
+        } catch {}
+      return self.clients.openWindow(u);
+    }),
+  );
+});
 `;
 }
 
 // The same page comes up when a request failed though the phone is online: then it says that. "Try again" opens the page
 // that failed, or after a form (class "sent", pagecache.ts) the page the form was on.
-const OFFLINE_JS = `(function(){var q=function(s){return document.querySelector(s)},sent=document.body.className==="sent",from="";
-if(navigator.onLine){document.title="No answer \u00b7 Watts Next";q("h1").textContent="That didn't get through";q("p").textContent="You're online, but Watts Next didn't answer. It usually works the second time."}
-if(sent)q("p").textContent+=" Check whether your last change was saved.";
-try{var u=new URL(sent?document.referrer:location.href);if(u.origin===location.origin)from=u.pathname+u.search}catch(e){}
-if(from)q("a").href=from})()`;
+const OFFLINE_JS = `
+(function () {
+  var q = function (s) {
+      return document.querySelector(s);
+    },
+    sent = document.body.className === "sent",
+    from = "";
+  if (navigator.onLine) {
+    document.title = "No answer · Watts Next";
+    q("h1").textContent = "That didn't get through";
+    q("p").textContent = "You're online, but Watts Next didn't answer. It usually works the second time.";
+  }
+  if (sent) q("p").textContent += " Check whether your last change was saved.";
+  try {
+    var u = new URL(sent ? document.referrer : location.href);
+    if (u.origin === location.origin) from = u.pathname + u.search;
+  } catch (e) {}
+  if (from) q("a").href = from;
+})();
+`;
 
 const Offline = ({ base }: { base: string }) => (
   <html lang="en">
@@ -131,14 +195,32 @@ export function pwaResponse(base: string, path: string, method: string) {
     });
   if (path === "/sw.js")
     return new Response(serviceWorker(base), {
-      headers: { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-cache", "service-worker-allowed": base + "/" },
+      headers: {
+        "content-type": "text/javascript; charset=utf-8",
+        "cache-control": "no-cache",
+        "service-worker-allowed": base + "/",
+      },
     });
   // The 3D athlete (figure/): its address carries a version, so browsers keep it for good.
   if (path === "/figure.js")
-    return new Response(FIGURE_JS, { headers: { "content-type": "text/javascript; charset=utf-8", "cache-control": "public, max-age=31536000, immutable" } });
-  // The skeletons (skeleton.ts), the same way.
-  if (path === "/skel.js") return new Response(SKEL_JS, { headers: { "content-type": "text/javascript; charset=utf-8", "cache-control": "public, max-age=31536000, immutable" } });
-  if (path === "/offline") return new Response("<!doctype html>" + render(<Offline base={base} />), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-cache" } });
+    return new Response(FIGURE_JS, {
+      headers: {
+        "content-type": "text/javascript; charset=utf-8",
+        "cache-control": "public, max-age=31536000, immutable",
+      },
+    });
+  // The skeletons (skeleton.tsx), the same way.
+  if (path === "/skel.js")
+    return new Response(SKEL_JS, {
+      headers: {
+        "content-type": "text/javascript; charset=utf-8",
+        "cache-control": "public, max-age=31536000, immutable",
+      },
+    });
+  if (path === "/offline")
+    return new Response("<!doctype html>" + render(<Offline base={base} />), {
+      headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-cache" },
+    });
   if (path === "/icon-192.png") return png(ICON_192);
   if (path === "/icon-512.png") return png(ICON_512);
   if (path === "/apple-touch-icon.png") return png(ICON_180);

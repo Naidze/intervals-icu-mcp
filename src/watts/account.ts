@@ -13,7 +13,8 @@ export const riderPrefix = (riderId: any) => (riderId == null || riderId === "" 
 export const readAccount = (env: Env, athleteId: any) => env.USERS.get<any>(accountKey(athleteId), "json");
 
 /** Change a rider's record (record.ts). Undefined when they have none, or `change` returned that. */
-export const updateAccount = (env: Env, athleteId: any, change: (rec: any) => any) => updateRecord<any>(env, accountKey(athleteId), (rec) => (rec ? change(rec) : undefined));
+export const updateAccount = (env: Env, athleteId: any, change: (rec: any) => any) =>
+  updateRecord<any>(env, accountKey(athleteId), (rec) => (rec ? change(rec) : undefined));
 
 // Is this rider Watts Next's owner? The owner is the original single-user setup, OWNER_ATHLETE_ID if set, or the
 // account picked in Settings.
@@ -32,14 +33,21 @@ export async function isOwner(user: any, env: Env) {
 export async function saveAccountToken(env: Env, athleteId: any, accessToken: any, scope = "") {
   if (!athleteId) return;
   const token = await sealSecret(env, accessToken);
-  await updateAccount(env, athleteId, async (rec) => ({ ...(await sealRecord(env, rec)), accessToken: token, scope, savedAt: new Date().toISOString() }));
+  await updateAccount(env, athleteId, async (rec) => ({
+    ...(await sealRecord(env, rec)),
+    accessToken: token,
+    scope,
+    savedAt: new Date().toISOString(),
+  }));
 }
 
 // Someone signed in with Intervals.icu here: the new token is for the connector too, if they're a member there.
 export async function tokenRenewed(env: Env, athleteId: any, accessToken: any, scope = "") {
   await Promise.all([
     saveAccountToken(env, athleteId, accessToken, scope),
-    env.MCP?.signedIn(String(athleteId), accessToken, scope).catch((e: any) => console.log("the connector didn't get the new token:", String(e?.message || e))),
+    env.MCP?.signedIn(String(athleteId), accessToken, scope).catch((e: any) =>
+      console.log("the connector didn't get the new token:", String(e?.message || e)),
+    ),
   ]);
 }
 

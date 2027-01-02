@@ -24,7 +24,9 @@ const picture = (
           <ConnectorMark />
           {APP_NAME}
         </div>
-        <h1>Your training, in your <em>chat</em></h1>
+        <h1>
+          Your training, in your <em>chat</em>
+        </h1>
         <p>Ask Claude or ChatGPT, or send a photo of a workout.</p>
       </div>
       <ChatArt />

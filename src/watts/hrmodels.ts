@@ -18,27 +18,68 @@ export interface HrModel {
 }
 
 // Friel's zones (TrainingPeaks): cycling and running differ up to threshold.
-const FRIEL_RUN = [85, 90, 95, 100, 103, 106], FRIEL_RIDE = [81, 90, 94, 100, 103, 106];
+const FRIEL_RUN = [85, 90, 95, 100, 103, 106],
+  FRIEL_RIDE = [81, 90, 94, 100, 103, 106];
 const GARMIN = [60, 70, 80, 90];
 export const MODELS: HrModel[] = [
-  { id: "3", label: "3 zones: easy, moderate, hard", about: "For polarized training. Moderate starts at 90% of your threshold heart rate, hard at 100%.", of: "lthr", run: [90, 100], ride: [90, 100], names: ["Easy", "Moderate", "Hard"] },
-  { id: "5", label: "5 zones: % of threshold", about: "Joe Friel's zones from your threshold heart rate, with everything above it as Z5.", of: "lthr", run: FRIEL_RUN.slice(0, 4), ride: FRIEL_RIDE.slice(0, 4), names: ["Recovery", "Aerobic", "Tempo", "Threshold", "VO2max"] },
-  { id: "5max", label: "5 zones: % of max heart rate", about: "Garmin's default: a new zone at 60, 70, 80 and 90% of your max heart rate.", of: "max", run: GARMIN, ride: GARMIN, names: ["Warm up", "Easy", "Aerobic", "Threshold", "Maximum"] },
-  { id: "7", label: "7 zones: % of threshold", about: "Joe Friel's full set: like 5 zones, with the hard end split in three (5a, 5b and 5c are Z5, Z6 and Z7).", of: "lthr", run: FRIEL_RUN, ride: FRIEL_RIDE, names: ["Recovery", "Aerobic", "Tempo", "SubThreshold", "SuperThreshold", "Aerobic Capacity", "Anaerobic"] },
+  {
+    id: "3",
+    label: "3 zones: easy, moderate, hard",
+    about: "For polarized training. Moderate starts at 90% of your threshold heart rate, hard at 100%.",
+    of: "lthr",
+    run: [90, 100],
+    ride: [90, 100],
+    names: ["Easy", "Moderate", "Hard"],
+  },
+  {
+    id: "5",
+    label: "5 zones: % of threshold",
+    about: "Joe Friel's zones from your threshold heart rate, with everything above it as Z5.",
+    of: "lthr",
+    run: FRIEL_RUN.slice(0, 4),
+    ride: FRIEL_RIDE.slice(0, 4),
+    names: ["Recovery", "Aerobic", "Tempo", "Threshold", "VO2max"],
+  },
+  {
+    id: "5max",
+    label: "5 zones: % of max heart rate",
+    about: "Garmin's default: a new zone at 60, 70, 80 and 90% of your max heart rate.",
+    of: "max",
+    run: GARMIN,
+    ride: GARMIN,
+    names: ["Warm up", "Easy", "Aerobic", "Threshold", "Maximum"],
+  },
+  {
+    id: "7",
+    label: "7 zones: % of threshold",
+    about: "Joe Friel's full set: like 5 zones, with the hard end split in three (5a, 5b and 5c are Z5, Z6 and Z7).",
+    of: "lthr",
+    run: FRIEL_RUN,
+    ride: FRIEL_RIDE,
+    names: ["Recovery", "Aerobic", "Tempo", "SubThreshold", "SuperThreshold", "Aerobic Capacity", "Anaerobic"],
+  },
 ];
 export const modelById = (id: any) => MODELS.find((m) => m.id === String(id)) || null;
 
-const MIN_ZONES = 3, MAX_ZONES = 7;
+const MIN_ZONES = 3,
+  MAX_ZONES = 7;
 export const validZones = (max: any): max is number[] =>
-  Array.isArray(max) && max.length >= MIN_ZONES && max.length <= MAX_ZONES && max.every((x, i) => Number.isInteger(x) && x >= 80 && x <= 230 && (!i || x > max[i - 1]));
+  Array.isArray(max) &&
+  max.length >= MIN_ZONES &&
+  max.length <= MAX_ZONES &&
+  max.every((x, i) => Number.isInteger(x) && x >= 80 && x <= 230 && (!i || x > max[i - 1]));
 
 type Sport = "run" | "ride";
-const lthrOf = (athlete: any, sport: Sport) => (sport === "ride" ? athlete?.rideLthr || athlete?.runLthr : athlete?.runLthr) || null;
-const maxOf = (athlete: any, sport: Sport) => (sport === "ride" ? athlete?.rideMax || athlete?.runMax : athlete?.runMax || athlete?.rideMax) || null;
+const lthrOf = (athlete: any, sport: Sport) =>
+  (sport === "ride" ? athlete?.rideLthr || athlete?.runLthr : athlete?.runLthr) || null;
+const maxOf = (athlete: any, sport: Sport) =>
+  (sport === "ride" ? athlete?.rideMax || athlete?.runMax : athlete?.runMax || athlete?.rideMax) || null;
 
 /** The top bpm of each of a model's zones for this rider, or null when their LTHR or max heart rate don't allow it. */
 export function modelZones(m: HrModel, athlete: any, sport: Sport): number[] | null {
-  const lthr = lthrOf(athlete, sport), max = maxOf(athlete, sport), ref = m.of === "max" ? max : lthr;
+  const lthr = lthrOf(athlete, sport),
+    max = maxOf(athlete, sport),
+    ref = m.of === "max" ? max : lthr;
   // The top zone ends at the max heart rate (Intervals.icu takes its last limit as that), so it has to be known.
   if (!ref || !max) return null;
   // A zone ends 1 bpm under the start of the next, as Intervals.icu has it.
@@ -54,10 +95,14 @@ export const GARMIN_MODEL = "garmin";
 const GARMIN_NAMES = modelById("5max")!.names;
 
 /** The saved setting (KV watts:hrzones) as { model, max, ride, at }, or null when there's nothing usable in it. */
-export function savedZones(rec: any): { model: string | null; max: number[] | null; ride: number[] | null; at?: string } | null {
+export function savedZones(
+  rec: any,
+): { model: string | null; max: number[] | null; ride: number[] | null; at?: string } | null {
   const max = validZones(rec?.max) ? rec.max : null;
   const model = modelById(rec?.model)?.id || (max && rec?.model === GARMIN_MODEL ? GARMIN_MODEL : null);
-  return model || max ? { model, max, ride: max && validZones(rec?.ride) ? rec.ride : null, ...(rec?.at ? { at: rec.at } : {}) } : null;
+  return model || max
+    ? { model, max, ride: max && validZones(rec?.ride) ? rec.ride : null, ...(rec?.at ? { at: rec.at } : {}) }
+    : null;
 }
 
 /** The rider's own zones for a sport: { max, names }, or null when Intervals.icu's are used. */
@@ -71,6 +116,7 @@ export function ownZones(athlete: any, sport: Sport): { max: number[]; names: st
 
 /** Tops of the rider's own zones for "Time in zones" ({ ride, run }), or null when both are Intervals.icu's. */
 export function ownTops(athlete: any): { ride: number[] | null; run: number[] | null } | null {
-  const ride = ownZones(athlete, "ride")?.max || null, run = ownZones(athlete, "run")?.max || null;
+  const ride = ownZones(athlete, "ride")?.max || null,
+    run = ownZones(athlete, "run")?.max || null;
   return ride || run ? { ride, run } : null;
 }

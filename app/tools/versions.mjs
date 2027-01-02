@@ -3,7 +3,8 @@
 import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 
-const require = createRequire(new URL("../package.json", import.meta.url)), { satisfies } = require("semver");
+const require = createRequire(new URL("../package.json", import.meta.url)),
+  { satisfies } = require("semver");
 const read = (path) => JSON.parse(readFileSync(new URL(`../node_modules/${path}`, import.meta.url), "utf8"));
 const wrong = Object.entries(read("expo/bundledNativeModules.json"))
   .filter(([name]) => existsSync(new URL(`../node_modules/${name}/package.json`, import.meta.url)))

@@ -44,20 +44,47 @@ export const ERRORS = `CREATE TABLE IF NOT EXISTS errors (
 // always match it and take no space or writes. Keys and tokens show only as "has one".
 // No commas inside these expressions: the dashboard's table viewer splits the definition there, finds columns that
 // don't exist and crashes on the table.
-const json = (path: string, type = "TEXT") => `${type} AS (CASE WHEN json_valid(data) THEN data->>'${path}' END) VIRTUAL`;
+const json = (path: string, type = "TEXT") =>
+  `${type} AS (CASE WHEN json_valid(data) THEN data->>'${path}' END) VIRTUAL`;
 const has = (path: string) => `INTEGER AS (CASE WHEN json_valid(data) THEN data->>'${path}' IS NOT NULL END) VIRTUAL`;
-const count = (path: string) => `INTEGER AS (CASE WHEN json_valid(data) THEN json_array_length(data->'${path}') END) VIRTUAL`;
+const count = (path: string) =>
+  `INTEGER AS (CASE WHEN json_valid(data) THEN json_array_length(data->'${path}') END) VIRTUAL`;
 const READABLE: Partial<Record<Table, Record<string, string>>> = {
-  accounts: { name: json("$.name"), signed_in: json("$.savedAt"), scope: json("$.scope"), has_garmin_key: has("$.garminKey"), has_anthropic_key: has("$.anthropicKey") },
+  accounts: {
+    name: json("$.name"),
+    signed_in: json("$.savedAt"),
+    scope: json("$.scope"),
+    has_garmin_key: has("$.garminKey"),
+    has_anthropic_key: has("$.anthropicKey"),
+  },
   sessions: { rider_id: json("$.athleteId"), created: json("$.created") },
-  plans: { goal: json("$.goal.type"), goal_name: json("$.goal.name"), goal_date: json("$.goal.date"), sport: json("$.goal.sport"), level: json("$.level"), starts: json("$.start"), weeks: count("$.weeks") },
+  plans: {
+    goal: json("$.goal.type"),
+    goal_name: json("$.goal.name"),
+    goal_date: json("$.goal.date"),
+    sport: json("$.goal.sport"),
+    level: json("$.level"),
+    starts: json("$.start"),
+    weeks: count("$.weeks"),
+  },
   chats: { messages: count("$") },
   checkins: { feel: json("$.feel", "INTEGER"), sick: json("$.sick", "INTEGER"), at: json("$.at") },
   notification_settings: {
-    devices: count("$.subs"), turned_off: json("$.off"), turned_on: json("$.on"), reminder_hour: json("$.hour", "INTEGER"), last_sent: json("$.sent"),
-    reminders_day: json("$.day.date"), reminders_sent: json("$.day.n", "INTEGER"), waiting: json("$.pending.msg.title"),
+    devices: count("$.subs"),
+    turned_off: json("$.off"),
+    turned_on: json("$.on"),
+    reminder_hour: json("$.hour", "INTEGER"),
+    last_sent: json("$.sent"),
+    reminders_day: json("$.day.date"),
+    reminders_sent: json("$.day.n", "INTEGER"),
+    waiting: json("$.pending.msg.title"),
   },
-  ai_usage: { chats: json("$.chat", "INTEGER"), plans: json("$.plan", "INTEGER"), claude_answers: json("$.msgs", "INTEGER"), claude_tokens_out: json("$.output", "INTEGER") },
+  ai_usage: {
+    chats: json("$.chat", "INTEGER"),
+    plans: json("$.plan", "INTEGER"),
+    claude_answers: json("$.msgs", "INTEGER"),
+    claude_tokens_out: json("$.output", "INTEGER"),
+  },
 };
 
 // Ready-made lists for the dashboard's console, e.g. SELECT * FROM planned_sessions WHERE date >= date('now').
@@ -103,7 +130,12 @@ export async function withTables<T>(db: D1Database, run: () => Promise<T>): Prom
 // Make a table again with today's definition, keeping its rows. For inside one batch: all of it happens, or nothing.
 export const remake = (t: Table) => {
   const cols = [...TABLES[t], "data", "updated_at", "expires_at"].join(", ");
-  return [`ALTER TABLE ${t} RENAME TO ${t}_old`, createTable(t), `INSERT INTO ${t} (${cols}) SELECT ${cols} FROM ${t}_old`, `DROP TABLE ${t}_old`];
+  return [
+    `ALTER TABLE ${t} RENAME TO ${t}_old`,
+    createTable(t),
+    `INSERT INTO ${t} (${cols}) SELECT ${cols} FROM ${t}_old`,
+    `DROP TABLE ${t}_old`,
+  ];
 };
 export const dropViews = VIEWS.map((v) => `DROP VIEW IF EXISTS ${v.match(/EXISTS (\w+)/)![1]}`);
 export const makeViews = VIEWS;
@@ -117,16 +149,44 @@ export interface Place {
 
 // Short-lived copies and counters that stay in KV.
 export const KV_ONLY = ["watts:garmin:", "watts:icu:", "watts:athlete", "watts:ai-cool", "watts:ai-out"];
-export const kvOnly = (k: string) => KV_ONLY.some((p) => (p.endsWith(":") ? k.startsWith(p) : k === p || k === p + "-why"));
+export const kvOnly = (k: string) =>
+  KV_ONLY.some((p) => (p.endsWith(":") ? k.startsWith(p) : k === p || k === p + "-why"));
 
 const OWNER = "owner"; // rider_id of the owner, whose keys carry no athlete id
-const SETTINGS = new Set(["tabs", "apple", "kit", "figure", "look", "gym", "weights", "runpace", "runby", "rideby", "hrzones", "hrbefore", "thrskip", "gftp", "claude-key", "brain", "suggest", "start", "learn", "sleep-target", "wear", "garmin-seen", "year", "years", "history"]);
+const SETTINGS = new Set([
+  "tabs",
+  "apple",
+  "kit",
+  "figure",
+  "look",
+  "gym",
+  "weights",
+  "runpace",
+  "runby",
+  "rideby",
+  "hrzones",
+  "hrbefore",
+  "thrskip",
+  "gftp",
+  "claude-key",
+  "brain",
+  "suggest",
+  "start",
+  "learn",
+  "sleep-target",
+  "wear",
+  "garmin-seen",
+  "year",
+  "years",
+  "history",
+]);
 const SHARED_STATE = new Set(["owner", "vapid", "garmin-off", "webhook:link", "webhook:last"]);
 
 // Where a key's data is in the database; null for a key that stays in KV.
 export function placeOf(key: string): Place | null {
   if (typeof key !== "string" || !key.startsWith("watts:")) return null;
-  let rest = key.slice("watts:".length), rider = OWNER;
+  let rest = key.slice("watts:".length),
+    rider = OWNER;
   if (rest.startsWith("u:")) {
     const end = rest.indexOf(":", 2);
     if (end < 0) return null;

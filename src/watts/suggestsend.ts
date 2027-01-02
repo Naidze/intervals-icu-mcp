@@ -3,7 +3,17 @@
 import { withTimeout } from "./timeout.js";
 import { intervals } from "../intervals/api.js";
 import { addDays } from "../util.js";
-import { gymInstead, gymToday, historyScan, loadSuggest, pickAt, saveSuggest, sportInstead, suggestInputs, suggestToday } from "./suggest.js";
+import {
+  gymInstead,
+  gymToday,
+  historyScan,
+  loadSuggest,
+  pickAt,
+  saveSuggest,
+  sportInstead,
+  suggestInputs,
+  suggestToday,
+} from "./suggest.js";
 import { dailyHome } from "./suggestpage.js";
 import { gymById, gymEvent, gymItems, loadKit, type GymSession } from "./gym.js";
 import { type Workout } from "../types.js";
@@ -16,7 +26,11 @@ import { redirect } from "./visit.js";
 // ---------- daily suggestions (suggest.ts) ----------
 // The last 90 days of activities, read once for the setup forms. Null when there's too little or the read fails.
 export async function history(owner: any, today: string) {
-  const acts = await withTimeout(intervals(owner.cred, `/athlete/0/activities?oldest=${addDays(today, -90)}&newest=${today}`), 8000, "history").catch(() => null);
+  const acts = await withTimeout(
+    intervals(owner.cred, `/athlete/0/activities?oldest=${addDays(today, -90)}&newest=${today}`),
+    8000,
+    "history",
+  ).catch(() => null);
   return Array.isArray(acts) ? historyScan(acts, today) : null;
 }
 
@@ -50,13 +64,22 @@ export async function sendSuggestion(ctx: any, w: Workout, date: string, at?: Pl
     description: workoutText(w, thrAt(ctx.thr, at)),
     external_id: `watts-daily-${date}`,
   };
-  await intervals(ctx.owner.cred, "/athlete/0/events/bulk?upsert=true", { method: "POST", body: JSON.stringify([event]) });
+  await intervals(ctx.owner.cred, "/athlete/0/events/bulk?upsert=true", {
+    method: "POST",
+    body: JSON.stringify([event]),
+  });
 }
 
 // Strength in its place: the same address on the calendar, so one replaces the other.
 export async function sendGymToday(ctx: any, s: GymSession, date: string) {
-  const event = { ...gymEvent(s, gymItems(s, (await loadKit(ctx.env)) || []), date), external_id: `watts-daily-${date}` };
-  await intervals(ctx.owner.cred, "/athlete/0/events/bulk?upsert=true", { method: "POST", body: JSON.stringify([event]) });
+  const event = {
+    ...gymEvent(s, gymItems(s, (await loadKit(ctx.env)) || []), date),
+    external_id: `watts-daily-${date}`,
+  };
+  await intervals(ctx.owner.cred, "/athlete/0/events/bulk?upsert=true", {
+    method: "POST",
+    body: JSON.stringify([event]),
+  });
 }
 
 // Send / Another / Easy, or Run / Ride / Strength instead, on Today's suggestion. A new pick replaces one already sent on the calendar too.
@@ -66,7 +89,8 @@ export async function suggestAction(ctx: any, form: any, today: string) {
   if (!st.prefs || !owner) return redirect(base + "/");
   const act = String(form.get("do") || "");
   let pick = st.picks[today];
-  const wasSent = !!pick?.sent, place = pick?.place;
+  const wasSent = !!pick?.sent,
+    place = pick?.place;
   if (act === "another" || act === "easy") {
     const { recent, ready, checkin } = await suggestInputs(env, owner, today);
     pick = suggestToday(st, recent, ready, checkin, today, { another: act === "another", easy: act === "easy" })!;
@@ -84,7 +108,8 @@ export async function suggestAction(ctx: any, form: any, today: string) {
   }
   let q = "";
   if (pick?.id && (act === "send" || wasSent)) {
-    const w = workoutById(pick.id), gs = pick.gym ? gymById(pick.gym) : null;
+    const w = workoutById(pick.id),
+      gs = pick.gym ? gymById(pick.gym) : null;
     try {
       if (gs) await sendGymToday(ctx, gs, today);
       else if (w) await sendSuggestion(ctx, w, today, pick.place);

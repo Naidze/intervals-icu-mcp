@@ -9,8 +9,11 @@ import { SAMPLE, useSession } from "./session";
 
 const samples = sample.forms as unknown as Record<string, FormPage>;
 export function useForm(id: string) {
-  const { token, leave } = useSession(), isSample = token === SAMPLE;
-  const [data, setData] = useState<FormPage | NoToday | null>(isSample ? samples[id] || null : null), [trouble, setTrouble] = useState(""), [busy, setBusy] = useState(false);
+  const { token, leave } = useSession(),
+    isSample = token === SAMPLE;
+  const [data, setData] = useState<FormPage | NoToday | null>(isSample ? samples[id] || null : null),
+    [trouble, setTrouble] = useState(""),
+    [busy, setBusy] = useState(false);
   const here = useRef(true);
   useEffect(() => () => void (here.current = false), []);
   // Asked for once: what's been filled in isn't written over by a second answer.
@@ -28,13 +31,13 @@ export function useForm(id: string) {
   useEffect(() => void load(), [load]);
   /** Null when it wasn't taken; why is in `trouble`. */
   const send = async (values: Record<string, string>): Promise<FormSent | null> => {
-    if (isSample || !token) return setTrouble(NOT_SAMPLE), null;
+    if (isSample || !token) return (setTrouble(NOT_SAMPLE), null);
     setBusy(true);
     setTrouble("");
     try {
       const x = await sendForm(token, id, values);
       changed();
-      if (x.state === "signedout") return leave(), null;
+      if (x.state === "signedout") return (leave(), null);
       if (x.state === "sent") return x;
       setData(x);
     } catch (e) {

@@ -46,6 +46,7 @@ Sign-in asks for activity, wellness, calendar, settings and library write access
 When a workout saved by the connector is moved to another date, it gets a new internal id, so a later `create_workout` for its old date won't overwrite it. Output is compact text with one line per item, so long histories fit in the chat.
 
 The AI gets two instruction texts, kept in `src/texts.ts`:
+
 - **Reading photos** (`GUIDE`): the shorthand and zone mapping for whiteboards.
 - **Suggesting workouts** (`COACH`): how to read fitness, fatigue, form, sessions and wellness, answer common questions, keep hard days apart, and only save a workout after the user says yes.
 
@@ -106,6 +107,7 @@ Only that member's connector gets five extra read-only tools:
 | `garmin_query` | GETs any Personal API path (`/<name>-service/...`). File downloads are blocked. |
 
 How it works:
+
 - **Checking keys:** a key is checked with Garmin before it's saved.
 - **Storage:** a member's key is stored in their own user record and is never shown back.
 - **Token handling:** the Worker swaps each key for a 24-hour token, caches it per member (`garmin_token:<athleteId>`), and renews it automatically. Removing a member deletes their token.
@@ -115,6 +117,7 @@ How it works:
   - `"all"` passes everything through.
 
   Output is still cut at about 60,000 characters.
+
 - **Not in the Personal API:** VO2max, training readiness, training status and race predictions return 404. Writing, such as sending workouts to the watch, isn't possible.
 - **Garmin's terms:** they say a Personal API key is for its owner's own use. The `/garmin` page requires each member to confirm they understand that this shared service stores and uses their key, and that Garmin could revoke it.
 
@@ -139,9 +142,9 @@ The Worker also answers at **`https://naidzinavicius.dev/intervals-mcp/...`** an
 
 Pages:
 
-| What | URL |
-| --- | --- |
-| Join | `https://watts-next.cc/mcp/join` |
+| What  | URL                               |
+| ----- | --------------------------------- |
+| Join  | `https://watts-next.cc/mcp/join`  |
 | Admin | `https://watts-next.cc/mcp/admin` |
 
 ## Auto-deploy from GitHub
@@ -150,15 +153,14 @@ Every push to `main` runs the tests and then deploys, using Cloudflare **Workers
 
 **One-time setup**
 
-1. **Check the KV ID in `wrangler.toml`.** The `[[kv_namespaces]]` block already holds the ID of the `intervals-users` namespace. If you deploy to your own Cloudflare account, replace it with your namespace's ID, found under *Storage & Databases → KV → intervals-users* (the ID column), and push the change.
-   This matters because a Git deploy uses `wrangler.toml` as the source of truth for bindings, so a missing or wrong ID would remove or misdirect the `USERS` binding.
+1. **Check the KV ID in `wrangler.toml`.** The `[[kv_namespaces]]` block already holds the ID of the `intervals-users` namespace. If you deploy to your own Cloudflare account, replace it with your namespace's ID, found under _Storage & Databases → KV → intervals-users_ (the ID column), and push the change. This matters because a Git deploy uses `wrangler.toml` as the source of truth for bindings, so a missing or wrong ID would remove or misdirect the `USERS` binding.
 2. **Check the Worker name.** It must match `name` in `wrangler.toml` (`watts-next`). If you named the Worker something else, change it in the file.
-3. **Connect the repo.** In Cloudflare, open *Workers & Pages → watts-next → Settings → Builds → Connect*, then pick GitHub and `Naidze/watts-next`. Set:
+3. **Connect the repo.** In Cloudflare, open _Workers & Pages → watts-next → Settings → Builds → Connect_, then pick GitHub and `Naidze/watts-next`. Set:
    - **Branch:** `main`
    - **Build command:** `npm test`
    - **Deploy command:** `npx wrangler deploy`
    - **Root directory:** leave empty
-4. **Push a commit.** Then watch the build under *Settings → Builds* or the Worker's **Deployments** tab.
+4. **Push a commit.** Then watch the build under _Settings → Builds_ or the Worker's **Deployments** tab.
 
 Secrets (`INVITE_CODE`, `ADMIN_TOKEN`, `PATH_TOKEN`, `INTERVALS_API_KEY`, `INTERVALS_CLIENT_ID`, `INTERVALS_CLIENT_SECRET`) stay in Cloudflare. Deploys keep them, and they never go in the repo.
 
@@ -178,12 +180,12 @@ Sign-ins stored before the split were encrypted with the key both sides shared. 
 
 ## First-time setup in the Cloudflare dashboard (if not done yet)
 
-1. **Create a KV namespace.** Go to *Storage & Databases → KV → Create* and name it `intervals-users`.
-2. **Bind it to the Worker.** Open the Worker, go to *Settings → Bindings → Add → KV namespace*, set the variable name to **`USERS`**, and pick `intervals-users`.
-3. **Add two secrets.** Go to *Settings → Variables and Secrets → Add*, choose type **Secret**, and add:
+1. **Create a KV namespace.** Go to _Storage & Databases → KV → Create_ and name it `intervals-users`.
+2. **Bind it to the Worker.** Open the Worker, go to _Settings → Bindings → Add → KV namespace_, set the variable name to **`USERS`**, and pick `intervals-users`.
+3. **Add two secrets.** Go to _Settings → Variables and Secrets → Add_, choose type **Secret**, and add:
    - `INVITE_CODE`: the code you'll share with friends.
    - `ADMIN_TOKEN`: a long random string, just for you.
-4. **Deploy the code.** Push to `main` (see *Auto-deploy from GitHub* above) or run `npx wrangler deploy`. The code is split over several files in `src/`, so pasting it into *Edit code* no longer works.
+4. **Deploy the code.** Push to `main` (see _Auto-deploy from GitHub_ above) or run `npx wrangler deploy`. The code is split over several files in `src/`, so pasting it into _Edit code_ no longer works.
 5. **Check it.** Open `https://intervals-mcp.<you>.workers.dev/join` and you should see the sign-up form.
 
 <details><summary>Using wrangler instead</summary>
@@ -194,6 +196,7 @@ npx wrangler secret put INVITE_CODE
 npx wrangler secret put ADMIN_TOKEN
 npx wrangler deploy
 ```
+
 </details>
 
 ## Invite friends
@@ -206,7 +209,7 @@ Open `https://intervals-mcp.<you>.workers.dev/admin` on any device and paste you
 
 - **Members:** everyone who has joined. Tap **Remove** twice to revoke someone's URL immediately.
 
-The AI instructions and the friend instructions are edited in the code (`src/texts.ts`) and go live with the next deploy. If you change the friend instructions, change `FRIENDS.md` too.
+The AI instructions (`src/texts.ts`) and the friend instructions (`src/pages/help.tsx`) are edited in the code and go live with the next deploy. If you change the friend instructions, change `FRIENDS.md` too.
 
 Using curl instead:
 
@@ -257,28 +260,28 @@ Watts Next is a training coach in the same Worker (the app name in page titles, 
 - **Coach chat timing:** a chat answer has a 50-second budget, shared by the models in the chain. When a tool call changes the plan and works, that's the answer, with no extra AI round trip just to say so. If every model is too slow the rider gets a plain "took too long" message. Each message carries an id (`cid`): when the page doesn't get the reply (phones drop long requests), it asks `GET /watts-next/coach/reply?cid=…` for a while, and the same message sent again returns the saved answer instead of running twice.
 - **Heart rate zones:** Settings has a zone model to pick: the rider's Intervals.icu zones (default), 3 zones, 5 zones (by threshold or max heart rate) or 7 zones, with every limit editable for rides and runs. Used for time in zones, run targets by heart rate and the coach, and written to the rider's Intervals.icu Ride and Run settings (`hrsync.ts`), whose earlier zones are kept and can be put back. With a Garmin key, "Sync from Garmin" copies the zones from Garmin Connect; the button is back when they change there.
 - **Instant updates (optional):** with an Intervals.icu app and its webhook, a ride or strength session is picked up within a minute or two of uploading: a ride is marked done, Today asks how hard it was, and the plan adapts. The webhook answers Intervals.icu straight away and updates the plan after the answer (`ctx.waitUntil`). Setup: create an app at intervals.icu/oauth/apply; once approved, under Manage App add the redirect URL `<base>/watts-next/settings/connected` and the webhook URL `<base>/watts-next/webhook` (tick ACTIVITY_UPLOADED and ACTIVITY_ANALYZED) and set the webhook authorization header to `Bearer <a long random string>`; add `INTERVALS_CLIENT_ID` and `INTERVALS_CLIENT_SECRET` from that page and `INTERVALS_WEBHOOK_SECRET` (the same random string) as Worker secrets; then press Connect in /watts-next/settings. `POST /watts-next/webhook` is public but refuses any request without the webhook secret (in the body's `secret` or the `Authorization` header), and only acts on activity events for your athlete.
-- **Emails (optional):** two, in `src/watts/mail.ts`. *To you when someone asks to join*: Cloudflare's own email (the `EMAIL` binding in `wrangler.toml`), free to an address confirmed under *Email Routing → Destination addresses*; put that address in an `OWNER_EMAIL` secret. *To a rider when you approve them*: [Resend](https://resend.com) (free: 100 a day), with `watts-next.cc` verified there and an API key with sending access as the `RESEND_API_KEY` secret. Its DNS records are on `send.` and `resend._domainkey.`, so they don't touch Email Routing; leave Resend's *Receiving* off. Until the key is set, the waiting page doesn't mention email and no address is kept. The address is the confirmed one on the rider's Intervals.icu account, read when they first sign in; on the waiting page they can change it or take it off (or type one if there's none). It's kept encrypted on the rider's account record and deleted once they're approved. A failed email never stops a sign-in or an approval. **Send tests** under Riders in Settings sends both to you. Previews don't email you.
+- **Emails (optional):** two, in `src/watts/mail.tsx`. _To you when someone asks to join_: Cloudflare's own email (the `EMAIL` binding in `wrangler.toml`), free to an address confirmed under _Email Routing → Destination addresses_; put that address in an `OWNER_EMAIL` secret. _To a rider when you approve them_: [Resend](https://resend.com) (free: 100 a day), with `watts-next.cc` verified there and an API key with sending access as the `RESEND_API_KEY` secret. Its DNS records are on `send.` and `resend._domainkey.`, so they don't touch Email Routing; leave Resend's _Receiving_ off. Until the key is set, the waiting page doesn't mention email and no address is kept. The address is the confirmed one on the rider's Intervals.icu account, read when they first sign in; on the waiting page they can change it or take it off (or type one if there's none). It's kept encrypted on the rider's account record and deleted once they're approved. A failed email never stops a sign-in or an approval. **Send tests** under Riders in Settings sends both to you. Previews don't email you.
 - **Your year as a story:** `/watts-next/year/<yyyy>` (`year.tsx`) is a full-screen player: tap, swipe or use the arrow keys to go on, and save or share any card as a 1080×1920 picture. The page opens at once and asks `/year/<yyyy>/cards` for the story, which reads the year's and the year before's activities and the best day's streams (three requests, nothing stored but that the rider has seen it, `watts:year`). `yearstats.ts` works out the numbers, `yearcards.ts` what each card says, `yeartype.ts` the rider type (the habit furthest past its bar, with a time of day in front where it stands out; heart rate instead of power for runners and riders without a meter), `yearstory.ts` draws. A card is left out when there's too little data for it. Today brings it up in December and January, before any other prompt, until it's opened or turned down; Past years on Progress has the earlier ones. A year needs five sessions: with fewer there is no card and no link to it. Which years have them is looked up behind Today and Progress and kept in `watts:years` (weekly; daily while the year on offer isn't there yet), so no page waits for it; if Intervals.icu doesn't answer, the list stays as it was.
 - **First steps for new riders** (`src/watts/firststeps.tsx`): approving a rider makes a `watts:start` record (kept in `rider_settings`), so only riders approved from then on get them. Before they choose how to train, Today shows what Intervals.icu has on them (activities, with a word on Strava's being held back; FTP or pace; sleep) and what to do about what's missing. The setup guide (`/setup`) has the one full list of steps (`setupSteps`): devices, numbers, the two optional keys, the phone, and for new riders the check-in and the first test. A card on top of Today shows how far they are and the next step, and opens it there. Steps tick themselves off where the data says so; each can be skipped, and so can all of them.
-- **Fewer steps in Intervals.icu:** a rider only presses *Connect* there. `/setup` then sees the connection (`/athlete/0` and `/athlete/0/connections`) and offers one button that turns on what is still off (`turnOn` in `src/watts/devices.ts`, `PUT /athlete/0` with only those switches; needs `SETTINGS:WRITE`). The page reads itself again when the rider comes back from another tab. Intervals.icu has no API to start a connection or an import.
-- **Garmin history** (`src/watts/history.tsx`, `watts:history`): for riders with Garmin connected, `/setup` checks whether there is training from 300 and 400 days ago. Shorter: *Download old data* in Intervals.icu brings up to a year. For older years the rider asks Garmin for an export; Today (and one notification, if they're on) asks about the email after two days, then every three when they say "Not yet", and Today says when the old workouts are in. Riders from before 28 December 2026 may have asked Garmin on their own: Today asks them once (`wasHere`), and `/setup` has "Already asked Garmin?" for everyone. The webhook ignores activities over three weeks old, so an import doesn't run the plan update over and over.
-- **Database:** Watts Next's data is in a Cloudflare D1 database named `watts-next` (binding `WATTS_DB`, code in `src/db/`). The Worker makes the tables itself. To look at it, open *Storage & Databases → D1 → watts-next* in Cloudflare; times are UTC, the owner's `rider_id` is `owner`, and keys stay encrypted.
+- **Fewer steps in Intervals.icu:** a rider only presses _Connect_ there. `/setup` then sees the connection (`/athlete/0` and `/athlete/0/connections`) and offers one button that turns on what is still off (`turnOn` in `src/watts/devices.ts`, `PUT /athlete/0` with only those switches; needs `SETTINGS:WRITE`). The page reads itself again when the rider comes back from another tab. Intervals.icu has no API to start a connection or an import.
+- **Garmin history** (`src/watts/history.tsx`, `watts:history`): for riders with Garmin connected, `/setup` checks whether there is training from 300 and 400 days ago. Shorter: _Download old data_ in Intervals.icu brings up to a year. For older years the rider asks Garmin for an export; Today (and one notification, if they're on) asks about the email after two days, then every three when they say "Not yet", and Today says when the old workouts are in. Riders from before 28 December 2026 may have asked Garmin on their own: Today asks them once (`wasHere`), and `/setup` has "Already asked Garmin?" for everyone. The webhook ignores activities over three weeks old, so an import doesn't run the plan update over and over.
+- **Database:** Watts Next's data is in a Cloudflare D1 database named `watts-next` (binding `WATTS_DB`, code in `src/db/`). The Worker makes the tables itself. To look at it, open _Storage & Databases → D1 → watts-next_ in Cloudflare; times are UTC, the owner's `rider_id` is `owner`, and keys stay encrypted.
   - Tables: `riders`, `accounts`, `sessions`, `plans`, `chats`, `checkins`, `activity_data`, `notification_settings`, `rider_settings`, `ai_usage`, `app_state`, `errors`.
   - Ready-made lists for its Console: `SELECT * FROM rider_overview`, `SELECT * FROM planned_sessions WHERE date >= date('now')`, `SELECT * FROM chat_messages`.
   - Short-lived Garmin and Intervals.icu copies and the connector's sign-in data stay in KV.
   - Previews have no database: they start empty and keep what they save in KV. What you change there doesn't reach the real app.
 - **Backups:** every day each rider's plan, chat, check-ins, finished sessions and settings go into one encrypted file per rider in Workers KV (`backup:<rider>:<day>`, `src/db/backup.ts`), apart from the database. Made by the cron at :40, three riders an hour. Kept 7 days, Sunday's 28 days. Sign-ins, Intervals.icu access, Garmin and Anthropic keys and notification devices are never in them.
-  - **Restore one rider:** *Settings → Backups → See or restore*. It replaces what they have now, all or nothing, and saves that first, so it can be undone. It also works on an empty database: sign in, and the riders still show there by their athlete id.
+  - **Restore one rider:** _Settings → Backups → See or restore_. It replaces what they have now, all or nothing, and saves that first, so it can be undone. It also works on an empty database: sign in, and the riders still show there by their athlete id.
   - **Everything back a few hours or days:** D1 keeps 7 days of history on the free plan: `npx wrangler d1 time-travel restore watts-next --timestamp=<time>`. This also undoes everything anyone did since.
   - **Never change or lose `CREDENTIALS_KEY`:** the backups can only be read with it, and Cloudflare doesn't show it again. Keep a copy in a password manager. The files are in the same Cloudflare account as the database, so they don't help if the whole account is lost.
   - A rider who leaves or is removed is deleted from the backups too; single things they delete are gone after 28 days at most. The privacy policy says both.
   - `test-safety.mjs` backs up made-up riders and restores them into another, empty database (`WORKERD=1 npx tsx test-safety.mjs` on Cloudflare's local D1 and KV).
 - **Limits:** one address may start a sign-in, register an app, or try an invite code or the admin token 20 times a minute (`src/limits.ts`, the `RATE` binding in both wrangler files; free). `ADMIN_TOKEN` should still be long and random.
-- **Error alerts:** what fails is counted in the table `errors` and emailed to `OWNER_EMAIL` (`src/watts/alerts.ts`), or sent as a notification when the email fails. One email a day for each kind of error, at most 5 in a day; timeouts and other services being down only from the third time. *Settings → Errors* lists the last week and sends a test. No names or athlete ids are kept, and rows go after 30 days.
+- **Error alerts:** what fails is counted in the table `errors` and emailed to `OWNER_EMAIL` (`src/watts/alerts.ts`), or sent as a notification when the email fails. One email a day for each kind of error, at most 5 in a day; timeouts and other services being down only from the third time. _Settings → Errors_ lists the last week and sends a test. No names or athlete ids are kept, and rows go after 30 days.
   - The cron at :40 also notices timed jobs that stopped running and, with `CF_API_TOKEN` set (the same one as for AI usage), requests Cloudflare cut off for going over the free plan's limits.
   - From outside, [UptimeRobot](https://uptimerobot.com) (free plan, the owner's account) opens two pages every 5 minutes and emails when a word is missing: `"jobs":"ok"` on `watts-next.cc/storage` (the site, its database and the timed jobs) and `"ready":true` on `watts-next.cc/mcp/status` (the connector). Changing those words in the code sets off a false alarm.
-- **Privacy policy:** public at `watts-next.cc/privacy` (and `<base>/privacy`), for the Intervals.icu app form. It describes what Watts Next and the connector store, for how long, which services see what, and what deleting removes. Keep it in step with the code (`src/pages/privacy.ts`).
-- **Terms and consent:** the terms of use are public at `watts-next.cc/terms` (`src/pages/terms.ts`). Every rider but the owner agrees to them, to the use of their health data and to the AI companies on one page (`src/watts/consent.tsx`) before the app or the waiting page opens; their answer is on their account record (`consent`: version and time). After a change that matters, such as a new AI company, raise `CONSENT_V` and everyone is asked again. The AI companies named there come from the chains in `ai-config.ts`. From 31 December 2026 the morning runs, the webhook and the messages skip riders who haven't agreed.
+- **Privacy policy:** public at `watts-next.cc/privacy` (and `<base>/privacy`), for the Intervals.icu app form. It describes what Watts Next and the connector store, for how long, which services see what, and what deleting removes. Keep it in step with the code (`src/pages/privacy.tsx`).
+- **Terms and consent:** the terms of use are public at `watts-next.cc/terms` (`src/pages/terms.tsx`). Every rider but the owner agrees to them, to the use of their health data and to the AI companies on one page (`src/watts/consent.tsx`) before the app or the waiting page opens; their answer is on their account record (`consent`: version and time). After a change that matters, such as a new AI company, raise `CONSENT_V` and everyone is asked again. The AI companies named there come from the chains in `ai-config.ts`. From 31 December 2026 the morning runs, the webhook and the messages skip riders who haven't agreed.
 - **Home-screen app:** Watts Next is an installable web app (manifest, icons and a small service worker, all public). On iPhone, open watts-next.cc in Safari, tap Share, then Add to Home Screen; on Android, Chrome offers Install app. In a browser, Today also shows a "Save as an app" popup (`src/watts/installpop.tsx`): a button where the browser can install it, the steps on iPhone and iPad. The app keeps its own sign-in, so sign in once inside it. The service worker keeps a copy of the pages you open and the ones your tabs lead to (on the device, for up to an hour, `src/watts/pagecache.ts`): a tap shows the copy at once and swaps it if the page changed. Any change or signing out clears the copies. Without a connection it shows an offline page.
 - **Claude for the coach chat (optional, paid):** with an `ANTHROPIC_API_KEY` secret (from platform.claude.com, prepaid credit), the coach chat asks Claude Haiku 5.5 first (`CLAUDE_MODEL` to change it) and keeps the free models behind it for when Claude fails, is slow or runs out of credit. Only the chat uses it; the daily note, review and plan builds stay on the free models. The coach prompt, tools and conversation are prompt-cached. Roughly $0.40 a month per active rider; set a spend limit in the Console. Without the key the chat works as before.
 - **What the AI does:** the Today page gets a short coach's note each day (and again when the plan changes), and the Coach page is a chat about your training. The chat can find workouts and move, swap or skip rides through the same checked functions as the buttons, only from today on. The plan logic never depends on the AI: without one, everything else works the same.
@@ -289,7 +292,7 @@ In Cloudflare Workers Logs for `watts-next`, search for `chat_fallback` near the
 
 ## Code layout
 
-TypeScript modules. Wrangler bundles them from `src/index.ts`; `npm test` type-checks with `tsc` and runs the tests with `tsx`. Shared types (the Worker's `Env`, the plan, sessions, workouts) are in `src/types.ts`. Watts Next's CSS all goes through Tailwind: `src/watts/styles/app.css` (the app's colours as Tailwind colours, no CSS reset) pulls in the app's own component styles (`base.css`, which imports one small file per component from `styles/components/` in a fixed order, in the `components` layer under Tailwind's utilities) and is built by `npm run css` into `src/watts/styles/tailwind.gen.ts` (not committed), which the page shell inlines. The CSS files are formatted with Prettier (`npm run format:css`); the build minifies them. `npm test`, `npm run demo` and every `wrangler` deploy, preview or dev run build it first. Pages are `.tsx`, rendered to HTML on the Worker with Hono's JSX (`hono/jsx`, the only runtime dependency; no browser framework): text is escaped automatically, and `src/watts/jsx.ts` has `render` (JSX to string) and `Raw` (an HTML string placed as it is, used for the SVG icons).
+TypeScript modules. Wrangler bundles them from `src/index.ts`; `npm test` type-checks with `tsc` and runs the tests with `tsx`. Shared types (the Worker's `Env`, the plan, sessions, workouts) are in `src/types.ts`. Watts Next's CSS all goes through Tailwind: `src/watts/styles/app.css` (the app's colours as Tailwind colours, no CSS reset) pulls in the app's own component styles (`base.css`, which imports one small file per component from `styles/components/` in a fixed order, in the `components` layer under Tailwind's utilities) and is built by `npm run css` into `src/watts/styles/tailwind.gen.ts` (not committed), which the page shell inlines. The pages outside the app's shell (the connector's, sign-in, policies, error and offline) have their own CSS files in `src/styles/`, built by the same command into `src/styles/styles.gen.ts`. Every file is formatted with Prettier (`npm run format`, settings in `.prettierrc.json`), which GitHub checks on every push. `npm test`, `npm run demo` and every `wrangler` deploy, preview or dev run build it first. Pages are `.tsx`, rendered to HTML on the Worker with Hono's JSX (`hono/jsx`, the only runtime dependency; no browser framework): text is escaped automatically, and `src/jsx.ts` has `render` (JSX to string) and `Raw` (an HTML string placed as it is, used for the SVG icons).
 
 The connector (`src/mcp.ts`, `users.ts`, `oauth/`, `pages/`) and Watts Next (`src/watts/`, `src/db/`) don't import each other or read each other's records; both use the shared `src/intervals/`, `src/garmin/`, `credentials.ts`, `texts.ts` and `util.ts`. Only the router, `src/bridge/` and `src/workers/` know both. A test checks this.
 
@@ -298,7 +301,7 @@ The connector (`src/mcp.ts`, `users.ts`, `oauth/`, `pages/`) and Watts Next (`sr
 | `src/index.ts` | The router: maps each path to its handler |
 | `src/address.ts` | Watts Next's addresses: watts-next.cc, the domains that lead to it, and the old /watts-next |
 | `src/config.ts` | App name, version, `BASE_PATH`, supported MCP protocol versions |
-| `src/texts.ts` | AI instructions (`GUIDE`, `COACH`) and the join page's help (`HELP`) |
+| `src/texts.ts` | AI instructions (`GUIDE`, `COACH`) |
 | `src/util.ts` | Hashing, tokens, HTML escaping, date and number helpers |
 | `src/users.ts` | Connector members: finding one by OAuth subject, their access and their Garmin key |
 | `src/credentials.ts` | Stored credentials for both sides: encrypting them, and which one to use (`withCred`) |
@@ -309,8 +312,8 @@ The connector (`src/mcp.ts`, `users.ts`, `oauth/`, `pages/`) and Watts Next (`sr
 | `src/mcprpc.ts` | The MCP's answers to JSON-RPC messages (tool list, tool calls), for the connector and for Watts Next's coach, which is a client of it (`src/watts/coachtools.ts`). A tool added to the MCP reaches the coach by itself |
 | `src/intervals/` | `api.ts` (Intervals.icu client, API key or Bearer token), `oauth.ts` (Connect Intervals.icu), `format.ts` (records to text), `tools.ts` (tool definitions and calls) |
 | `src/garmin/` | `api.ts` (Garmin token exchange and requests with a personal key), `tools.ts` (Garmin tools), `connect.ts` (the Garmin Connect Developer Program: consent, tokens, ending the connection) |
-| `src/oauth/` | `common.ts`, `discovery.ts` (`.well-known` documents), `resource.ts` (bearer check on `/mcp`), `register.ts`, `authorize.ts`, `token.ts` |
-| `src/pages/` | `layout.ts` (shared page shell and link preview tags), `art.ts` (the connector's mark and example chat, also in the link preview picture, `scripts/link-preview/mcp.mjs`), `join.ts`, `connect.ts` (the Intervals.icu callback), `garmin.ts`, `admin.ts` |
+| `src/oauth/` | `common.ts`, `discovery.ts` (`.well-known` documents), `resource.ts` (bearer check on `/mcp`), `register.ts`, `authorize.tsx`, `token.ts` |
+| `src/pages/` | `layout.tsx` (shared page shell and link preview tags), `art.tsx` (the connector's mark and example chat, also in the link preview picture, `scripts/link-preview/mcp.tsx`), `join.tsx`, `connect.ts` (the Intervals.icu callback), `garmin.tsx`, `admin.tsx` |
 | `src/watts/` | Watts Next, the training coach: `index.ts` (sign-in, then the page handlers in order), `todayroutes.ts`, `planroutes.ts`, `workoutroutes.ts` and `settingsroutes.ts` (which address shows or does what), `visit.ts` (what every handler gets), `suggestsend.ts` (acting on a daily suggestion), `cron.ts` (what runs without a visit), `settingspage.tsx` (sign-in, waiting and Settings pages), `auth.ts` (owner sign-in), `account.ts` (each rider's own access and keys), `record.ts` and `merge.ts` (saving a record or the plan without undoing a change made elsewhere meanwhile), `owner.ts` (account and FTP), `workouts.ts` (workout library and maths), `runs.ts` (running library), `sport.ts` (sports, run zones, pace units), `methods.ts` (goal profiles and the rules as AI prompt text), `plan.ts` (plan generator), `planweeks.ts` (reading a plan), `sync.ts` (plan storage and Intervals.icu sync), `pageparts.tsx` (parts several pages share), `todaypage.tsx` (Today), `planpages.tsx` (Plan and goal pages), `adapt.ts` (readiness and plan changes), `daily.ts` (the daily run), `manage.ts` (move, swap, skip), `daypages.tsx` (day pages), `progresspage.tsx` (Progress), `ai.ts` (asking a model, with its backups and time limits), `aicontext.ts` (what the AI is told about the rider), `coachnote.ts` (the day's note), `chat.ts` (the coach chat), `chattools.ts` (its tools), `chatasks.ts` (what a message asks for), `replycheck.ts` (checks on its answers), `ai-config.ts` (which models, in what order), `workersai.ts` (the free models), `claude.ts` (Claude with the rider's key), `aiplan.ts` (AI-built plans, checked against the rules), `aidaily.ts` (AI daily adjustments), `webhook.ts` (Intervals.icu webhook), `score.ts` (workout score), `coachpage.tsx` (Coach page), `readypage.tsx` (Readiness page and tiles), `aiusage.tsx` (Workers AI quota card), `graph.tsx` (power graph and step list), `workoutpages.tsx` (workout library and workout page), `layout.tsx` (page shell), `jsx.ts` (JSX helpers), `pwa.tsx` and `icons.ts` (home-screen app), `cards.tsx` (shared cards: workout score, ride summary, Garmin training effect, session cards, threshold offer, the coach's workout preview, status marks). Every page and card is a JSX component rendered on the Worker |
 | `src/db/` | Watts Next's D1 database: tables (`schema.ts`), reading and saving (`store.ts`), riders (`riders.ts`), updates to existing tables (`migrate.ts`), daily backups (`backup.ts`) |
 | `test-db.mjs`, `test-d1.mjs`, `test-db-v1.json` | Tests of the database, its updates and the copy (`WORKERD=1 npx tsx test-db.mjs` runs them on Cloudflare's local D1), and the stand-in D1 for the other tests |
@@ -330,17 +333,10 @@ The connector (`src/mcp.ts`, `users.ts`, `oauth/`, `pages/`) and Watts Next (`sr
 
 ## Portfolio demo of Watts Next
 
-`npm run demo -- <out-dir> [base-path]` renders the training coach's pages with a made-up rider and sample data
-(no network: Intervals.icu and the AI are mocked in `demo/snapshot.mjs`) into static HTML. The portfolio site
-(Naidze/naidze.github.io) serves the result at `/portfolio/watts-next/`:
+`npm run demo -- <out-dir> [base-path]` renders the training coach's pages with a made-up rider and sample data (no network: Intervals.icu and the AI are mocked in `demo/snapshot.mjs`) into static HTML. The portfolio site (Naidze/naidze.github.io) serves the result at `/portfolio/watts-next/`:
 
 ```bash
 npm run demo -- ../naidze.github.io/public/portfolio/watts-next /portfolio/watts-next
 ```
 
-Only HTML plus `demo/demo.css` and `demo/demo.js` are written; the app's code isn't shipped. Settings is drawn as a
-rider who isn't the owner sees it, with its key fields off. Forms show a note
-instead of posting, and the Coach page answers its suggested questions with replies worked out at build time.
-It also writes `evening/` (Today after the ride, opened by the After tab) and `no-plan/`, the same app for a rider without a plan (daily suggestions); its workout links go to the
-main demo's library. The library is a small sample: three rides or runs of each type and the sessions in `GYM_SAMPLE`
-(plus whatever the demo's own days use). Run it again after UI changes to refresh the demo.
+Only HTML plus `demo/demo.css` and `demo/demo.js` are written; the app's code isn't shipped. Settings is drawn as a rider who isn't the owner sees it, with its key fields off. Forms show a note instead of posting, and the Coach page answers its suggested questions with replies worked out at build time. It also writes `evening/` (Today after the ride, opened by the After tab) and `no-plan/`, the same app for a rider without a plan (daily suggestions); its workout links go to the main demo's library. The library is a small sample: three rides or runs of each type and the sessions in `GYM_SAMPLE` (plus whatever the demo's own days use). Run it again after UI changes to refresh the demo.

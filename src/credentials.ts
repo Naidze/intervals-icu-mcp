@@ -38,7 +38,9 @@ export async function withCred(env: Env, rec: any, kvKey: any = null) {
 
 // The original single-user setup (PATH_TOKEN + INTERVALS_API_KEY secrets), or null.
 export const legacyOwner = (env: Env) =>
-  env.PATH_TOKEN && env.INTERVALS_API_KEY ? { name: "owner", athleteId: null, apiKey: env.INTERVALS_API_KEY, cred: env.INTERVALS_API_KEY, legacy: true } : null;
+  env.PATH_TOKEN && env.INTERVALS_API_KEY
+    ? { name: "owner", athleteId: null, apiKey: env.INTERVALS_API_KEY, cred: env.INTERVALS_API_KEY, legacy: true }
+    : null;
 
 // A record with its Garmin key set (sealed) or, with key null, removed.
 export async function withGarminKey(env: Env, rec: any, key: string | null) {

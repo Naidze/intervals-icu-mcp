@@ -6,7 +6,19 @@ import { checkRides, getLiftTraces, getRideTrace, ridesCheckDue } from "./daily.
 import { historyPrev, loadSuggest, prefsFromForm, saveSuggest } from "./suggest.js";
 import { progressPage } from "./progresspage.js";
 import { ridesCheck } from "./visit.js";
-import { nextWeekPage, changeThisWeek, changeWeek, createPlan, endPlan, newPlanPage, planPage, setAiDaily, syncNow, thisWeekPage, weekPage } from "./planpages.js";
+import {
+  nextWeekPage,
+  changeThisWeek,
+  changeWeek,
+  createPlan,
+  endPlan,
+  newPlanPage,
+  planPage,
+  setAiDaily,
+  syncNow,
+  thisWeekPage,
+  weekPage,
+} from "./planpages.js";
 import { loadStart } from "./firststeps.js";
 import { history, suggestAction } from "./suggestsend.js";
 import { saveWear, wearQuestion } from "./wear.js";
@@ -34,29 +46,62 @@ import { redirect, type Visit } from "./visit.js";
 /** What a setup form starts from. first: a first plan or first suggestions, filled in from the last 90 days on Intervals.icu. */
 export async function setupAsks(ctx: any, first: boolean, today: string) {
   const starting = first && !ctx.isOwner && !!(await loadStart(ctx.env));
-  const [hist, wear] = await Promise.all([first && ctx.owner ? history(ctx.owner, today) : null, wearQuestion(ctx, today, starting)]);
+  const [hist, wear] = await Promise.all([
+    first && ctx.owner ? history(ctx.owner, today) : null,
+    wearQuestion(ctx, today, starting),
+  ]);
   return { starting, hist, wear };
 }
 
-export async function planRoutes({ request, env, base, path, exec, url, method, owner, athlete, ctx, today }: Visit): Promise<Response | null> {
+export async function planRoutes({
+  request,
+  env,
+  base,
+  path,
+  exec,
+  url,
+  method,
+  owner,
+  athlete,
+  ctx,
+  today,
+}: Visit): Promise<Response | null> {
   if (path === "/plan" && method === "GET") {
-    const plan = exec?.waitUntil ? await loadPlan(env) : await checkRides(env, owner, today, (await loadPlan(env))!, athlete?.ftp).catch(() => loadPlan(env));
+    const plan = exec?.waitUntil
+      ? await loadPlan(env)
+      : await checkRides(env, owner, today, (await loadPlan(env))!, athlete?.ftp).catch(() => loadPlan(env));
     if (!plan) return (await loadSuggest(env)).prefs ? progressPage(ctx, null, today) : redirect(base + "/plan/new");
-    return exec?.waitUntil && owner && ridesCheckDue(plan) ? ridesCheck(planPage(ctx, plan, today), base) : planPage(ctx, plan, today);
+    return exec?.waitUntil && owner && ridesCheckDue(plan)
+      ? ridesCheck(planPage(ctx, plan, today), base)
+      : planPage(ctx, plan, today);
   }
   if (path === "/plan/new" && method === "GET") {
-    const plan = await loadPlan(env), { starting, hist, wear } = await setupAsks(ctx, !plan, today);
-    return newPlanPage(base, today, "", hist ? historyPrev(hist) : null, plan, hasCoachAI(env), hist, athlete, starting, wear);
+    const plan = await loadPlan(env),
+      { starting, hist, wear } = await setupAsks(ctx, !plan, today);
+    return newPlanPage(
+      base,
+      today,
+      "",
+      hist ? historyPrev(hist) : null,
+      plan,
+      hasCoachAI(env),
+      hist,
+      athlete,
+      starting,
+      wear,
+    );
   }
   if (path === "/suggest/setup" && method === "GET") {
-    const st = await loadSuggest(env), { starting, hist, wear } = await setupAsks(ctx, !st.prefs, today);
+    const st = await loadSuggest(env),
+      { starting, hist, wear } = await setupAsks(ctx, !st.prefs, today);
     return setupPage(ctx, st, hist, "", starting, wear);
   }
   if (path === "/suggest/setup" && method === "POST") {
     const st = await loadSuggest(env);
     const form = await readForm(request);
     const prefs = prefsFromForm(form);
-    if ("error" in prefs) return setupPage(ctx, st, null, prefs.error, false, form.get("wear") ? { now: wearsOf(form.get("wear")) } : null);
+    if ("error" in prefs)
+      return setupPage(ctx, st, null, prefs.error, false, form.get("wear") ? { now: wearsOf(form.get("wear")) } : null);
     // What rides go by, when this rider does any.
     const ride = prefs.sport === "run" ? null : rideByOf(form);
     if (ride) await setRideBy(env, ride);
@@ -81,10 +126,13 @@ export async function planRoutes({ request, env, base, path, exec, url, method, 
     return plan ? gymPlanPage(base, plan, kit, today) : redirect(base + "/plan/new");
   }
   if (path === "/plan/strength" && method === "POST") return saveGymPlan(ctx, await readForm(request), today);
-  if (path === "/plan/nextweek" && (method === "GET" || method === "POST")) return nextWeekPage(ctx, today, method === "POST" ? await readForm(request) : null);
+  if (path === "/plan/nextweek" && (method === "GET" || method === "POST"))
+    return nextWeekPage(ctx, today, method === "POST" ? await readForm(request) : null);
   if (path === "/plan/thisweek" && method === "GET") {
     const plan = await loadPlan(env);
-    return plan && weekOf(plan, today) ? thisWeekPage(base, plan, today) : redirect(base + (plan ? "/plan" : "/plan/new"));
+    return plan && weekOf(plan, today)
+      ? thisWeekPage(base, plan, today)
+      : redirect(base + (plan ? "/plan" : "/plan/new"));
   }
   if (path === "/plan/thisweek" && method === "POST") return changeThisWeek(ctx, await readForm(request), today);
   if (path === "/plan/whatif" && method === "GET") {
@@ -101,7 +149,12 @@ export async function planRoutes({ request, env, base, path, exec, url, method, 
     if (!plan) return redirect(base + "/plan/new");
     if (method === "GET") {
       const ride = getRideTrace(env, dm[1]);
-      const [trace, debrief, liftTrace, te] = await Promise.all([ride, ride.then((t) => loadDebrief(env, plan, dm[1], t, owner)), getLiftTraces(env, plan, dm[1], owner), getTE(env, dm[1])]);
+      const [trace, debrief, liftTrace, te] = await Promise.all([
+        ride,
+        ride.then((t) => loadDebrief(env, plan, dm[1], t, owner)),
+        getLiftTraces(env, plan, dm[1], owner),
+        getTE(env, dm[1]),
+      ]);
       return dayPage({ ...ctx, trace, debrief, liftTrace, te }, plan, dm[1], today);
     }
     if (method === "POST") return dayAction(ctx, dm[1], await readForm(request), today);
@@ -130,13 +183,22 @@ export async function planRoutes({ request, env, base, path, exec, url, method, 
     return year > Number(today.slice(0, 4)) ? redirect(`${base}/progress`) : yearPage(ctx, year, today);
   }
   if (path === "/progress" && method === "GET") {
-    const plan = exec?.waitUntil ? await loadPlan(env) : await checkRides(env, owner, today, (await loadPlan(env))!, athlete?.ftp).catch(() => loadPlan(env));
+    const plan = exec?.waitUntil
+      ? await loadPlan(env)
+      : await checkRides(env, owner, today, (await loadPlan(env))!, athlete?.ftp).catch(() => loadPlan(env));
     // Training status from the day's Garmin snapshot (Readiness and Today keep it fresh).
-    const [snap, years] = await Promise.all([owner && usesGarmin(owner) ? getSnapshot(env, today).catch(() => null) : null, loadYears(env)]);
-    if (owner && yearsDue(years, today) && exec?.waitUntil) exec.waitUntil(checkYears(env, owner, today).catch(() => null));
+    const [snap, years] = await Promise.all([
+      owner && usesGarmin(owner) ? getSnapshot(env, today).catch(() => null) : null,
+      loadYears(env),
+    ]);
+    if (owner && yearsDue(years, today) && exec?.waitUntil)
+      exec.waitUntil(checkYears(env, owner, today).catch(() => null));
     const withYears = { ...ctx, years };
-    if (!plan) return (await loadSuggest(env)).prefs ? progressPage(withYears, null, today, snap) : redirect(base + "/plan/new");
-    return exec?.waitUntil && owner && ridesCheckDue(plan) ? ridesCheck(progressPage(withYears, plan, today, snap), base) : progressPage(withYears, plan, today, snap);
+    if (!plan)
+      return (await loadSuggest(env)).prefs ? progressPage(withYears, null, today, snap) : redirect(base + "/plan/new");
+    return exec?.waitUntil && owner && ridesCheckDue(plan)
+      ? ridesCheck(progressPage(withYears, plan, today, snap), base)
+      : progressPage(withYears, plan, today, snap);
   }
   if (path === "/profile" && method === "GET") return profilePage(ctx, await loadPlan(env), today);
   if (path === "/profile" && method === "POST") return changeFocus(ctx, await readForm(request), today);

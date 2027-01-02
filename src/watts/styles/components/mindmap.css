@@ -4,11 +4,7 @@
   padding: 0;
   overflow: hidden;
   background:
-    radial-gradient(
-      ellipse at 50% 45%,
-      color-mix(in srgb, var(--accent) 12%, transparent),
-      transparent 65%
-    ),
+    radial-gradient(ellipse at 50% 45%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 65%),
     var(--card);
 }
 .kg canvas {

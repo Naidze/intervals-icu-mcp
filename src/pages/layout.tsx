@@ -41,11 +41,26 @@ export const Brand = () => (
   </span>
 );
 
-const HELP_JS = `(function(){var d=document.getElementById('help'),o=document.getElementById('open-help'),c=document.getElementById('close-help');
-if(!d||!d.showModal){o.style.display='none';return;}
-o.addEventListener('click',function(){d.showModal();});
-c.addEventListener('click',function(){d.close();});
-d.addEventListener('click',function(e){if(e.target===d)d.close();});})();`;
+const HELP_JS = `
+(function () {
+  var d = document.getElementById("help"),
+    o = document.getElementById("open-help"),
+    c = document.getElementById("close-help");
+  if (!d || !d.showModal) {
+    o.style.display = "none";
+    return;
+  }
+  o.addEventListener("click", function () {
+    d.showModal();
+  });
+  c.addEventListener("click", function () {
+    d.close();
+  });
+  d.addEventListener("click", function (e) {
+    if (e.target === d) d.close();
+  });
+})();
+`;
 
 const HelpDialog = () => (
   <>

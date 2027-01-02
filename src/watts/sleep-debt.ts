@@ -14,9 +14,22 @@ export function parseTarget(value: string) {
 export function targetOptions(now?: number | null) {
   const all = Array.from({ length: 25 }, (_, i) => 360 + i * 15);
   if (now && !all.includes(now)) all.push(now);
-  return [{ value: "auto", name: "Automatic", on: !now }, ...all.sort((a, b) => a - b).map((m) => ({ value: clockDuration(m), name: `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, "0")}m`, on: m === now }))];
+  return [
+    { value: "auto", name: "Automatic", on: !now },
+    ...all
+      .sort((a, b) => a - b)
+      .map((m) => ({
+        value: clockDuration(m),
+        name: `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, "0")}m`,
+        on: m === now,
+      })),
+  ];
 }
-export const loadSleepTarget = (env: Env) => env.USERS.get(SLEEP_KEY).then(v => parseTarget(v ?? ""), () => null);
+export const loadSleepTarget = (env: Env) =>
+  env.USERS.get(SLEEP_KEY).then(
+    (v) => parseTarget(v ?? ""),
+    () => null,
+  );
 
 export type Night = { d: string; secs?: number | null; score?: number | null; napSecs?: number };
 type Hrv = [string, number, number, number | null, number | null];
@@ -24,12 +37,15 @@ type Hrv = [string, number, number, number | null, number | null];
 // Keep the current week out of baseline learning. Use a robust midpoint from
 // high-scoring nights with HRV in range. This is a heuristic, not a medical need.
 export function learnedTarget(nights: Night[], rows: Hrv[], today: string) {
-  const from = addDays(today, -27), end = addDays(today, -7);
-  const values = nights.flatMap(n => {
-    if (n.d < from || n.d > end || !n.secs || n.secs < 21600 || n.secs > 43200 || (n.score ?? 0) < 80) return [];
-    const h = rows.find(row => row[0] === n.d);
-    return h && h[3] && h[4] && h[1] >= h[3] && h[1] <= h[4] ? [n.secs / 60] : [];
-  }).sort((a,b) => a-b);
+  const from = addDays(today, -27),
+    end = addDays(today, -7);
+  const values = nights
+    .flatMap((n) => {
+      if (n.d < from || n.d > end || !n.secs || n.secs < 21600 || n.secs > 43200 || (n.score ?? 0) < 80) return [];
+      const h = rows.find((row) => row[0] === n.d);
+      return h && h[3] && h[4] && h[1] >= h[3] && h[1] <= h[4] ? [n.secs / 60] : [];
+    })
+    .sort((a, b) => a - b);
   if (values.length < 7) return null;
   const i = Math.floor(values.length / 2);
   const median = (values[i] + values[Math.floor((values.length - 1) / 2)]) / 2;
@@ -43,12 +59,16 @@ export function napSeconds(total: unknown, naps: unknown) {
   if (!Array.isArray(naps)) return undefined;
   const byStart = new Map<number, number>();
   for (const n of naps) {
-    const start = n?.napStartTimeInSeconds, secs = n?.napDurationInSeconds;
+    const start = n?.napStartTimeInSeconds,
+      secs = n?.napDurationInSeconds;
     if (Number.isInteger(start) && start > 0 && Number.isInteger(secs) && secs > 0 && secs <= 86400)
       byStart.set(start, secs);
   }
   if (naps.length && !byStart.size) return undefined;
-  return Math.min(86400, [...byStart.values()].reduce((a,b) => a+b, 0));
+  return Math.min(
+    86400,
+    [...byStart.values()].reduce((a, b) => a + b, 0),
+  );
 }
 
 export function sleepDebt(nights: Night[], today: string, omitLast = false, baseline = 480) {
@@ -60,23 +80,39 @@ export function sleepDebt(nights: Night[], today: string, omitLast = false, base
   }
   const count = observed.size;
   if (count < 2) return null;
-  const total = [...observed.values()].reduce((sum,n) => sum + n.secs, 0);
-  const naps = [...observed.values()].reduce((sum,n) => sum + n.nap, 0);
-  return { count, average: Math.round(total / count / 60), naps: Math.round(naps / 60),
-    minutes: Math.max(0, Math.round((count * baseline * 60 - total - naps) / 60)) };
+  const total = [...observed.values()].reduce((sum, n) => sum + n.secs, 0);
+  const naps = [...observed.values()].reduce((sum, n) => sum + n.nap, 0);
+  return {
+    count,
+    average: Math.round(total / count / 60),
+    naps: Math.round(naps / 60),
+    minutes: Math.max(0, Math.round((count * baseline * 60 - total - naps) / 60)),
+  };
 }
 
-export type DebtTrend = { days: { d: string; debt: number; slept: number | null }[]; status: string; tone: string; why: string };
-const TREND_DAYS = 21, TREND_NIGHTS = 5, TREND_STEP = 30;
+export type DebtTrend = {
+  days: { d: string; debt: number; slept: number | null }[];
+  status: string;
+  tone: string;
+  why: string;
+};
+const TREND_DAYS = 21,
+  TREND_NIGHTS = 5,
+  TREND_STEP = 30;
 /** The balance as it stood on each of the last three weeks' mornings, and where it's heading: today's against three days
  *  ago. Mornings with too few nights behind them are left out. Null with too little to draw. */
 export function debtTrend(nights: Night[], today: string, omitLast = false, baseline = 480): DebtTrend | null {
-  const byD = new Map(nights.filter((n) => n.secs && !(omitLast && n.d === today)).map((n) => [n.d, Math.round((n.secs! + (n.napSecs ?? 0)) / 60)]));
+  const byD = new Map(
+    nights
+      .filter((n) => n.secs && !(omitLast && n.d === today))
+      .map((n) => [n.d, Math.round((n.secs! + (n.napSecs ?? 0)) / 60)]),
+  );
   const days = Array.from({ length: TREND_DAYS }, (_, i) => addDays(today, i - TREND_DAYS + 1)).flatMap((d) => {
     const owed = sleepDebt(nights, d, omitLast && d === today, baseline);
     return owed && owed.count >= TREND_NIGHTS ? [{ d, debt: owed.minutes, slept: byD.get(d) ?? null }] : [];
   });
-  const now = days.at(-1), was = days.find((x) => x.d === addDays(today, -3));
+  const now = days.at(-1),
+    was = days.find((x) => x.d === addDays(today, -3));
   if (!now || now.d !== today || days.length < 4) return null;
   const say = (status: string, tone: string, why: string) => ({ days, status, tone, why });
   if (now.debt < TREND_STEP) return say("Caught up", "good", "You've had about as much sleep as you need this week.");
@@ -119,10 +155,12 @@ export function sleepAdvice(snap: SleepContext, manual?: number | null, ignored 
   const source = manual ? "Your setting" : sleep?.learned ? "Learned" : "Default";
   const debt = sleepDebt(sleep?.nights ?? [], date, ignored, baseline);
   const rows = hrv?.nights ?? hrv?.days ?? [];
-  const suppressed = !ignored && [0,1].every(i => {
-    const row = rows.find(r => r[0] === addDays(date, -i));
-    return row?.[3] != null && row[1] < row[3];
-  });
+  const suppressed =
+    !ignored &&
+    [0, 1].every((i) => {
+      const row = rows.find((r) => r[0] === addDays(date, -i));
+      return row?.[3] != null && row[1] < row[3];
+    });
   const catchUp = Math.min(30, Math.round((debt?.minutes ?? 0) / 30) * 5);
   const hrvExtra = suppressed ? 10 : 0;
   const tonight = Math.min(720, baseline + Math.min(60, catchUp + training + hrvExtra));

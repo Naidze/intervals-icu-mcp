@@ -36,7 +36,18 @@ import { garminNight, handleWebhook } from "./webhook.js";
 import { handleGarminPush } from "./garminpush.js";
 import { garminFromApp, garminRoutes } from "./garminroutes.js";
 import { useCustom, workoutById } from "./workouts.js";
-import { FIGURE_SLOT, NEXT_SLOT, NextRide, SIDE_END, SIDE_START, TABS_END, TABS_START, cleanTabs, sideHtml, tabsHtml } from "./layout.js";
+import {
+  FIGURE_SLOT,
+  NEXT_SLOT,
+  NextRide,
+  SIDE_END,
+  SIDE_START,
+  TABS_END,
+  TABS_START,
+  cleanTabs,
+  sideHtml,
+  tabsHtml,
+} from "./layout.js";
 import { render } from "../jsx.js";
 import { prefetch, readCache } from "./kvread.js";
 import { KEEP_HEADER } from "./pagecache.js";
@@ -47,12 +58,32 @@ import type { Env } from "../types.js";
 const PUBLIC_GET = new Set(["/offline", "/connect", "/figure.js", "/skel.js", "/sw.js", "/manifest.webmanifest"]);
 // What every page reads: the plan and the settings loadPlan reads with it, the athlete info, the phone tabs (side
 // nav) and the owner's saved Claude key.
-const PAGE_KEYS = ["watts:plan", "watts:athlete", "watts:runpace", "watts:runby", "watts:rideby", "watts:hrzones", "watts:wear", "watts:sleep-target", "watts:tabs", "watts:claude-key"];
+const PAGE_KEYS = [
+  "watts:plan",
+  "watts:athlete",
+  "watts:runpace",
+  "watts:runby",
+  "watts:rideby",
+  "watts:hrzones",
+  "watts:wear",
+  "watts:sleep-target",
+  "watts:tabs",
+  "watts:claude-key",
+];
 
 // And what each page reads on top. day: today where the rider is; a wrong guess only costs a read.
 function pageKeys(path: string, day: string) {
   const own: Record<string, string[]> = {
-    "/": ["watts:garmin:" + day, "watts:icu:" + day, "watts:te:" + day, "watts:thrskip", "watts:learn", "watts:year", "watts:years", "watts:history"],
+    "/": [
+      "watts:garmin:" + day,
+      "watts:icu:" + day,
+      "watts:te:" + day,
+      "watts:thrskip",
+      "watts:learn",
+      "watts:year",
+      "watts:years",
+      "watts:history",
+    ],
     "/api/v1/today": ["watts:garmin:" + day, "watts:icu:" + day],
     "/learn": ["watts:learn"],
     "/readiness": ["watts:garmin:" + day, "watts:icu:" + day],
@@ -65,22 +96,38 @@ function pageKeys(path: string, day: string) {
     "/setup": ["watts:push", "watts:start", "watts:history"],
   };
   const d = path.match(/^(?:\/api\/v1)?\/day\/(\d{4}-\d{2}-\d{2})$/)?.[1];
-  if (path.startsWith("/workouts")) return [...PAGE_KEYS, "watts:figure", "watts:look", "watts:kit", "watts:gym", ...(/\/go$|\/exercise\//.test(path) ? ["watts:weights"] : [])];
+  if (path.startsWith("/workouts"))
+    return [
+      ...PAGE_KEYS,
+      "watts:figure",
+      "watts:look",
+      "watts:kit",
+      "watts:gym",
+      ...(/\/go$|\/exercise\//.test(path) ? ["watts:weights"] : []),
+    ];
   return [...PAGE_KEYS, ...(d ? ["watts:ride:" + d, "watts:te:" + d] : own[path] || [])];
 }
 // Pages the service worker may keep a copy of (pagecache.ts).
-const KEPT = /^\/(|plan|coach|readiness|progress|profile|workouts(\/[a-z0-9-]+)?|about-you|learn|settings|day\/\d{4}-\d{2}-\d{2})$/;
+const KEPT =
+  /^\/(|plan|coach|readiness|progress|profile|workouts(\/[a-z0-9-]+)?|about-you|learn|settings|day\/\d{4}-\d{2}-\d{2})$/;
 
 // A page view (GET) reads each KV key once and the keys Today needs all together (kvread.ts); the reads go straight
 // to KV again once the answer is ready.
-export async function handleWatts(request: any, env: any, base: string, path: string, exec: any = null): Promise<Response> {
+export async function handleWatts(
+  request: any,
+  env: any,
+  base: string,
+  path: string,
+  exec: any = null,
+): Promise<Response> {
   if (request.method !== "GET" || !env?.USERS) return routes(request, env, base, path, exec);
   const cache = readCache(env.USERS);
   // Read with the session: the owner's record (a page view by someone else wastes a read).
   const id = env.OWNER_ATHLETE_ID ? String(env.OWNER_ATHLETE_ID) : "";
   // The owner's page data starts with them too (their keys carry no athlete id); other riders' as soon as the session
   // says who they are.
-  if (id && !PUBLIC_GET.has(path) && hasSession(request)) prefetch(cache.kv, [accountKey(id), ...pageKeys(path, localDay(request.cf?.timezone))]);
+  if (id && !PUBLIC_GET.has(path) && hasSession(request))
+    prefetch(cache.kv, [accountKey(id), ...pageKeys(path, localDay(request.cf?.timezone))]);
   try {
     return await routes(request, { ...env, USERS: cache.kv }, base, path, exec);
   } finally {
@@ -99,9 +146,12 @@ async function routes(request: any, env: any, base: string, path: string, exec: 
   if (path === "/webhook" && method === "POST") return handleWebhook(request, env, (tz) => localDay(tz), exec);
 
   // Garmin sending a connected rider's data: public too, checked by the secret in the address.
-  if (path.startsWith("/garmin/push/") && method === "POST") return handleGarminPush(request, env, path.slice("/garmin/push/".length), (space, day) => {
-    exec?.waitUntil(garminNight(env, space, day, localDay).catch((e) => report(env, "Updating a plan after Garmin sleep", e)));
-  });
+  if (path.startsWith("/garmin/push/") && method === "POST")
+    return handleGarminPush(request, env, path.slice("/garmin/push/".length), (space, day) => {
+      exec?.waitUntil(
+        garminNight(env, space, day, localDay).catch((e) => report(env, "Updating a plan after Garmin sleep", e)),
+      );
+    });
 
   if (method === "POST" && !sameOrigin(request)) return new Response("Forbidden", { status: 403 });
 
@@ -120,7 +170,12 @@ async function routes(request: any, env: any, base: string, path: string, exec: 
   if (path === "/login/intervals" && method === "GET" && intervalsOAuthReady(env)) {
     const wait = await tooMany(request, env, "signin");
     if (wait) return wait;
-    return startIntervalsSignIn(env, base ? callbackUri(request, BASE_PATH, env) : url.origin + "/intervals/callback", { purpose: "watts", base, ...(challengeOf(url) ? { app: challengeOf(url) } : {}) }, { sameWorker: !base });
+    return startIntervalsSignIn(
+      env,
+      base ? callbackUri(request, BASE_PATH, env) : url.origin + "/intervals/callback",
+      { purpose: "watts", base, ...(challengeOf(url) ? { app: challengeOf(url) } : {}) },
+      { sameWorker: !base },
+    );
   }
 
   // Connecting Garmin from the phone app: its browser isn't signed in here.
@@ -146,7 +201,14 @@ async function routes(request: any, env: any, base: string, path: string, exec: 
     if (method !== "GET" && method !== "HEAD") return new Response("Sign in first", { status: 401 });
     const why = LOGIN_ERRORS[url.searchParams.get("err") as keyof typeof LOGIN_ERRORS];
     if (why) return loginPage(base, env, why, 200);
-    if (session) return loginPage(base, env, "You don't have access to Watts Next any more.", 200, await endSession(request, env, base));
+    if (session)
+      return loginPage(
+        base,
+        env,
+        "You don't have access to Watts Next any more.",
+        200,
+        await endSession(request, env, base),
+      );
     return loginPage(base, env, "", 200, null, url);
   }
 
@@ -163,7 +225,14 @@ async function routes(request: any, env: any, base: string, path: string, exec: 
   // Leaving is possible before the consent and while waiting too.
   if (path === "/settings/delete" && method === "POST" && !rider.isOwner && (rider.waiting || !agreed(rider.owner))) {
     const renv = riderEnv(env, rider.riderId);
-    return deleteMyData(request, { env: renv, sharedEnv: env, base, owner: rider.owner, riderId: rider.riderId, athlete: await athleteInfo(renv, rider.owner, exec).catch(() => null) });
+    return deleteMyData(request, {
+      env: renv,
+      sharedEnv: env,
+      base,
+      owner: rider.owner,
+      riderId: rider.riderId,
+      athlete: await athleteInfo(renv, rider.owner, exec).catch(() => null),
+    });
   }
   if (api) {
     const res = await gateApi(request, env, path, base, rider, exec);
@@ -182,15 +251,20 @@ async function routes(request: any, env: any, base: string, path: string, exec: 
   }
   if (path === "/consent") return redirect(base + "/");
   if (rider.waiting) {
-    // Where to send "You're in" (mail.ts); an empty address takes it back.
+    // Where to send "You're in" (mail.tsx); an empty address takes it back.
     if (path === "/notify" && method === "POST" && riderMailReady(env)) {
-      const typed = String((await readForm(request)).get("email") || "").trim(), email = cleanEmail(typed);
+      const typed = String((await readForm(request)).get("email") || "").trim(),
+        email = cleanEmail(typed);
       if (typed && !email) return waitingPage(base, rider.owner, { email: null, bad: typed });
       if (email !== (await approvalEmail(env, rider.owner))) await setApprovalEmail(env, rider.riderId, email);
       return redirect(base + "/");
     }
     if (method !== "GET") return new Response("Waiting for approval", { status: 403 });
-    return waitingPage(base, rider.owner, riderMailReady(env) ? { email: await approvalEmail(env, rider.owner) } : null);
+    return waitingPage(
+      base,
+      rider.owner,
+      riderMailReady(env) ? { email: await approvalEmail(env, rider.owner) } : null,
+    );
   }
 
   // From here on, env.USERS reads and writes this rider's own plan, chat and check-ins (rider.js).
@@ -202,7 +276,11 @@ async function routes(request: any, env: any, base: string, path: string, exec: 
   // Settings need it). claudeKey: where the key in use comes from, for Settings.
   // Every AI job the rider sees (chat, Today's note, morning review, plan builds) uses it first.
   // A page's reads all start together (they used to wait for each other, ~100-200 ms each when not cached nearby).
-  if (method === "GET") prefetch(env.USERS, pageKeys(path, localDay(request.cf?.timezone)).filter((k) => rider.isOwner || k !== "watts:claude-key"));
+  if (method === "GET")
+    prefetch(
+      env.USERS,
+      pageKeys(path, localDay(request.cf?.timezone)).filter((k) => rider.isOwner || k !== "watts:claude-key"),
+    );
   if (method === "GET" && path === "/" && !rider.isOwner) prefetch(env.USERS, ["watts:start"]);
   let claudeKey: any = null;
   // The Claude key and the athlete info don't depend on each other: read both at once.
@@ -216,12 +294,30 @@ async function routes(request: any, env: any, base: string, path: string, exec: 
   } else {
     const saved: any = key;
     if (saved) env = { ...env, ANTHROPIC_API_KEY: saved.key };
-    claudeKey = saved ? { source: "saved", savedAt: saved.savedAt } : env.ANTHROPIC_API_KEY ? { source: "secret" } : null;
+    claudeKey = saved
+      ? { source: "saved", savedAt: saved.savedAt }
+      : env.ANTHROPIC_API_KEY
+        ? { source: "secret" }
+        : null;
   }
-  const ctx: any = { env, base, url, exec, owner, athlete, ftp: athlete?.ftp || null, thr: thresholds(athlete), isOwner: rider.isOwner, riderId: rider.riderId, sharedEnv, claudeKey };
+  const ctx: any = {
+    env,
+    base,
+    url,
+    exec,
+    owner,
+    athlete,
+    ftp: athlete?.ftp || null,
+    thr: thresholds(athlete),
+    isOwner: rider.isOwner,
+    riderId: rider.riderId,
+    sharedEnv,
+    claudeKey,
+  };
 
   // The coach for riders on daily suggestions puts a new pick on the calendar in place of one already sent.
-  ctx.sendDaily = (pick: any, date: string) => (pick?.id && workoutById(pick.id) ? sendSuggestion(ctx, workoutById(pick.id)!, date) : Promise.resolve());
+  ctx.sendDaily = (pick: any, date: string) =>
+    pick?.id && workoutById(pick.id) ? sendSuggestion(ctx, workoutById(pick.id)!, date) : Promise.resolve();
   const today = localDay(athlete?.timezone);
   if (!rider.isOwner) ctx.aiAllowed = (kind: any) => takeAI(env, kind, today);
   if (!rider.isOwner && method === "GET") await touchRider(sharedEnv, rider.riderId, today).catch(() => null);
@@ -229,9 +325,17 @@ async function routes(request: any, env: any, base: string, path: string, exec: 
   const res = await (api ? apiRoutes(visit) : signedIn(visit));
   // A change from the coach chat, a day page or the week pages leaves today's coach note out of date: it's
   // written again in the background (renewNote does nothing when the note still fits the plan).
-  if (method === "POST" && owner && exec?.waitUntil && !NO_RENEW.has(path)) exec.waitUntil(renewNote(env, today, athlete).catch((e) => report(env, "Writing today's note", e)));
+  if (method === "POST" && owner && exec?.waitUntil && !NO_RENEW.has(path))
+    exec.waitUntil(renewNote(env, today, athlete).catch((e) => report(env, "Writing today's note", e)));
   // A setting changed in the app: the answer is what is set now, read afresh, as after the redirect on the website.
-  if (api && res.status === 303) return handleWatts(new Request(new URL(res.headers.get("location")!, url), { headers: request.headers }), sharedEnv, base, path, exec);
+  if (api && res.status === 303)
+    return handleWatts(
+      new Request(new URL(res.headers.get("location")!, url), { headers: request.headers }),
+      sharedEnv,
+      base,
+      path,
+      exec,
+    );
   return withNextRide(res, env, base, today, method === "GET" && KEPT.test(path) && !url.search);
 }
 
@@ -240,9 +344,15 @@ async function routes(request: any, env: any, base: string, path: string, exec: 
 // make one). Forms shown again with an error (400) get the same nav. Pages without the nav, redirects and other
 // answers pass through untouched.
 async function withNextRide(res: Response, env: Env, base: string, today: string, keep = false) {
-  if (!res || (res.status !== 200 && res.status !== 400) || !(res.headers.get("content-type") || "").startsWith("text/html")) return res;
+  if (
+    !res ||
+    (res.status !== 200 && res.status !== 400) ||
+    !(res.headers.get("content-type") || "").startsWith("text/html")
+  )
+    return res;
   const page = await res.text();
-  let card = "", hasPlan = true;
+  let card = "",
+    hasPlan = true;
   if (page.includes(NEXT_SLOT)) {
     const plan = await env.USERS.get<any>("watts:plan", "json").catch(() => undefined);
     hasPlan = plan !== null; // a failed read (undefined) keeps Plan in the nav
@@ -251,9 +361,29 @@ async function withNextRide(res: Response, env: Env, base: string, today: string
       const s = allSessions(plan).find((x) => x.date >= today && x.status === "planned" && workoutById(x.workoutId));
       const w = s && workoutById(s.workoutId);
       if (s && w) {
-        const when = s.date === today ? "Today" : s.date === addDays(today, 1) ? "Tomorrow" : new Date(s.date + "T12:00:00Z").toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "short", timeZone: "UTC" });
+        const when =
+          s.date === today
+            ? "Today"
+            : s.date === addDays(today, 1)
+              ? "Tomorrow"
+              : new Date(s.date + "T12:00:00Z").toLocaleDateString("en-GB", {
+                  weekday: "long",
+                  day: "numeric",
+                  month: "short",
+                  timeZone: "UTC",
+                });
         const sub = [hm(w.duration), w.tss ? `${Math.round(w.tss)} TSS` : null].filter(Boolean).join(" · ");
-        card = render(NextRide({ base, sport: sportOf(w), href: `/day/${s.date}`, label: w.sport === "run" ? "Next run" : "Next ride", when, name: w.name, sub }));
+        card = render(
+          NextRide({
+            base,
+            sport: sportOf(w),
+            href: `/day/${s.date}`,
+            label: w.sport === "run" ? "Next run" : "Next ride",
+            when,
+            name: w.name,
+            sub,
+          }),
+        );
       }
     }
   }
@@ -263,25 +393,65 @@ async function withNextRide(res: Response, env: Env, base: string, today: string
     out = out.replace(FIGURE_SLOT, figureHtml(base, body, look, !out.includes('id="figure"')));
   }
   // The phone tabs: the rider's own pick (Settings, Phone tabs) in place of the default ones.
-  const a = out.indexOf(TABS_START), b = out.indexOf(TABS_END);
+  const a = out.indexOf(TABS_START),
+    b = out.indexOf(TABS_END);
   if (a >= 0 && b > a) {
     const saved = await env.USERS.get<any>("watts:tabs", "json").catch(() => null);
     if (saved || !hasPlan) {
       const active = (out.slice(a, b).match(/data-active="([^"]*)"/) || [])[1] ?? "";
       out = out.slice(0, a) + tabsHtml(base, active, cleanTabs(saved), hasPlan) + out.slice(b + TABS_END.length);
-      const c = out.indexOf(SIDE_START), d = out.indexOf(SIDE_END);
-      if (!hasPlan && c >= 0 && d > c) out = out.slice(0, c) + sideHtml(base, active, false) + out.slice(d + SIDE_END.length);
+      const c = out.indexOf(SIDE_START),
+        d = out.indexOf(SIDE_END);
+      if (!hasPlan && c >= 0 && d > c)
+        out = out.slice(0, c) + sideHtml(base, active, false) + out.slice(d + SIDE_END.length);
     }
   }
   const headers = new Headers(res.headers);
   // A page in the middle of an update (today's data or note) reloads itself when that's done: no copy of it is kept.
-  headers.set(KEEP_HEADER, keep && res.status === 200 && !out.includes('id="refreshing"') && !out.includes('id="snap-wait"') && !out.includes('id="note-stale"') ? "1" : "no");
+  headers.set(
+    KEEP_HEADER,
+    keep &&
+      res.status === 200 &&
+      !out.includes('id="refreshing"') &&
+      !out.includes('id="snap-wait"') &&
+      !out.includes('id="note-stale"')
+      ? "1"
+      : "no",
+  );
   return new Response(out, { status: res.status, headers });
 }
 
 // These run the daily update themselves (which writes the note), or don't touch the plan.
-const NO_RENEW = new Set(["/api/v1/today", "/api/v1/check", "/refresh", "/checkin", "/first-steps", "/devices/on", "/history", "/news", "/learn", "/night", "/plan", "/calendar", "/api/v1/calendar", "/logout", "/logout/others", "/rides/check", "/push/on", "/push/off", "/push/test", "/settings/push"]);
+const NO_RENEW = new Set([
+  "/api/v1/today",
+  "/api/v1/check",
+  "/refresh",
+  "/checkin",
+  "/first-steps",
+  "/devices/on",
+  "/history",
+  "/news",
+  "/learn",
+  "/night",
+  "/plan",
+  "/calendar",
+  "/api/v1/calendar",
+  "/logout",
+  "/logout/others",
+  "/rides/check",
+  "/push/on",
+  "/push/off",
+  "/push/test",
+  "/settings/push",
+]);
 
 async function signedIn(v: Visit): Promise<Response> {
-  return (await todayRoutes(v)) || (await planRoutes(v)) || (await workoutRoutes(v)) || (await garminRoutes(v)) || (await settingsRoutes(v)) || new Response("Not found", { status: 404 });
+  return (
+    (await todayRoutes(v)) ||
+    (await planRoutes(v)) ||
+    (await workoutRoutes(v)) ||
+    (await garminRoutes(v)) ||
+    (await settingsRoutes(v)) ||
+    new Response("Not found", { status: 404 })
+  );
 }

@@ -12,7 +12,8 @@ import type { Day } from "../types.js";
 export type Place = "in" | "out";
 
 /** Where that day's ride is with power only indoors; for others what they set that ride to, or null: as their setting says. */
-export const placeOn = (plan: any, date: Day): Place | null => plan?.rideAt?.[date] || (!plan?.rideIn ? null : plan.rideBy === "hr" ? "out" : "in");
+export const placeOn = (plan: any, date: Day): Place | null =>
+  plan?.rideAt?.[date] || (!plan?.rideIn ? null : plan.rideBy === "hr" ? "out" : "in");
 
 /** What that day's ride goes by. */
 export function rideByOn(plan: any, date: Day): "power" | "hr" {
@@ -21,6 +22,7 @@ export function rideByOn(plan: any, date: Day): "power" | "hr" {
 }
 
 /** The rider's numbers (owner.ts thresholds) for a ride there. */
-export const thrAt = (thr: any, at: Place | null | undefined) => (thr && typeof thr === "object" && at ? { ...thr, rideBy: at === "in" ? "power" : "hr" } : thr);
+export const thrAt = (thr: any, at: Place | null | undefined) =>
+  thr && typeof thr === "object" && at ? { ...thr, rideBy: at === "in" ? "power" : "hr" } : thr;
 /** ... and for that day's ride on the plan. */
 export const thrOn = (thr: any, plan: any, date: Day) => thrAt(thr, placeOn(plan, date));

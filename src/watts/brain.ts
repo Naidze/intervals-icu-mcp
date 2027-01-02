@@ -36,14 +36,19 @@ export interface Brain {
   facts: Fact[];
 }
 
-const clean = (t: any) => String(t || "").replace(/\s+/g, " ").trim().slice(0, MAX_FACT_LEN);
+const clean = (t: any) =>
+  String(t || "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, MAX_FACT_LEN);
 const newId = () => Math.random().toString(36).slice(2, 10);
 
 export async function loadBrain(env: Env): Promise<Brain> {
   const b: any = await env.USERS.get(BRAIN_KEY, "json").catch(() => null);
   return { facts: Array.isArray(b?.facts) ? b.facts.filter((f: any) => f && isBranch(f.branch) && f.text) : [] };
 }
-export const saveBrain = (env: Env, brain: Brain) => env.USERS.put(BRAIN_KEY, JSON.stringify({ facts: brain.facts.slice(-MAX_FACTS) }));
+export const saveBrain = (env: Env, brain: Brain) =>
+  env.USERS.put(BRAIN_KEY, JSON.stringify({ facts: brain.facts.slice(-MAX_FACTS) }));
 
 // Adds a fact; the same text again (any case) is not added twice. Returns the fact, or an error.
 export function addFact(brain: Brain, branch: any, text: any, by: Fact["by"]): { fact?: Fact; error?: string } {
@@ -52,7 +57,8 @@ export function addFact(brain: Brain, branch: any, text: any, by: Fact["by"]): {
   const b = isBranch(branch) ? branch : guessBranch(t);
   const same = brain.facts.find((f) => f.text.toLowerCase() === t.toLowerCase());
   if (same) return { fact: same };
-  if (brain.facts.length >= MAX_FACTS) return { error: `That's ${MAX_FACTS} things already. Remove one you don't need first.` };
+  if (brain.facts.length >= MAX_FACTS)
+    return { error: `That's ${MAX_FACTS} things already. Remove one you don't need first.` };
   const fact: Fact = { id: newId(), branch: b, text: t, by, at: new Date().toISOString() };
   brain.facts.push(fact);
   return { fact };
@@ -67,11 +73,12 @@ export function forgetByText(brain: Brain, text: any): Fact | null {
   const words = (s: string) => new Set(s.toLowerCase().match(/[a-z0-9]{3,}/g) || []);
   const want = words(String(text || ""));
   if (!want.size) return null;
-  let best: Fact | null = null, score = 0;
+  let best: Fact | null = null,
+    score = 0;
   for (const f of brain.facts) {
     const have = words(f.text);
     const common = [...want].filter((w) => have.has(w)).length / Math.max(want.size, 1);
-    if (common > score) (best = f), (score = common);
+    if (common > score) ((best = f), (score = common));
   }
   if (!best || score < 0.5) return null;
   removeFact(brain, best.id);
@@ -80,9 +87,18 @@ export function forgetByText(brain: Brain, text: any): Fact | null {
 
 // When the AI or the form gives no branch: a guess from the words.
 const GUESS: [BranchId, RegExp][] = [
-  ["health", /\b(injur|knee|back|hip|ankle|achilles|shoulder|pain|sore|niggle|ill|sick|asthma|sleep|surgery|physio|doctor|heart|blood)/i],
-  ["gear", /\b(bike|trainer|zwift|wahoo|garmin|watch|power ?meter|pedals?|shoes|treadmill|wheel|turbo|kickr|tacx|edge|forerunner|fenix)/i],
-  ["goals", /\b(race|event|goal|target|ftp of|marathon|gran fondo|ironman|70\.3|triathlon|sportive|podium|pb|personal best|lose weight|kg)/i],
+  [
+    "health",
+    /\b(injur|knee|back|hip|ankle|achilles|shoulder|pain|sore|niggle|ill|sick|asthma|sleep|surgery|physio|doctor|heart|blood)/i,
+  ],
+  [
+    "gear",
+    /\b(bike|trainer|zwift|wahoo|garmin|watch|power ?meter|pedals?|shoes|treadmill|wheel|turbo|kickr|tacx|edge|forerunner|fenix)/i,
+  ],
+  [
+    "goals",
+    /\b(race|event|goal|target|ftp of|marathon|gran fondo|ironman|70\.3|triathlon|sportive|podium|pb|personal best|lose weight|kg)/i,
+  ],
   ["likes", /\b(love|like|hate|enjoy|prefer|boring|fun|favou?rite|can'?t stand|dislike)/i],
   ["life", /\b(work|job|shift|kids?|child|family|wife|husband|partner|travel|trip|holiday|vacation|exam|baby|office)/i],
 ];
@@ -94,17 +110,38 @@ export function planFacts(plan: any, athlete: any): { branch: BranchId; text: st
   const out: { branch: BranchId; text: string }[] = [];
   const g = plan?.goal;
   if (g) {
-    const when = g.date ? new Date(g.date + "T12:00:00Z").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }) : "";
-    const what = g.type === "event" ? `${g.name || "Event"} on ${when}` : goalLabel(g).replace(/^./, (c: string) => c.toUpperCase());
+    const when = g.date
+      ? new Date(g.date + "T12:00:00Z").toLocaleDateString("en-GB", {
+          weekday: "short",
+          day: "numeric",
+          month: "short",
+          year: "numeric",
+          timeZone: "UTC",
+        })
+      : "";
+    const what =
+      g.type === "event"
+        ? `${g.name || "Event"} on ${when}`
+        : goalLabel(g).replace(/^./, (c: string) => c.toUpperCase());
     out.push({ branch: "goals", text: `${g.sport === "run" ? "Running" : "Cycling"} plan: ${what}` });
   }
   const strength = (plan?.strength || []).map((d: number) => WD[d - 1]).filter(Boolean);
-  const app = (plan?.gymAuto?.days || []).filter((d: number) => (plan.strength || []).includes(d)).map((d: number) => WD[d - 1]), coach = strength.filter((d: string) => !app.includes(d));
-  if (coach.length) out.push({ branch: "training", text: `Strength on ${coach.join(" and ")} (set by your own coach)` });
+  const app = (plan?.gymAuto?.days || [])
+      .filter((d: number) => (plan.strength || []).includes(d))
+      .map((d: number) => WD[d - 1]),
+    coach = strength.filter((d: string) => !app.includes(d));
+  if (coach.length)
+    out.push({ branch: "training", text: `Strength on ${coach.join(" and ")} (set by your own coach)` });
   if (app.length) out.push({ branch: "training", text: `Strength on ${app.join(" and ")} (planned by Watts Next)` });
-  const days = Object.entries(plan?.days || {}).filter(([, m]: any) => m >= 30).map(([d]) => WD[Number(d) - 1]);
+  const days = Object.entries(plan?.days || {})
+    .filter(([, m]: any) => m >= 30)
+    .map(([d]) => WD[Number(d) - 1]);
   const total = Object.values(plan?.days || {}).reduce((a: number, m: any) => a + (m >= 30 ? m : 0), 0);
-  if (days.length) out.push({ branch: "training", text: `${plan?.goal?.sport === "run" ? "Runs" : "Rides"} on ${days.join(", ")}, about ${Math.round(total / 60)} h a week` });
+  if (days.length)
+    out.push({
+      branch: "training",
+      text: `${plan?.goal?.sport === "run" ? "Runs" : "Rides"} on ${days.join(", ")}, about ${Math.round(total / 60)} h a week`,
+    });
   if (athlete?.ftp) out.push({ branch: "training", text: `FTP ${athlete.ftp} W` });
   const pace = athlete?.runPace || athlete?.myPace;
   if (pace) out.push({ branch: "training", text: `Threshold pace ${fmtPace(paceAt(100, pace))}/km` });
