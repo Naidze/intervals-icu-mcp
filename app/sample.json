@@ -7,7 +7,7 @@
   "check": false,
   "notesByMoment": {
    "morning": {
-    "text": "Sweet spot 4×10 today with readiness at 85: you're fresh enough for quality work. Start the first effort a touch under target and build into it; if the last rep fades by more than 5%, call it there.",
+    "text": "Sweet spot 4×10 today with readiness at 81: you're fresh enough for quality work. Start the first effort a touch under target and build into it; if the last rep fades by more than 5%, call it there.",
     "stale": false
    },
    "before": {
@@ -20,8 +20,8 @@
    "title": "Ready to train",
    "text": "Go ahead with today's plan.",
    "credit": "Based in part on data from Garmin",
-   "score": 85,
-   "tier": 5,
+   "score": 81,
+   "tier": 4,
    "stats": [
     {
      "id": "sleep",
@@ -30,9 +30,9 @@
      "unit": "",
      "tone": "good",
      "stages": [
-      87,
-      271,
-      113,
+      90,
+      283,
+      117,
       10
      ],
      "open": "/readiness#sleep"
@@ -247,14 +247,14 @@
     {
      "id": "slept",
      "name": "Slept",
-     "value": "7h 51m",
+     "value": "8h 10m",
      "unit": "",
      "tone": "good",
      "line": [
       [
        [
         0.538,
-        0.082
+        0.041
        ],
        [
         0.615,
@@ -262,7 +262,7 @@
        ],
        [
         0.692,
-        0.095
+        0.048
        ],
        [
         0.769,
@@ -270,15 +270,15 @@
        ],
        [
         0.846,
-        0.277
+        0.735
        ],
        [
         0.923,
-        0.235
+        0.713
        ],
        [
         1,
-        0.37
+        0.603
        ]
       ]
      ],
@@ -356,7 +356,12 @@
     }
    ],
    "notes": [],
-   "reasons": [],
+   "reasons": [
+    {
+     "text": "recent sleep debt",
+     "good": false
+    }
+   ],
    "updated": "07:30",
    "checkin": {
     "feel": null,
@@ -518,7 +523,7 @@
    "text": "1 h 14 · 40 min at 225 W. You're ready for it.",
    "stats": [
     {
-     "value": "85",
+     "value": "81",
      "name": "Ready",
      "tone": "go"
     },
@@ -549,7 +554,7 @@
    }
   ],
   "note": {
-   "text": "Sweet spot 4×10 today with readiness at 85: you're fresh enough for quality work. Start the first effort a touch under target and build into it; if the last rep fades by more than 5%, call it there.",
+   "text": "Sweet spot 4×10 today with readiness at 81: you're fresh enough for quality work. Start the first effort a touch under target and build into it; if the last rep fades by more than 5%, call it there.",
    "stale": false
   },
   "others": [
@@ -990,7 +995,7 @@
    "title": "Ready to train",
    "text": "Go ahead with today's plan.",
    "credit": "Based in part on data from Garmin",
-   "score": 83,
+   "score": 80,
    "tier": 4,
    "stats": [
     {
@@ -1000,9 +1005,9 @@
      "unit": "",
      "tone": "good",
      "stages": [
-      87,
-      271,
-      113,
+      90,
+      283,
+      117,
       10
      ],
      "open": "/readiness#sleep"
@@ -1217,14 +1222,14 @@
     {
      "id": "slept",
      "name": "Slept",
-     "value": "7h 51m",
+     "value": "8h 10m",
      "unit": "",
      "tone": "good",
      "line": [
       [
        [
         0.538,
-        0.082
+        0.041
        ],
        [
         0.615,
@@ -1232,7 +1237,7 @@
        ],
        [
         0.692,
-        0.095
+        0.048
        ],
        [
         0.769,
@@ -1240,15 +1245,15 @@
        ],
        [
         0.846,
-        0.277
+        0.735
        ],
        [
         0.923,
-        0.235
+        0.713
        ],
        [
         1,
-        0.37
+        0.603
        ]
       ]
      ],
@@ -1326,7 +1331,12 @@
     }
    ],
    "notes": [],
-   "reasons": [],
+   "reasons": [
+    {
+     "text": "recent sleep debt",
+     "good": false
+    }
+   ],
    "updated": "19:30",
    "checkin": {
     "feel": null,
@@ -2933,7 +2943,7 @@
    "text": "1 h 14 · 40 min at 225 W.",
    "stats": [
     {
-     "value": "83",
+     "value": "80",
      "name": "Ready",
      "tone": "go"
     },

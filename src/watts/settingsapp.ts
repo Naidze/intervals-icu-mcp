@@ -3,7 +3,7 @@
 //
 // Left on the website: the look of the 3D athlete, and what only the owner sees.
 
-import { clockDuration, SLEEP_NOTE, SLEEP_ERROR } from "./sleep-debt.js";
+import { SLEEP_NOTE, SLEEP_ERROR, targetOptions as sleepOptions } from "./sleep-debt.js";
 import { appleValue, loadApple } from "./apple.js";
 import type { BarTabs, Field, Send, Setting, SettingsData } from "./apptypes.js";
 import { canEndSessions } from "./auth.js";
@@ -243,7 +243,7 @@ export async function settingsData(ctx: any, sid: string | null, q: URLSearchPar
         title: "Training",
         rows: [
           ...row("ftp", () => ftp(athlete)), ...row("ridetargets", () => rideTargets(athlete)), ...row("hrzones", () => hrZones(athlete, before)), ...row("pace", () => pace(athlete)), ...row("targets", () => targets(athlete)),
-          ...row("sleepTarget", () => [{ kind: "form", fields: [{ name: "target", label: "Hours and minutes", kind: "text", hint: "7:50", value: athlete.sleepTarget ? clockDuration(athlete.sleepTarget) : "auto" }], note: SLEEP_NOTE, button: "Save", send: { do: "sleepTarget" } }]),
+          ...row("sleepTarget", () => [{ kind: "pick", label: "Sleep you need", options: sleepOptions(athlete.sleepTarget).map((o) => ({ name: o.name, on: o.on, send: { do: "sleepTarget", target: o.value } })) }, note(SLEEP_NOTE)]),
           ...row("wear", () => wear(athlete.wears || (owner?.garminLink ? "night" : null))), ...row("source", () => source(sourceOf(plan))),
         ],
       },
