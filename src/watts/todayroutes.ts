@@ -1,4 +1,3 @@
-import { review } from "./readiness-review.js";
 // Today and the pages about how the rider is doing: the check-in, readiness, lessons, first steps and the coach.
 // Null: not one of these pages.
 
@@ -240,12 +239,11 @@ export async function todayRoutes({ request, env, base, path, exec, url, method,
   // day's first visit says the data is on its way. Without waitUntil (tests, the demo) it reads Garmin first.
   if (path === "/readiness" && method === "GET") {
     let [plan, snap, icu] = await Promise.all([loadPlan(env), usesGarmin(owner) ? getSnapshot(env, today) : null, getIcuSnap(env, today)]);
-    const history = await review(env, ctx.isOwner, plan, today).catch(() => null);
     const due = owner && usesGarmin(owner) && snapDue(plan, snap, today);
     if (exec?.waitUntil) {
       const ready = owner && readyCheckDue(plan, today, owner);
       const icuToo = owner && icuDue(plan, snap, icu, today);
-      const page = readinessPage(ctx, plan, snap, today, { icu, history, loading: ready || due || icuToo });
+      const page = readinessPage(ctx, plan, snap, today, { icu, loading: ready || due || icuToo });
       return ready || due || icuToo ? ridesCheck(page, base, ready, true) : page;
     }
     if (due) snap = (await readSnapshot(env, owner, today)) || snap;
@@ -253,7 +251,7 @@ export async function todayRoutes({ request, env, base, path, exec, url, method,
       await suggestInputs(env, owner, today).catch(() => null);
       icu = await getIcuSnap(env, today);
     }
-    return readinessPage(ctx, plan, snap, today, { icu, history });
+    return readinessPage(ctx, plan, snap, today, { icu });
   }
   return null;
 }

@@ -2346,14 +2346,12 @@ let p1 = JSON.parse(store.get("watts:plan"));
 assert(!allSessions(p1).some((s) => s.date === tday && s.status === "skipped" && s.adapted === "rest-day") || html.includes("is off today so you can recover"), "Today shows the day off");
 assert(p1.adaptedOn === tday && p1.readiness.band === "rest" && html.includes("Recover today") && html.includes("HRV 44 ms"), "opening Today runs the daily update and shows readiness with reasons");
 assert(p1.readiness.shadow?.version === 2 && p1.readiness.shadow.confidence === "low", "incomplete recovery data gets a separate low-confidence shadow score");
-assert(JSON.parse(store.get("watts:comparison:" + tday)).shadow.score === p1.readiness.shadow.score, "the first pre-activity pair is kept separately");
+assert(!store.has("watts:comparison:" + tday), "no second record of the score is kept");
 {
   assert(p1.readiness.model==="v2" && p1.readiness.score===p1.readiness.shadow.score, "limited data keeps the same readiness calculation");
   assert((await post("/watts-next/settings/model",{model:"v1"})).status === 404 && !(await (await req("/watts-next/settings")).text()).includes('id="model"'),"no model switch in owner settings");
-  const watch = await post("/watts-next/settings/watch", {day:tday,score:"43"});
-  const comparisonPage = await (await req("/watts-next/readiness")).text();
-  assert(watch.status === 303 && comparisonPage.includes("Garmin 43") && comparisonPage.includes("How readiness is calculated") && comparisonPage.includes("Weighted average") && comparisonPage.includes("28 days"), "owner sees the V2 breakdown, manual watch score and morning trends");
-  await post("/watts-next/settings/watch", {day:tday,score:""});
+  const readyHtml = await (await req("/watts-next/readiness")).text();
+  assert(!/How readiness is calculated|Morning comparisons/.test(readyHtml) && !(await (await req("/watts-next/settings")).text()).includes("Garmin comparison"), "the owner sees one readiness score, nothing to compare it with");
 }
 const todays1 = allSessions(p1).find((s) => s.date === tday);
 // A rest-band day takes today's ride off (a rest day); otherwise it is eased to an easy one.
@@ -3612,7 +3610,6 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
     const envD = D1.wrap(env), page = async (p) => (await req("/watts-next" + p)).text(), shared = "watts:garmin-off";
     const flip = async (to, who = ownerCookie) => { cookie = who; const x = await post("/watts-next/settings/garminkeys", { to }); cookie = riderCookie; return x; };
     cookie = riderCookie;
-    assert((await post("/watts-next/settings/watch",{day:tday,score:"43"})).status === 403 && !(await page("/readiness")).includes("Morning comparisons"), "riders cannot read or write owner comparisons");
     assert((await post("/watts-next/settings/model", {model:"v2"})).headers.get("location") === "/watts-next/settings" && !(await page("/settings")).includes('id="model"'), "riders cannot see or change the readiness model");
     await flip("off", riderCookie);
     assert(!store.has(shared) && !(await page("/settings")).includes('id="garminkeys"'), "a rider can't use the owner's Garmin switch");
@@ -6244,7 +6241,7 @@ const testEnv = env;
       MOCKW = now;
       await rider.USERS.put("watts:plan", JSON.stringify({ ...planNow(), readiness: null }));
       await runDaily(rider, { cred: "k" }, T, { force: true });
-      assert(JSON.parse(await rider.USERS.get("watts:plan")).readiness.slept && !(await rider.USERS.get("watts:comparison:" + T)), "a rider's readiness isn't kept for the owner's comparison");
+      assert(JSON.parse(await rider.USERS.get("watts:plan")).readiness.slept, "a night that came in is marked as slept");
       await rider.USERS.delete("watts:plan");
       store.set("watts:plan", waited);
       MOCKW = [{ id: T, restingHR: 50, hrv: 60, sleepSecs: 27000 }];

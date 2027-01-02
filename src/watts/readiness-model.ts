@@ -49,3 +49,8 @@ export function verdict(v2: ReturnType<typeof readinessV2>) {
   const band = score >= 65 ? "go" : score >= 45 ? "ease" : "rest";
   return { score, band, reasons, model: "v2" };
 }
+
+// Descriptive bands only. The existing rest/ease/go decisions still change at 45 and 65.
+export function readinessLevel(n: number) {
+  return n < 25 ? "Very low" : n < 45 ? "Low" : n < 55 ? "Fair" : n < 65 ? "Moderate" : n < 85 ? "High" : "Very high";
+}

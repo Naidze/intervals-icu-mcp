@@ -1,4 +1,4 @@
-import { breakdown, readinessLevel, type Review } from "./readiness-review.js";
+import { readinessLevel } from "./readiness-model.js";
 import { sleepAdvice } from "./sleep-debt.js";
 // Readiness from Garmin: the compact stats on Today (ReadyMini) and the Readiness page (/readiness):
 // Body Battery as the big graph, then a row per metric that opens its chart. Drawn from the day's Garmin snapshot
@@ -681,28 +681,9 @@ export const USE_GARMIN = { title: "Use a Garmin?", sub: "Connect it to add Body
 export const offersGarmin = (env: Env, owner: any, athlete: any) => !usesGarmin(owner) && garminOffered(env, owner) && !noNights(athlete);
 export const waitWords = (key: boolean) => ({ text: `Getting today's data from ${key ? "Garmin" : "Intervals.icu"}…`, none: `${key ? "Garmin and Intervals.icu have" : "Intervals.icu has"} no data for today yet, or didn't answer. Try again in a minute.` });
 
-function ComparisonView({history}: {history:Review}) {
-  if (!history) return null;
-  return <Fold name="Morning comparisons" hint={history.outcomes.length+" days"}>
-    {history.notes.map(text=><p class="note">{text}</p>)}
-    {history.charts.map(c=><>
-      <Chart label={"Morning readiness · "+c.name} pts={c.hover.map(p=>({...p,t:dShort(p.t)}))}
-        head={c.name+" · 0–100"} x={<Ends from={c.from} to={c.to}/>}>
-        <path d={`M0 50H${W}`} stroke="var(--line)" stroke-dasharray="3 3" />
-        {c.lines.map(l=>l.pieces.map(piece=><g stroke={`var(--${l.paint})`} fill="none">
-          <polyline points={piece.map(([x,y])=>`${x*W},${100-100*y}`).join(" ")} stroke-width="2" vector-effect="non-scaling-stroke" />
-          {piece.map(([x,y])=><path d={`M${x*W},${100-100*y}h0`} stroke-width="5" stroke-linecap="round" vector-effect="non-scaling-stroke"/>)}
-        </g>))}
-      </Chart>
-      <p class="note">Average {c.lines.map(l=><span><b style={`color:var(--${l.paint})`}> ● </b>{l.name} {l.mean} ({l.count}) </span>)}</p>
-    </>)}
-    {history.outcomes.map(o=><p class="note"><b>{dShort(o.date)}</b><br/>{o.text}</p>)}
-  </Fold>;
-}
 // The Readiness page.
-export function readinessPage({ base, athlete, env, owner }: { base: string; athlete: any; env: Env; owner?: any }, plan: any, snap: any, today: string, { icu = null, loading = false, history = null }: any = {}) {
+export function readinessPage({ base, athlete, env, owner }: { base: string; athlete: any; env: Env; owner?: any }, plan: any, snap: any, today: string, { icu = null, loading = false }: any = {}) {
   const key = usesGarmin(owner), { r, line, title, asks, lead, reasons, bb } = readyTop({ athlete }, plan, snap, today, icu);
-  const detail = !asks && breakdown(r);
   return wattsPage(
     base,
     "Readiness",
@@ -718,8 +699,6 @@ export function readinessPage({ base, athlete, env, owner }: { base: string; ath
           ))}
         </ul>
       ) : null}
-      {detail ? <Fold name={detail.name} hint={detail.hint}>{detail.notes.map(text=><p class="note">{text}</p>)}</Fold> : null}
-      <ComparisonView history={history}/>
       {r && plan ? <NightRow r={r} base={base} back="readiness" /> : null}
       {bb ? (
         <>
