@@ -252,7 +252,7 @@ export function homeWithPlan(
   plan: any,
   today: string,
 ) {
-  const t = todayRules({ thr, athlete, gsnap }, plan, today),
+  const t = todayRules({ thr, athlete, gsnap, trace }, plan, today),
     { U, s, w, run, noun, done, waiting, r, snap, ask, week, todays, noBody, date } = t;
   const q = (k: string) => url.searchParams.get(k);
   const aiF = AI_FLASH[q("ai")];
@@ -511,7 +511,7 @@ export function homeWithPlan(
   }
 
   // ----- a workout day: Morning, Before, After -----
-  const u = U(w),
+  const u = t.u,
     words = t.workout!,
     { fresh, eased, longer, skipTest } = words.offers;
   const moment = momentOf(

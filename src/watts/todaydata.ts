@@ -88,7 +88,7 @@ export function todayData(
   plan: any,
   today: string,
 ): TodayData {
-  const t = todayRules({ thr, ftp, athlete, gsnap }, plan, today),
+  const t = todayRules({ thr, ftp, athlete, gsnap, trace }, plan, today),
     { s, w, run, done, waiting, r, snap, ask, week, noBody } = t,
     c = r?.checkin;
 
@@ -135,7 +135,7 @@ export function todayData(
     .filter((x) => !!x)
     .map(({ bold: _, ...offer }: TodayOffer): Offer => offer);
   const workout: TodayData["workout"] = words && {
-    ...workoutData({ athlete, thr, trace, debrief }, plan, s, w, t.U(w), words.doneLine, eased?.text || ""),
+    ...workoutData({ athlete, thr, trace, debrief }, plan, s, w, t.u, words.doneLine, eased?.text || ""),
     line: words.role,
     ...(snap && r && !ask ? { credit: GARMIN_READY } : {}),
     text: words.text,

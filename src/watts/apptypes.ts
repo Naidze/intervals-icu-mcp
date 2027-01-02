@@ -97,7 +97,15 @@ export interface DebriefLines {
     target: string;
     hint: string;
     mark: number;
-    rows: { name: string; bar: number; tone: Tone; power: string; more: string }[];
+    /** set: on the first rep of each set, its name and averages. */
+    rows: {
+      name: string;
+      bar: number;
+      tone: Tone;
+      power: string;
+      more: string;
+      set?: { name: string; power: string; more: string };
+    }[];
   } | null;
   last: { title: string; text: string; rows: { name: string; value: string; better: boolean }[] } | null;
   tip: string;

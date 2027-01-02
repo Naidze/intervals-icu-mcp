@@ -16,7 +16,7 @@ import { rideByOn, thrOn } from "./place.js";
 import { goalName } from "./plan.js";
 import { allSessions, weekOf } from "./planweeks.js";
 import { focusNote, roleSport } from "./roles.js";
-import { fmtPace, paceAt, unitsOf } from "./sport.js";
+import { fmtPace, paceAt, thrFor, unitsOf } from "./sport.js";
 import { asksFirst } from "./wear.js";
 import { workoutById } from "./workouts.js";
 
@@ -293,14 +293,16 @@ function workoutWords(plan: any, s: any, w: any, u: any, r: any, ask: boolean, a
   };
 }
 
-/** Today for a rider with a plan. gsnap: Garmin's numbers, when it sent any. */
-export function todayRules({ thr, ftp, athlete, gsnap = null }: any, plan: any, today: string) {
-  const U = unitsOf(thrOn(thr ?? ftp, plan, today)),
+/** Today for a rider with a plan. gsnap: Garmin's numbers, when it sent any. trace: the ride that was done, whose FTP its numbers keep. */
+export function todayRules({ thr, ftp, athlete, gsnap = null, trace = null }: any, plan: any, today: string) {
+  const own = thrOn(thr ?? ftp, plan, today),
+    U = unitsOf(own),
     week = weekOf(plan, today),
     todays = allSessions(plan).filter((x) => x.date === today);
   // The day's workout, unless it was taken off. (A plan never puts two on a day; a second one gets a row.)
   const s: any = todays.find((x) => x.status !== "skipped"),
-    w: any = s ? workoutById(s.workoutId) : null;
+    w: any = s ? workoutById(s.workoutId) : null,
+    u = w && unitsOf(thrFor(own, s, trace))(w);
   const run = w ? w.sport === "run" : isRunGoal(plan.goal),
     noun: "run" | "ride" = run ? "run" : "ride";
   const waiting = waitingForSleep(plan, today),
@@ -324,6 +326,7 @@ export function todayRules({ thr, ftp, athlete, gsnap = null }: any, plan: any, 
   const o = s ? null : dayOff(plan, today);
   return {
     U,
+    u,
     week,
     todays,
     s,
@@ -354,7 +357,7 @@ export function todayRules({ thr, ftp, athlete, gsnap = null }: any, plan: any, 
     /** Said about the finished workout, after the coach's note. */
     completion: done ? focusNote(plan, s) : "",
     workout: s
-      ? { ...workoutWords(plan, s, w, U(w), r, ask, athlete, today), offers: workoutOffers(plan, todays, s, today) }
+      ? { ...workoutWords(plan, s, w, u, r, ask, athlete, today), offers: workoutOffers(plan, todays, s, today) }
       : null,
     off: o && { ...o, offers: dayOffOffers(plan, today, o) },
     goal: {

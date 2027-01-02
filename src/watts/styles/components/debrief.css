@@ -144,6 +144,12 @@ svg .gpint {
 .dbreps li + li {
   margin-top: 8px;
 }
+.dbreps li.dbset {
+  grid-template-columns: 1fr 52px 62px;
+}
+.dbreps li + li.dbset {
+  margin-top: 18px;
+}
 .dbreps span,
 .dbreps em {
   color: var(--muted);

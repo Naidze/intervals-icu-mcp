@@ -85,7 +85,7 @@ export function dayPage(
   date: string,
   today: string,
 ) {
-  const d = dayRules(own, plan, date, today),
+  const d = dayRules({ thr: own, trace }, plan, date, today),
     { thr, s, editable, rows, workout: x } = d;
   const msg = url.searchParams.get("msg");
   const err = url.searchParams.get("err");
@@ -227,7 +227,7 @@ export function dayPage(
         <Debrief base={base} date={date} data={debrief} short />
         {reps ? (
           <Fold name="Rep by rep" hint={`${reps} reps, target ${debrief.d.reps[0].target} W`}>
-            <Reps d={debrief.d} />
+            <Reps data={debrief} />
           </Fold>
         ) : null}
         <ZonesFold z={a?.zones} tops={thr?.hrTops?.[noun]} trace={trace} />

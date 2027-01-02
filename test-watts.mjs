@@ -81,6 +81,7 @@ import {
   debriefFromTrace,
   debriefLine,
   debriefOf,
+  setSizes,
   earlierLike,
   likeness,
   pastRides,
@@ -100,7 +101,7 @@ import { cardText, yearCards } from "./src/watts/yearcards.js";
 import { yearType } from "./src/watts/yeartype.js";
 import { YEAR_JS } from "./src/watts/yearstory.js";
 import { powerBests } from "./src/watts/powerbests.js";
-import { loadDebrief } from "./src/watts/debriefcard.js";
+import { debriefLines, loadDebrief } from "./src/watts/debriefcard.js";
 import { shareBars, shareCard, sharePage } from "./src/watts/share.js";
 import { putQuiet, getQuiet, resetQuiet } from "./src/watts/kvquiet.js";
 import { loadPlan, savePlan } from "./src/watts/sync.js";
@@ -14605,6 +14606,76 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
     "2026-12-15",
     "2026-12-22",
   ).text();
+  // Every library ride done as planned, or a few % under it, has all its reps (as planned: full marks for its steps), over-unders
+  // and surges without a rest between them too.
+  {
+    const short = [];
+    for (const w of WORKOUTS.filter((x) => x.sport !== "run" && x.id !== "test-ramp"))
+      for (const k of [0.96, 1]) {
+        const ride = flatten(w.steps).flatMap((s) => {
+          const pct = s.p ?? (s.from + s.to) / 2;
+          return new Array(Math.round(s.d)).fill(pct * 2.5 * (pct >= 80 ? k : 1));
+        });
+        const d = debriefOf(w.steps, ride, null, 250);
+        if (d?.kind === "reps" && d.reps.length !== d.n) short.push(`${w.name} at ${k}: ${d.reps.length} of ${d.n}`);
+        if (k === 1 && matchSteps(w.steps, ride, 250).some((m) => m.work && m.score < 0.9))
+          short.push(`${w.name} at ${k}: a step`);
+      }
+    assert(!short.length, "debrief: a ride done as planned has every rep: " + short.join(", "));
+  }
+  // Ridden at FTP 221, FTP 226 since: the graph, steps and reps all name the watts of that day, and every rep has its row.
+  {
+    const { homeWithPlan } = await import("./src/watts/todaypage.js"),
+      { dayData } = await import("./src/watts/daydata.js");
+    const w = WORKOUTS.find((x) => x.name === "Anaerobic 10×30s"),
+      watts = flatten(w.steps).flatMap((s) => new Array(s.d).fill(((s.p ?? (s.from + s.to) / 2) * 221) / 100)),
+      d = debriefOf(w.steps, watts, null, 221),
+      date = "2026-12-15",
+      s = { date, workoutId: w.id, status: "done", actual: { time: 3060, load: 52, score: 9, ride: { ftp: 221 } } },
+      p = {
+        start: "2026-12-14",
+        goal: { type: "fitness", date: "2027-03-01" },
+        weeks: [{ n: 1, start: "2026-12-14", phase: "base", sessions: [s] }],
+      },
+      c = {
+        base: "/w",
+        ftp: 226,
+        thr: { ftp: 226 },
+        url: new URL("https://x/w/"),
+        trace: { step: 30, ftp: 221, w: traceOf(watts), h: [] },
+        debrief: { d, cmp: null },
+      };
+    const app = dayData(c, p, date, "2026-12-22").workout,
+      pages = [
+        await dayPage(c, p, date, "2026-12-22").text(),
+        await (await homeWithPlan(c, p, date)).text(),
+        JSON.stringify(app),
+      ];
+    assert(
+      d.reps[0].target === 332 && pages.every((x) => x.includes("332 W") && !x.includes("339 W")),
+      "debrief: a done ride keeps the watts of its own FTP after the FTP changed",
+    );
+    assert(
+      app.done.debrief.reps.rows.map((r) => r.name).join() === "1,2,3,4,5,6,7,8,9,10" &&
+        (pages[0].match(/<ol class="dbreps">[^]*?<\/ol>/)[0].match(/<li>/g) || []).length === 10,
+      "debrief: rep by rep has a row for every rep",
+    );
+    const sets = WORKOUTS.find((x) => x.name === "20/10s 3×8"),
+      ride = flatten(sets.steps).flatMap((s) => new Array(s.d).fill(((s.p ?? (s.from + s.to) / 2) * 221) / 100)),
+      threes = { weeks: [{ sessions: [{ ...s, workoutId: sets.id }] }] },
+      data = await loadDebrief({ USERS: kv }, threes, date, { d: debriefOf(sets.steps, ride, null, 221) });
+    assert(
+      debriefLines(data, date)
+        .reps.rows.flatMap((r) => (r.set ? [r.set.name + " " + r.name] : []))
+        .join() === "Set 1 1,Set 2 9,Set 3 17" && setSizes(w.steps, d.reps).length === 0,
+      "debrief: 3×8 is split into its sets, one set isn't",
+    );
+    s.status = "planned";
+    assert(
+      JSON.stringify(dayData(c, p, date, date).workout).includes("339 W"),
+      "debrief: a ride still to do uses today's FTP",
+    );
+  }
   assert(
     (html.match(/<div class="hpins"[^]*?<\/div>/)?.[0].match(/<i /g) || []).length === df.moments.length &&
       /Rep by rep/.test(html) &&

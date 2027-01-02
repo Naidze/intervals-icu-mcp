@@ -267,6 +267,11 @@ export const asUnits = (u: any, sport = "ride") => (u && typeof u === "object" &
 export const isRideActivity = (a: any) => /Ride/.test(a?.type || "");
 export const isRunActivity = (a: any) => /Run/.test(a?.type || "");
 export const activityIs = (sport: string) => (sport === "run" ? isRunActivity : isRideActivity);
+/** The rider's numbers for a session: a done ride keeps the FTP it was ridden with, as its score and debrief do. */
+export const thrFor = (thr: any, s: any, trace: any = null) => {
+  const ftp = s?.status === "done" && (s.actual?.ride?.ftp || trace?.ftp);
+  return ftp ? { ...(thr && typeof thr === "object" ? thr : {}), ftp } : thr;
+};
 // unitsOf(thr)(w): the units for a workout's sport.
 // The ramp test without an FTP shows the watts it is sent with (workouts.ts RAMP_FTP).
 export const unitsOf = (thr: any) => (w: any) => {

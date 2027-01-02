@@ -348,6 +348,16 @@ function steadyDebrief(segs: any[], power: number[], hr: number[] | null, ftp: n
   };
 }
 
+/** How many reps each set of the workout has (3×8: [8, 8, 8]), a new set after a clearly longer break; [] for one set. */
+export function setSizes(planned: Step[] | undefined, reps: Rep[]): number[] {
+  const segs = flatten(planned || []).filter((s: any) => s.d > 0);
+  const breaks = reps.slice(1).map((r, i) => Math.max(0, ...segs.slice(reps[i].seg + 1, r.seg).map((s: any) => s.d)));
+  const usual = Math.min(...breaks);
+  const sets = [1];
+  for (const b of breaks) b > usual * 1.5 ? sets.push(1) : sets[sets.length - 1]++;
+  return sets.length > 1 ? sets : [];
+}
+
 // Pins are numbered from left to right on the graph.
 const inOrder = (m: Moment[]) =>
   m
