@@ -18,7 +18,8 @@ import { activityIs, sportOf } from "./sport.js";
 import { dropNight, nightChoice, nightIgnored } from "./night.js";
 import { adaptToday, applyLifts, applyRpe, applyRuns, greatRestore, isCommute, logChanges, markCompletion, readiness, sessionsOn, strainOf } from "./adapt.js";
 import { AIFailed, hasCoachAI } from "./ai.js";
-import { dailyNote, noteMisreads, plainNote } from "./coachnote.js";
+import { notePhase, type Phase } from "./aicontext.js";
+import { beforeNote, dailyNote, noteMisreads, plainNote } from "./coachnote.js";
 import { withTimeout } from "./timeout.js";
 import { aiAdapt, windowProblems } from "./aidaily.js";
 import { loadPlan, savePlan, syncPlan } from "./sync.js";
@@ -367,15 +368,6 @@ export function noteSig(plan: Plan, today: Day) {
 }
 export const noteStale = (plan: Plan, today: Day) => !!(plan?.note && plan.note.date === today && plan.note.sig != null && plan.note.sig !== noteSig(plan, today));
 // plain: written from the plan because no AI answered; the AI is asked again on a later visit (PLAIN_RETRY_MS).
-type Phase = "morning" | "before" | "after";
-
-function notePhase(plan: Plan, today: Day): Phase {
-  const session = allSessions(plan).find(s => s.date === today && s.status !== "skipped");
-  if (session?.status === "done") return "after";
-  const c = plan.readiness?.date === today && plan.readiness.checkin;
-  return c?.feel || c?.sick ? "before" : "morning";
-}
-
 // Store only the text for each phase, never a chain of previous notes.
 export function noteFor(plan: Plan, today: Day, text: string, plain = false) {
   const phase = notePhase(plan, today);
@@ -402,9 +394,16 @@ export function phaseNotes(plan: Plan, today: Day, completion = "") {
     const text = n.phases?.[key] ?? (key === phase ? n.text : undefined);
     if (text) notes[key] = { text: [plainDates(text, today), key === "after" && completion].filter(Boolean).join(" "), stale: false };
   }
-  if (noteStale(plan, today)) notes[notePhase(plan, today)] = { text: "Coach is reviewing your updated plan…", stale: true };
-  // Until Before has a note of its own (the plan didn't change after the check-in), it shows the morning's.
-  if (!notes.before && notes.morning) notes.before = notes.morning;
+  const stale = { text: "Coach is reviewing your updated plan…", stale: true }, now = notePhase(plan, today);
+  if (noteStale(plan, today)) {
+    notes[now] = stale;
+    if (now === "morning") notes.before = stale; // Today opens on Before from noon, checked in or not
+  }
+  // Until Before has a note of its own, it says what the workout does and how to do it, not the morning's words again.
+  if (!notes.before && notes.morning) {
+    const text = beforeNote(workoutById(allSessions(plan).find((s) => s.date === today && s.status !== "skipped")?.workoutId || ""));
+    notes.before = text ? { text, stale: false } : notes.morning;
+  }
   return notes;
 }
 // 20 min after the plain note, then 40, 80 and 160 min after each try that got no answer, then not again that day
@@ -417,8 +416,12 @@ const plainRetryDue = (plan: Plan, today: Day, now = Date.now()) => {
 };
 // No note because no AI could write one (busy, out of its free use) is told on Today and tried again; anything else is a fault.
 const noteFailed = async (env: Env, e: any) => (e instanceof AIFailed ? void console.log("no note today:", e.message) : await report(env, "Writing today's note", e), null);
+// Checked in, and the note before the workout isn't written yet.
+const noteMissing = (plan: Plan, today: Day) =>
+  plan?.note?.date === today && notePhase(plan, today) === "before" && !(plan.note.phases ? plan.note.phases.before : plan.note.text) && allSessions(plan).some((s) => s.date === today && s.status === "planned");
 // Today's note should be written again: the plan changed since, or it's a plain note and the AI may answer now.
-export const noteDue = (plan: Plan, today: Day) => noteStale(plan, today) || plainRetryDue(plan, today);
+const rewriteDue = (plan: Plan, today: Day) => noteStale(plan, today) || plainRetryDue(plan, today);
+export const noteDue = (plan: Plan, today: Day) => rewriteDue(plan, today) || noteMissing(plan, today);
 
 // The plan changed after today's note was written: write it again from the plan as it is now (in the
 // background, after a change in the coach chat, on a day page, or on a Today visit that finds it out of date).
@@ -427,14 +430,14 @@ export async function renewNote(env: Env, today: Day, athlete: any) {
   const plan = await loadPlan(env);
   if (!plan || waitingForSleep(plan, today) || !noteDue(plan, today)) return;
   if (!hasCoachAI(env)) {
-    if (noteStale(plan, today)) {
+    if (noteStale(plan, today) || noteMissing(plan, today)) {
       plan.note = noteFor(plan, today, plainNote(plan, today), true);
       await savePlan(env, plan, { background: true });
     }
     return;
   }
   if (plan.note.renewAt && Date.now() - Date.parse(plan.note.renewAt) < RENEW_MS) return;
-  const stale = noteStale(plan, today);
+  const stale = noteStale(plan, today) || noteMissing(plan, today);
   plan.note.renewAt = new Date().toISOString();
   await savePlan(env, plan, { background: true });
   const text = await dailyNote(env, plan, today, athlete, { timeoutMs: 20000 }).catch((e) => noteFailed(env, e));
@@ -474,7 +477,8 @@ export async function runDaily(env: Env, owner: any, today: string, { force = fa
     await savePlan(env, plan, { background: true });
     return checkRides(env, owner, today, plan, athlete?.ftp);
   }
-  if (waitingForSleep(plan, today)) fresh = true;
+  // Also when last night comes in after a check-in: the note went by a readiness without it.
+  if (waitingForSleep(plan, today) || (record.slept && plan.sleptRun !== today)) fresh = true;
   // AI retries after a failed review today carry over (see aiRetryDue).
   const prev = plan.readiness?.date === today ? plan.readiness : null;
   plan.readiness = { ...record, ...(prev?.aiTries ? { aiTries: prev.aiTries } : {}) };
@@ -514,7 +518,7 @@ export async function runDaily(env: Env, owner: any, today: string, { force = fa
   if (record.slept) plan.sleptRun = today;
   if (ai?.note && !noteMisreads(plan, today, ai.note)) plan.note = noteFor(plan, today, ai.note);
   // The AI's note for the day: once a day, and again when the plan changed (or the note predates NOTE_V).
-  else if (hasCoachAI(env) && (fresh || plan.note?.date !== today || plan.note?.v !== NOTE_V || changes.length || noteDue(plan, today))) {
+  else if (hasCoachAI(env) && (fresh || plan.note?.date !== today || plan.note?.v !== NOTE_V || changes.length || rewriteDue(plan, today))) {
     const noteTime = end ? Math.min(10000, left() - 3000) : 0;
     const text = !end || noteTime >= 2000 ? await dailyNote(env, plan, today, athlete, { timeoutMs: noteTime }).catch((e) => noteFailed(env, e)) : null;
     if (text) plan.note = noteFor(plan, today, text);

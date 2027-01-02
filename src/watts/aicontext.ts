@@ -16,6 +16,7 @@ import { rideHrZones } from "./owner.js";
 import { CATEGORIES, exportBy, RUN_CATEGORIES, toIntervalsText, workoutById } from "./workouts.js";
 import { fmtPace, paceAt } from "./sport.js";
 import { gymLines } from "./gymcoach.js";
+import { fuelFor } from "./fuel.js";
 import { nightText } from "./night.js";
 import { brainLine } from "./brain.js";
 import type { Day, Plan, Week } from "../types.js";
@@ -47,6 +48,22 @@ const LIFT_HOW = "Only these numbers are known, not the exercises, sets or weigh
 
 // What today's session from the app is for, in the library's own words (a physio's or an own one has none).
 const gymAbout = (plan: Plan, today: Day) => gymOn(plan, today).filter((x) => !x.s.own && !x.e.done).map((x) => ` What "${x.s.n}" is: ${x.s.about}`).join("");
+// Which of Today's three notes is being written: the morning's, the one before the workout (after the check-in), or the recap.
+export type Phase = "morning" | "before" | "after";
+export function notePhase(plan: Plan, today: Day): Phase {
+  const session = allSessions(plan).find((s) => s.date === today && s.status !== "skipped");
+  if (session?.status === "done") return "after";
+  const c = plan.readiness?.date === today && plan.readiness.checkin;
+  return c?.feel || c?.sick ? "before" : "morning";
+}
+// Without it the AI wrote the same words for the morning and for the ride.
+export function momentLine(plan: Plan, today: Day) {
+  const s = allSessions(plan).find((x) => x.date === today && x.status === "planned"), w = s && workoutById(s.workoutId);
+  if (!w) return "";
+  if (notePhase(plan, today) === "morning") return "\nNOTE MOMENT: early in the day. The note is about how today looks: how ready the rider is, and why this session fits today or was changed. How to do it, and what to eat and drink, comes in a later note.";
+  const old = plan.note?.date === today ? plan.note.phases?.morning : "", fuel = fuelFor(w);
+  return `\nNOTE MOMENT: after the check-in, getting ready for the session. If it was just changed, say why first. Then how to do it: pacing and what to focus on${fuel ? `, and a few words on fuelling that agree with this (for the session planned now): "${[fuel.before, fuel.text].filter(Boolean).join(" ")}"` : ""}.${old ? ` The rider has already read this morning's note, so say something new: "${old}"` : ""}`;
+}
 export function todayLine(plan: Plan, today: Day) {
   return todayText(plan, today) + gymAbout(plan, today);
 }

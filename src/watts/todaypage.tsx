@@ -394,7 +394,7 @@ export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace 
         var res=await fetch("${base}/refresh/status?note=1",{cache:"no-store"});
         if(res.ok && (await res.json()).done) return location.reload();
       } catch(e){}
-      if(delay===60000 || ++tries<15) setTimeout(check,delay);
+      if(delay===60000 || ++tries<45) setTimeout(check,delay);
     }
     setTimeout(check,delay);
   })();`;
@@ -402,7 +402,7 @@ export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace 
   const notes = phaseNotes(plan, today, completion);
   const Note = ({ phase }: { phase?: Moment }) => {
     const note = phase ? notes[phase] : plan.note?.date === today ? { text: [plainDates(plan.note.text, today), completion].filter(Boolean).join(" "), stale } : null;
-    const pending = waiting ? !phase || phase === "morning" : note?.stale;
+    const pending = waiting ? phase !== "after" : note?.stale;
     return pending || (!waiting && note) ? (
       <div class="cnote">
         <i aria-hidden="true">C</i>
