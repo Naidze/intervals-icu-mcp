@@ -98,7 +98,8 @@ export const sendGate = (token: string, what: Record<string, string>) =>
   ask<{ state: string }>("gate", token, "POST", what);
 export const getPlan = (token: string) => ask<PlanData | NoToday>("plan", token);
 export const getDay = (token: string, date: string) => ask<DayData | NoToday>("day/" + date, token);
-export const getCalendar = (token: string) => ask<CalendarData | NoToday>("calendar", token);
+/** m: an earlier month to have too. */
+export const getCalendar = (token: string, m = "") => ask<CalendarData | NoToday>("calendar" + (m && "?m=" + m), token);
 export const getSeason = (token: string, asked: Record<string, string>) =>
   ask<SeasonData | NoToday>("season?" + new URLSearchParams(asked).toString(), token);
 export const getForm = (token: string, id: string) => ask<FormPage | NoToday>("form/" + id, token);

@@ -12,6 +12,7 @@ import { useTheme } from "../../theme";
 import { Checks } from "../../ui/check";
 import { Drawing, loadPhoto, type Photo, render, scrap, type Sketch } from "../../ui/drawing";
 import { Button, Card, PAD, Section, T } from "../../ui/parts";
+import { Seg } from "../../ui/seg";
 import { Wait } from "../../ui/workout";
 
 const LOOKS = [
@@ -258,49 +259,6 @@ function Page({ d }: { d: ShareData }) {
   );
 }
 
-function Seg<V extends string>({
-  label,
-  options,
-  value,
-  onPick,
-}: {
-  label: string;
-  options: readonly (readonly [V, string])[];
-  value: V;
-  onPick: (v: V) => void;
-}) {
-  const t = useTheme();
-  return (
-    <View
-      accessibilityRole="radiogroup"
-      accessibilityLabel={label}
-      style={{ flexDirection: "row", padding: 3, borderRadius: 10, backgroundColor: t.soft }}
-    >
-      {options.map(([v, name]) => (
-        <Pressable
-          key={v}
-          onPress={() => onPick(v)}
-          hitSlop={{ top: 6, bottom: 6 }}
-          accessibilityRole="radio"
-          accessibilityState={{ checked: v === value }}
-          style={[
-            { paddingVertical: 6, paddingHorizontal: 14, borderRadius: 8 },
-            v === value && { backgroundColor: t.card, boxShadow: "0 1px 2px rgba(0,0,0,0.12)" },
-          ]}
-        >
-          <T
-            kind="small"
-            color={v === value ? t.ink : t.muted}
-            maxFontSizeMultiplier={1.2}
-            style={{ fontSize: 14, lineHeight: 21, fontWeight: "600" }}
-          >
-            {name}
-          </T>
-        </Pressable>
-      ))}
-    </View>
-  );
-}
 const styles = StyleSheet.create({
   chip: {
     flexDirection: "row",

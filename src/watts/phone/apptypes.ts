@@ -900,20 +900,45 @@ export interface HealthData {
   off: string;
 }
 
-/** GET /api/v1/calendar: a year of workouts from this month on. POST {do: "save", id, date, name, text} | {do: "delete", id} → the
- *  same, as it is then. */
+/** GET /api/v1/calendar?m=2026-11: the workouts from this month on, a year of them, and that earlier month. POST {do: "save", id,
+ *  date, name, text} | {do: "delete", id} | {do: "move", what, date}, with m → the same, as it is then. */
 export interface CalendarData {
   state: "plan";
   /** What the tap did. */
   message: string;
   today: string;
-  /** The last month there is, "2027-12". */
+  /** The month asked for, or this one. Earlier ones aren't here. */
+  month: string;
+  /** The first and the last month there is, "2027-12". */
+  first: string;
   last: string;
-  /** own: not in the plan. With an id it's in the list below; one without `own` opens its day. */
-  items: { date: string; sign: Sign; name: string; own?: boolean; id?: string }[];
+  views: { id: "month" | "two" | "week" | "day"; name: string }[];
+  /** own: not in the plan. With an id it's in the list below; the others have what they open, if anything. move: what to
+   *  send to move it, with the new `date`. */
+  items: {
+    date: string;
+    sign: Sign;
+    name: string;
+    /** "1h05", and "1h05 · 60 TSS". */
+    time: string;
+    sub: string;
+    mark?: "done" | "missed";
+    own?: boolean;
+    id?: string;
+    open?: string;
+    move?: Send;
+  }[];
+  /** Hours and TSS by the week's Monday. */
+  weeks: Record<string, string[]>;
+  /** On a day without a workout. */
+  none: { past: string; ahead: string };
+  /** Under a week or a day: how to add one. */
+  plus: string;
+  /** Under the month and the two weeks. */
+  hint: string;
+  /** Picking a workout for a day: this, and "for=" with the day. */
+  library: string;
   legend?: { plan: string; own: string };
-  heading?: string;
-  empty?: string;
   /** Intervals.icu didn't answer. */
   trouble?: string;
   /** What can be changed. locked: why this one can't. */

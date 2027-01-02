@@ -2020,6 +2020,7 @@ await settle();
     },
   ];
   globalThis.fetch = async (url, init = {}) => {
+    if (String(url).includes("/activities")) return Response.json([]);
     if (!String(url).includes("/events")) return was(url, init);
     if (!evs) return new Response("x", { status: 503 });
     const id = String(url).match(/events\/(\d+)$/)?.[1],
@@ -2040,7 +2041,8 @@ await settle();
       own(r)
         .map((i) => i.id)
         .join() === "20,21" &&
-      r.items.some((i) => !i.own && !i.id) &&
+      r.items.some((i) => !i.own && !i.id && i.open === "/day/" + i.date) &&
+      page.includes(r.hint) &&
       r.list[0].text === "Hi\n\n- 30m 50%" &&
       !r.list[0].locked &&
       r.list[1].locked,
@@ -2048,7 +2050,7 @@ await settle();
   );
   assert(
     [
-      r.heading,
+      ...r.views.map((v) => v.name),
       r.legend.plan,
       r.legend.own,
       r.steps,
@@ -2080,6 +2082,21 @@ await settle();
   assert(
     r.message === "Deleted from your calendar." && own(r).length === 1 && sent.pop().join() === "DELETE,20",
     "and deleted",
+  );
+  const ride = (await me("calendar")).items.find((i) => i.move && !i.own && i.date > today),
+    free = addDays(ride.date, 1);
+  r = await me("calendar", "POST", { ...ride.move, date: free, m: "2020-01" });
+  assert(
+    /^Moved\./.test(r.message) && r.items.some((i) => !i.own && i.name === ride.name && i.date === free),
+    "a ride of the plan on another day",
+  );
+  r = await me("calendar", "POST", {
+    ...r.items.find((i) => i.name === ride.name && i.date === free).move,
+    date: ride.date,
+  });
+  assert(
+    r.items.some((i) => i.name === ride.name && i.date === ride.date),
+    "and back",
   );
   evs = null;
   r = await me("calendar");

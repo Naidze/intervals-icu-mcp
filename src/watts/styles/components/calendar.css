@@ -24,7 +24,11 @@
   color: var(--muted);
   text-align: center;
 }
+.cal > b.wk {
+  display: none;
+}
 .cal > div {
+  position: relative;
   min-height: 68px;
   padding: 4px 2px 6px;
   border-top: 1px solid var(--line);
@@ -43,18 +47,53 @@
   color: var(--accent-ink);
   font-weight: 700;
 }
-.cal > .past > * {
+/* Days before today fade, but for their marks; the days of the months beside it only by their number. */
+.cal > .past > span,
+.cal > .past .sport,
+.cal > .past em,
+.cal > .out:not(.today) > span {
   opacity: 0.5;
 }
-.cal a,
-.cal div > i {
+/* The whole day, under its workouts: adds one there. */
+.cal .add {
+  position: absolute;
+  inset: 0;
+}
+.cal .add:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+@media (hover: hover) {
+  .cal > div:hover > .add {
+    background: color-mix(in srgb, var(--accent) 8%, transparent);
+  }
+  .cal > div:hover > .add::after {
+    content: "+";
+    position: absolute;
+    top: 4px;
+    right: 8px;
+    font-size: 18px;
+    line-height: 24px;
+    color: var(--accent);
+  }
+}
+#cal .over {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.cal > div > span {
+  position: relative;
+  pointer-events: none;
+}
+.cal .cit {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 5px;
+  gap: 2px;
   min-height: 30px;
   margin-top: 3px;
-  padding: 3px 6px;
+  padding: 3px 2px;
   border-radius: 7px;
   background: var(--soft);
   color: var(--ink);
@@ -63,10 +102,20 @@
   line-height: 1.3;
   text-decoration: none;
 }
+.cal .cit[data-move] {
+  cursor: grab;
+}
+.cal .moving {
+  opacity: 0.4;
+}
 .cal .own,
 .callegend i.own {
   background: color-mix(in srgb, var(--accent) 24%, var(--bg));
   box-shadow: inset 0 0 0 1px var(--accent);
+}
+.cal > .past .own {
+  background: color-mix(in srgb, var(--accent) 12%, var(--bg));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, var(--bg));
 }
 .cal .sport {
   flex: none;
@@ -76,15 +125,74 @@
   display: none;
   font-style: normal;
 }
+.cal .did {
+  flex: none;
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 700;
+  color: var(--accent);
+}
+.cal .did.miss {
+  color: var(--err);
+}
+/* The week's hours and TSS: a line under it on a phone, a column beside it on a wide screen. */
+.cal > p.wk {
+  display: flex;
+  grid-column: 1 / -1;
+  justify-content: flex-end;
+  gap: 12px;
+  margin: 0;
+  padding: 0 4px 6px;
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.cal > p.wk:empty {
+  padding: 0;
+}
 @media (min-width: 700px) {
+  .cal {
+    grid-template-columns: repeat(7, minmax(0, 1fr)) 92px;
+  }
+  .cal > b.wk {
+    display: block;
+    text-align: right;
+  }
+  .cal > p.wk,
+  .cal > p.wk:empty {
+    flex-direction: column;
+    grid-column: auto;
+    justify-content: flex-start;
+    align-items: flex-end;
+    gap: 2px;
+    padding: 10px 0 8px 8px;
+    border-top: 1px solid var(--line);
+    text-align: right;
+  }
+  .cal > p.wk > :first-child {
+    font-weight: 600;
+    color: var(--ink);
+  }
   .cal > div {
     min-height: 96px;
     padding: 6px 4px 8px;
   }
-  .cal a,
-  .cal div > i {
+  .cal .cit {
     justify-content: flex-start;
     align-items: flex-start;
+    gap: 5px;
+    padding: 3px 6px;
+  }
+  /* Under the sign, so the name keeps its room. */
+  .cal .did {
+    position: absolute;
+    bottom: 3px;
+    left: 6px;
+    width: 16px;
+    text-align: center;
+  }
+  .cal .cit:has(.did) {
+    min-height: 38px;
   }
   .cal em {
     display: -webkit-box;
@@ -93,6 +201,156 @@
     overflow: hidden;
     overflow-wrap: anywhere;
   }
+}
+/* Two weeks: room for how long each one takes. */
+.cal.two > div {
+  min-height: 110px;
+}
+.cal.two .cit {
+  flex-wrap: wrap;
+}
+.cal.two small {
+  flex-basis: 100%;
+  font-size: 11px;
+  text-align: center;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+@media (min-width: 700px) {
+  .cal.two > div {
+    min-height: 150px;
+  }
+  .cal.two .cit {
+    flex-wrap: nowrap;
+    padding-bottom: 20px;
+  }
+  .cal.two small {
+    position: absolute;
+    bottom: 3px;
+    left: 27px;
+  }
+}
+.calviews a {
+  flex: 1;
+  text-align: center;
+}
+@media (min-width: 700px) {
+  .calviews {
+    width: fit-content;
+  }
+}
+/* A week or a day, as a list. */
+.calsum {
+  margin: -6px 0 12px;
+  font-size: 14px;
+  color: var(--muted);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.caldays {
+  border-bottom: 1px solid var(--line);
+}
+.caldays section {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 68px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+.caldays h3 {
+  flex: none;
+  width: 40px;
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  text-align: center;
+}
+.caldays h3 span {
+  display: block;
+  width: 30px;
+  margin: 2px auto 0;
+  border-radius: 15px;
+  font-size: 16px;
+  line-height: 30px;
+  color: var(--ink);
+}
+.caldays .today h3 span {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.caldays section > div {
+  display: grid;
+  flex: 1;
+  gap: 6px;
+  min-width: 0;
+}
+.caldays .note {
+  margin: 0;
+}
+.caldays .cit {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: var(--soft);
+  color: var(--ink);
+  font-style: normal;
+  text-decoration: none;
+}
+.caldays .cit[data-move] {
+  cursor: grab;
+}
+.caldays .cit.own {
+  background: color-mix(in srgb, var(--accent) 24%, var(--bg));
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.caldays .past .cit.own {
+  background: color-mix(in srgb, var(--accent) 12%, var(--bg));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, var(--bg));
+}
+.caldays .cit.moving {
+  opacity: 0.4;
+}
+.caldays .cit > span {
+  flex: 1;
+  min-width: 0;
+}
+.caldays .cit b {
+  display: block;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.caldays small {
+  display: block;
+  font-size: 13px;
+  color: var(--muted);
+}
+.caldays .past h3,
+.caldays .past .sport,
+.caldays .past .cit > span {
+  opacity: 0.5;
+}
+.caldays .did {
+  font-style: normal;
+  font-weight: 700;
+  color: var(--accent);
+}
+.caldays .did.miss {
+  color: var(--err);
+}
+.caldays .add {
+  flex: none;
+  width: 40px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font-size: 20px;
+  line-height: 38px;
+  color: var(--accent);
+  text-align: center;
+  text-decoration: none;
 }
 .callegend {
   display: flex;
@@ -112,8 +370,50 @@
   border-radius: 4px;
   background: var(--soft);
 }
-.caledit .row {
+.calhint {
+  margin: 8px 0 16px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.calhint span {
+  display: none;
+}
+@media (hover: hover) {
+  .calhint span {
+    display: inline;
+  }
+}
+.caledit input:not([type="hidden"]) {
   margin-bottom: 14px;
+}
+.calbox {
+  width: min(480px, 100% - 32px);
+  max-height: calc(100dvh - 48px);
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--card);
+  color: var(--ink);
+}
+.calbox::backdrop {
+  background: rgb(0 0 0 / 0.45);
+}
+.calbox h2 {
+  margin: 0 40px 2px 0;
+  overflow-wrap: anywhere;
+  outline: none;
+}
+.calbox > .note {
+  margin: 0 0 16px;
+}
+.calx {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
 }
 .caledit textarea {
   display: block;

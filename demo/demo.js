@@ -53,7 +53,7 @@
     [/\/plan\/(week|thisweek)$/, "In the real app this re-plans the rest of your plan around the new week."],
     [
       /\/calendar$/,
-      "In the real app this changes or deletes the workout on your Intervals.icu calendar, and so on your watch or trainer.",
+      "In the real app this moves, changes or deletes the workout on your Intervals.icu calendar, and so on your watch or trainer.",
     ],
     [/\/plan$/, "In the real app this builds a new periodised plan for your goal and sends it to Intervals.icu."],
     [

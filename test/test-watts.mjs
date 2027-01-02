@@ -18881,6 +18881,8 @@ const testEnv = env;
         sessions: [
           { date: "2027-01-07", workoutId: "end-60", status: "planned", eventId: 1 },
           { date: "2027-01-08", workoutId: "rec-45", status: "planned" },
+          { date: "2027-01-04", workoutId: "end-60", status: "done", actual: { ids: ["a1"], time: 1, load: 1 } },
+          { date: "2027-01-05", workoutId: "rec-45", status: "missed" },
         ],
       },
     ],
@@ -18922,12 +18924,42 @@ const testEnv = env;
       ev(24, "2027-01-09", { category: "NOTE" }),
     ],
     sent = [],
+    asked = [],
     down = false;
+  const act = (id, date, more = {}) => ({
+    id,
+    type: "Ride",
+    name: "A" + id,
+    start_date_local: date + "T08:00:00",
+    moving_time: 3600,
+    icu_training_load: 40.4,
+    ...more,
+  });
+  const acts = [
+    act("a1", "2027-01-04"),
+    act("a2", "2027-01-04", { name: "Commute", moving_time: 1200, icu_training_load: 10 }),
+    act("a3", "2027-01-04", { type: "Walk" }),
+    act("i1", day, { moving_time: 1800, icu_training_load: 20 }),
+    act("a4", "2026-12-30", { type: "WeightTraining", name: "Gym" }),
+    act("a5", "2026-11-03", { type: "Run", name: "Old run" }),
+  ];
   const was = globalThis.fetch;
   globalThis.fetch = async (url, init = {}) => {
     if (down) return new Response("x", { status: 503 });
-    const id = String(url).match(/events\/(\d+)$/)?.[1];
-    if (!id) return Response.json(evs);
+    const id = String(url).match(/events\/(\d+)$/)?.[1],
+      q = new URL(url).searchParams,
+      asks = (list) =>
+        Response.json(
+          list.filter(
+            (e) =>
+              e.start_date_local.slice(0, 10) >= q.get("oldest") && e.start_date_local.slice(0, 10) <= q.get("newest"),
+          ),
+        );
+    asked.push(String(url));
+    if (String(url).includes("/activities")) return asks(acts);
+    if (String(url).includes("/events/bulk"))
+      return Response.json(JSON.parse(init.body).map((e, i) => ({ id: 900 + i, ...e })));
+    if (!id) return asks(evs);
     if (init.method) sent.push([init.method, id, init.body && JSON.parse(init.body)]);
     const e = evs.find((x) => String(x.id) === id);
     return e ? Response.json(e) : new Response("no", { status: 404 });
@@ -18942,7 +18974,8 @@ const testEnv = env;
       html.includes('href="/day/2027-01-07"') &&
         html.includes('href="#w20"') &&
         html.includes('id="w20"') &&
-        html.includes('id="w21"') &&
+        !html.includes('id="w21"') &&
+        (await page("?m=2027-02")).includes('id="w21"') &&
         !html.includes('id="w1"'),
       "calendar: the plan's open their day, the others can be edited, in any month",
     );
@@ -18951,12 +18984,12 @@ const testEnv = env;
         !html.includes('id="w23"') &&
         !html.includes("W24") &&
         html.includes("Easy &lt;spin&gt;") &&
-        html.includes("from another app"),
+        (await page("?m=2027-02")).includes("from another app"),
       "calendar: past and done ones aren't listed, nor notes",
     );
     assert(
       (await page("?m=2027-02")).includes('href="#w21"') && (await page("?m=2020-01")).includes("January 2027"),
-      "calendar: months turn, never before this one",
+      "calendar: months turn, never more than a year back",
     );
     assert(
       (await go({ id: "20", do: "save", date: "2027-02-01", name: "Easy <spin>", text: "Hi\r\n\r\n- 30m 50%" })) ===
@@ -19000,6 +19033,107 @@ const testEnv = env;
         sent.pop()[0] === "DELETE" &&
         JSON.parse(kv.get("watts:suggest")).picks[day].sent === false,
       "calendar: deleting today's suggestion lets Today send it again",
+    );
+    // What was done and missed, each thing once, and the weeks' totals.
+    const { calendarData } = await import("../src/watts/plan/calendarpage.js");
+    evs = evs.filter((e) => e.id !== 30);
+    evs.push(ev(40, "2027-01-04"), ev(41, "2027-01-05", { type: "Run" }));
+    asked.length = 0;
+    let data = await calendarData(ctx(), day);
+    const on = (d) =>
+      data.items.filter((x) => x.date === d).map((x) => [x.name, x.mark || "", !!x.own, x.open || ""].join("|"));
+    assert(
+      on("2027-01-04").join() ===
+        `${workoutById("end-60").name}|done|false|/day/2027-01-04,Commute|done|true|/day/2027-01-04` &&
+        on("2027-01-05").join() === `${workoutById("rec-45").name}|missed|false|/day/2027-01-05,W41|missed|true|` &&
+        on(day).join() === `W23|done|true|/day/${day}` &&
+        on("2026-12-30").join() === "Gym|done|true|",
+      "calendar: done and missed, each once: no walks, no copy of a done ride, the workout's name on its ride",
+    );
+    assert(
+      data.weeks["2026-12-28"].join() === "1h00,40 TSS" &&
+        /^1h50 of \dh\d\d$/.test(data.weeks["2027-01-04"][0]) &&
+        /^70 of \d+ TSS$/.test(data.weeks["2027-01-04"][1]) &&
+        asked.length === 2,
+      "calendar: a week's hours and TSS, done and still planned",
+    );
+    data = await calendarData(ctx(), day, "2026-11");
+    assert(
+      on("2026-11-03").join() === "Old run|done|true|" && on("2027-02-10").length === 1 && data.month === "2026-11",
+      "calendar: an earlier month comes with the ones ahead",
+    );
+    html = await page();
+    assert(
+      html.includes('href="/workouts?for=2027-01-06"') &&
+        !html.includes('href="/workouts?for=2027-01-05"') &&
+        html.includes('data-move="2027-01-07"') &&
+        html.includes('data-move="20"') &&
+        !html.includes('data-move="2027-01-04"'),
+      "calendar: a day from today on takes a workout, and what's ahead can be dragged",
+    );
+    // The other views: two weeks, a week, a day.
+    asked.length = 0;
+    html = await page("?v=two&d=2027-01-07");
+    assert(
+      html.includes("4 Jan – 17 Jan") &&
+        html.includes('href="/calendar?v=two&amp;d=2027-01-21"') &&
+        html.includes('id="w20"') &&
+        !html.includes('data-day="2027-01-18"') &&
+        asked.length === 2,
+      "calendar: 14 days from that week's Monday, and only they are asked for",
+    );
+    html = await page("?v=week&d=2027-02-10");
+    assert(
+      html.includes("8 Feb – 14 Feb") && html.includes('href="#w21"') && html.includes("Nothing planned"),
+      "calendar: a week, day by day",
+    );
+    html = await page("?v=day");
+    assert(
+      html.includes("Wednesday 6 January") &&
+        html.includes('href="/calendar?v=day&amp;d=2027-01-07"') &&
+        html.includes('href="/calendar?v=week"') &&
+        (await page("?v=day&d=2020-01-01")).includes("Wednesday 6 January") &&
+        (await page("?v=day&d=2027-99-99")).includes("Wednesday 6 January"),
+      "calendar: a day, and today for one that can't be shown",
+    );
+    assert(
+      (await go({ do: "move", what: "99", date: "2027-01-09", v: "week", d: "2027-01-13" })).startsWith(
+        "/calendar?v=week&d=2027-01-13&err=",
+      ) && (await page("?v=week&d=2027-01-13&err=date&at=20")).includes("Pick a day from today on."),
+      "calendar: a change comes back to the same view",
+    );
+    // Moving: one outside the plan, then the plan's own.
+    sent.length = 0;
+    assert(
+      (await go({ do: "move", what: "20", date: "2027-01-09" })) === "/calendar?ok=moved" &&
+        JSON.stringify(sent.pop()[2]) ===
+          JSON.stringify({
+            category: "WORKOUT",
+            start_date_local: "2027-01-09T00:00:00",
+            end_date_local: "2027-01-10T00:00:00",
+            external_id: "watts-moved-20",
+          }),
+      "calendar: another day by dragging changes nothing else",
+    );
+    const at = () =>
+      JSON.parse(kv.get("watts:plan"))
+        .weeks[0].sessions.filter((x) => x.status === "planned")
+        .map((x) => x.date + " " + x.workoutId)
+        .join();
+    assert(
+      (await go({ do: "move", what: "2027-01-07", date: "2027-01-08" })) === "/calendar?ok=swapped" &&
+        at() === "2027-01-07 rec-45,2027-01-08 end-60" &&
+        (await go({ do: "move", what: "2027-01-08", date: "2027-01-09" })) === "/calendar?ok=moved" &&
+        at() === "2027-01-07 rec-45,2027-01-09 end-60",
+      "calendar: the plan's rides move, and swap with one that's there",
+    );
+    const before = at();
+    assert(
+      (await go({ do: "move", what: "2027-01-07", date: "2027-01-05" })).includes("err=date") &&
+        (await go({ do: "move", what: "2027-01-07", date: "2027-03-05" })).includes("err=fit") &&
+        (await go({ do: "move", what: "2027-01-04", date: "2027-01-08" })).includes("err=fit") &&
+        at() === before,
+      "calendar: not to the past, out of the plan, nor what's done",
     );
     down = true;
     assert(
