@@ -42,6 +42,9 @@ export interface CalItem {
   open?: string;
   /** What to send to move it, with the new `date`. */
   move?: Send;
+  /** "1h05", "1h05 · 60 TSS". */
+  time: string;
+  sub: string;
   secs: number;
   tss: number;
 }
@@ -63,6 +66,15 @@ interface Asked {
   to: Day;
   today: Day;
 }
+type Bare = Omit<CalItem, "time" | "sub">;
+const worded = (x: Bare): CalItem => {
+  const time = (x.secs && hm(x.secs)) || "";
+  return {
+    ...x,
+    time,
+    sub: x.mark === "missed" ? "Missed" : [time, x.tss ? `${Math.round(x.tss)} TSS` : ""].filter(Boolean).join(" · "),
+  };
+};
 export function calendarItems({ plan, events, activities, ahead, from, to, today }: Asked): CalItem[] {
   const within = (d: Day) => d >= from && d <= to,
     // Walks are often logged all day long: not training, as everywhere in the app.
@@ -84,7 +96,7 @@ export function calendarItems({ plan, events, activities, ahead, from, to, today
     .filter((w) => w.start <= to && addDays(w.start, 6) >= from)
     .flatMap((w) => weekRows(plan, w))
     .filter((r) => within(r.date) && ["ride", "strength", "mobility"].includes(r.kind))
-    .map((r): CalItem => {
+    .map((r): Bare => {
       const item = { date: r.date, sign: r.sign, name: r.name, ...openOn(r.date) };
       if (r.kind === "ride") {
         const w = workoutById(r.s.workoutId),
@@ -124,7 +136,7 @@ export function calendarItems({ plan, events, activities, ahead, from, to, today
   );
   const extra = acts
     .filter((a) => !used.has(a))
-    .map((a): CalItem => ({
+    .map((a): Bare => ({
       date: dayOf(a),
       sign: signDone(a),
       name: named.get(String(a.id)) || String(a.name || a.type),
@@ -134,7 +146,7 @@ export function calendarItems({ plan, events, activities, ahead, from, to, today
       secs: secsOf(a),
       tss: tssOf(a),
     }));
-  const scheduled = others.flatMap((e): CalItem[] => {
+  const scheduled = others.flatMap((e): Bare[] => {
     const date = dayOf(e),
       item = { date, sign: signFor(e), name: nameOf(e), own: true };
     if (canChange.has(e))
@@ -153,7 +165,7 @@ export function calendarItems({ plan, events, activities, ahead, from, to, today
       ? []
       : [{ ...item, mark: "missed", secs: 0, tss: 0 }];
   });
-  return [...planned, ...extra, ...scheduled];
+  return [...planned, ...extra, ...scheduled].map(worded);
 }
 
 /** A week's hours and TSS by its Monday: what was done, what is planned, and in the week under way "done of both". */

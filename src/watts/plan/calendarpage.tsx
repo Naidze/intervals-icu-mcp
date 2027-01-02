@@ -1,13 +1,13 @@
 // Calendar (/calendar): every workout in one place, done and ahead. The plan's own sessions open their day; everything else
 // on the Intervals.icu calendar (sent from the library, by another app or added there) can be changed or deleted here.
-// Rides, runs and workouts outside the plan move to another day by dragging (in the phone app: a button). What a month
-// holds is worked out in calendardays.ts.
+// Rides, runs and workouts outside the plan move to another day by dragging (in the phone app: a button). A month, two weeks,
+// a week or a day at a time; what the days hold is worked out in calendardays.ts.
 
 import { intervals } from "../../intervals/api.js";
 import { redirect, DATE_RE, addDays, hm } from "../../util.js";
 import type { Day, Env, Plan } from "../../types.js";
 import type { CalendarData } from "../phone/apptypes.js";
-import { dayLabel, daysBetween } from "../days.js";
+import { dayLabel, daysBetween, shortDay } from "../days.js";
 import { gymOn, slotOf } from "../strength/gym.js";
 import type { Child } from "../../jsx.js";
 import { logChanges } from "./adapt.js";
@@ -23,7 +23,7 @@ import {
 } from "./calendardays.js";
 import { moveSession } from "./manage.js";
 import { isRunGoal } from "./methods.js";
-import { ActRow, OPEN_JS, OpenRow, wattsPage } from "../ui/layout.js";
+import { ActRow, wattsPage } from "../ui/layout.js";
 import { allSessions } from "./planweeks.js";
 import { SportIcon } from "../workouts/sporticon.js";
 import { loadSuggest, saveSuggest } from "../today/suggest.js";
@@ -61,14 +61,74 @@ const cleanMonth = (m: unknown, today: Day) => {
     s = String(m || "");
   return /^\d{4}-(0[1-9]|1[0-2])$/.test(s) && s >= monthAdd(now, -BACK) && s <= monthAdd(now, MONTHS - 1) ? s : now;
 };
+// The views. ?v= is which, with a day of it in ?d=; the month goes by ?m=.
+const VIEWS = [
+  { id: "month", name: "Month" },
+  { id: "two", name: "14 days" },
+  { id: "week", name: "Week" },
+  { id: "day", name: "Day" },
+] as const;
+type View = (typeof VIEWS)[number]["id"];
+interface Look {
+  v: View;
+  /** A day in it. */
+  d: Day;
+}
+const isDay = (d: string) => DATE_RE.test(d) && !Number.isNaN(Date.parse(d));
+/** What a page's address or a form asks for. */
+function lookOf(get: (k: string) => unknown, today: Day): Look {
+  const v = VIEWS.find((x) => x.id === get("v"))?.id || "month",
+    d = String(get("d") || "");
+  if (v !== "month" && isDay(d) && cleanMonth(d.slice(0, 7), today) === d.slice(0, 7)) return { v, d };
+  const m = cleanMonth(get("m"), today);
+  return { v, d: m === today.slice(0, 7) ? today : m + "-01" };
+}
+const addressOf = ({ v, d }: Look, today: Day, more: Record<string, string> = {}) => {
+  const q = new URLSearchParams({
+    ...(v === "month"
+      ? d.slice(0, 7) === today.slice(0, 7)
+        ? {}
+        : { m: d.slice(0, 7) }
+      : { v, ...(d === today ? {} : { d }) }),
+    ...more,
+  }).toString();
+  return "/calendar" + (q && "?" + q);
+};
+/** The days it shows, the first and the last. */
+const spanOf = ({ v, d }: Look): [Day, Day] =>
+  v === "month"
+    ? gridOf(d.slice(0, 7))
+    : v === "day"
+      ? [d, d]
+      : [mondayOf(d), addDays(mondayOf(d), v === "two" ? 13 : 6)];
+/** The one before or after; null: there's none. */
+function turned({ v, d }: Look, by: 1 | -1, today: Day): Look | null {
+  const now = today.slice(0, 7),
+    to =
+      v === "month"
+        ? monthAdd(d.slice(0, 7), by) === now
+          ? today
+          : monthAdd(d.slice(0, 7), by) + "-01"
+        : addDays(d, by * (v === "two" ? 14 : v === "week" ? 7 : 1));
+  return to.slice(0, 7) < monthAdd(now, -BACK) || to.slice(0, 7) > monthAdd(now, MONTHS - 1) ? null : { v, d: to };
+}
+const titleOf = (look: Look) => {
+  const [from, to] = spanOf(look);
+  return look.v === "month"
+    ? dayLabel(look.d, { month: "long", year: "numeric" })
+    : look.v === "day"
+      ? dayLabel(from, { weekday: "long", day: "numeric", month: "long" })
+      : `${shortDay(from)} – ${shortDay(to)}`;
+};
+
 /** The whole weeks a month is drawn with, Monday to Sunday. */
 const gridOf = (m: string): [Day, Day] => [
   mondayOf(m + "-01"),
   addDays(mondayOf(addDays(monthAdd(m, 1) + "-01", -1)), 6),
 ];
 
-interface MonthProps {
-  m: string;
+interface SeenProps {
+  look: Look;
   items: CalItem[];
   weeks: CalendarData["weeks"];
   today: Day;
@@ -76,96 +136,164 @@ interface MonthProps {
   /** The library, to pick something for a day. */
   library: string;
 }
-function Month({ m, items, weeks, today, base, library }: MonthProps) {
-  const [start, end] = gridOf(m),
-    now = today.slice(0, 7),
-    mondays: Day[] = [];
-  for (let d = start; d <= end; d = addDays(d, 7)) mondays.push(d);
-  const Turn = ({ to, label, sign }: { to: string; label: string; sign: string }) =>
-    to < monthAdd(now, -BACK) || to > monthAdd(now, MONTHS - 1) ? (
-      <span></span>
-    ) : (
-      <a class="btn ghost small" href={`${base}/calendar${to === now ? "" : `?m=${to}`}`} aria-label={label}>
+function Head({ look, today, base }: Pick<SeenProps, "look" | "today" | "base">) {
+  const arrow = (by: 1 | -1, sign: string) => {
+    const to = turned(look, by, today);
+    return to ? (
+      <a class="btn ghost small" href={base + addressOf(to, today)} aria-label={by < 0 ? "Previous" : "Next"}>
         {sign}
       </a>
+    ) : (
+      <span></span>
     );
+  };
   return (
     <>
+      <nav class="wksport calviews" aria-label="View">
+        {VIEWS.map((x) => (
+          <a href={base + addressOf({ v: x.id, d: look.d }, today)} aria-current={x.id === look.v ? "page" : undefined}>
+            {x.name}
+          </a>
+        ))}
+      </nav>
       <div class="calhead">
-        <Turn to={monthAdd(m, -1)} label="Previous month" sign="‹" />
-        <h2>{dayLabel(m + "-01", { month: "long", year: "numeric" })}</h2>
-        <Turn to={monthAdd(m, 1)} label="Next month" sign="›" />
-      </div>
-      <div class="cal" id="cal">
-        {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => (
-          <b>{d}</b>
-        ))}
-        <b class="wk">Week</b>
-        {mondays.map((w) => (
-          <>
-            {[0, 1, 2, 3, 4, 5, 6].map((i) => {
-              const d = addDays(w, i);
-              return (
-                <div
-                  class={[d === today ? "today" : d < today ? "past" : "", d.slice(0, 7) === m ? "" : "out"]
-                    .filter(Boolean)
-                    .join(" ")}
-                  {...(d >= today ? { "data-day": d } : {})}
-                >
-                  {d >= today ? (
-                    <a
-                      class="add"
-                      href={`${base}${library}for=${d}`}
-                      aria-label={`Add a workout on ${dayLabel(d)}`}
-                      draggable="false"
-                    ></a>
-                  ) : null}
-                  <span>{Number(d.slice(8))}</span>
-                  {items
-                    .filter((x) => x.date === d)
-                    .map((x) => (
-                      <Chip x={x} base={base} />
-                    ))}
-                </div>
-              );
-            })}
-            <p class="wk" aria-label={weeks[w] ? `Week of ${dayLabel(w)}: ${weeks[w].join(", ")}` : undefined}>
-              {(weeks[w] || []).map((x) => (
-                <span>{x}</span>
-              ))}
-            </p>
-          </>
-        ))}
+        {arrow(-1, "‹")}
+        <h2>{titleOf(look)}</h2>
+        {arrow(1, "›")}
       </div>
     </>
   );
 }
 
-function Chip({ x, base }: { x: CalItem; base: string }) {
-  const inside: Child = (
+const AddTo = ({ d, base, library, children }: { d: Day; base: string; library: string; children?: Child }) => (
+  <a class="add" href={`${base}${library}for=${d}`} aria-label={`Add a workout on ${dayLabel(d)}`} draggable="false">
+    {children}
+  </a>
+);
+
+/** A month or two weeks: a row a week, with its hours and TSS. */
+function Weeks({ look, items, weeks, today, base, library }: SeenProps) {
+  const [start, end] = spanOf(look),
+    two = look.v === "two",
+    mondays: Day[] = [];
+  for (let d = start; d <= end; d = addDays(d, 7)) mondays.push(d);
+  return (
+    <div class={two ? "cal two" : "cal"} id="cal">
+      {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => (
+        <b>{d}</b>
+      ))}
+      <b class="wk">Week</b>
+      {mondays.map((w) => (
+        <>
+          {[0, 1, 2, 3, 4, 5, 6].map((i) => {
+            const d = addDays(w, i);
+            return (
+              <div
+                class={[
+                  d === today ? "today" : d < today ? "past" : "",
+                  two || d.slice(0, 7) === look.d.slice(0, 7) ? "" : "out",
+                ]
+                  .filter(Boolean)
+                  .join(" ")}
+                {...(d >= today ? { "data-day": d } : {})}
+              >
+                {d >= today ? <AddTo d={d} base={base} library={library} /> : null}
+                <span>{Number(d.slice(8))}</span>
+                {items
+                  .filter((x) => x.date === d)
+                  .map((x) => (
+                    <Item x={x} base={base} cls="cit">
+                      <SportIcon s={x.sign} quiet />
+                      <em>{x.name}</em>
+                      <Mark x={x} />
+                      {two && x.time ? <small>{x.time}</small> : null}
+                    </Item>
+                  ))}
+              </div>
+            );
+          })}
+          <p class="wk" aria-label={weeks[w] ? `Week of ${dayLabel(w)}: ${weeks[w].join(", ")}` : undefined}>
+            {(weeks[w] || []).map((x) => (
+              <span>{x}</span>
+            ))}
+          </p>
+        </>
+      ))}
+    </div>
+  );
+}
+
+/** A week or a day: the days under each other, with everything about their workouts. */
+function Days({ look, items, weeks, today, base, library }: SeenProps) {
+  const [start, end] = spanOf(look),
+    days: Day[] = [],
+    week = look.v === "week" && weeks[start];
+  for (let d = start; d <= end; d = addDays(d, 1)) days.push(d);
+  return (
     <>
-      <SportIcon s={x.sign} quiet />
-      <em>{x.name}</em>
-      {x.mark ? <i class={x.mark === "done" ? "did" : "did miss"}>{x.mark === "done" ? "✓" : "✕"}</i> : null}
+      {week ? <p class="calsum">{week.join(" · ")}</p> : null}
+      <div class="caldays" id="cal">
+        {days.map((d) => {
+          const mine = items.filter((x) => x.date === d);
+          return (
+            <section
+              class={d === today ? "today" : d < today ? "past" : undefined}
+              {...(d >= today ? { "data-day": d } : {})}
+            >
+              {look.v === "week" ? (
+                <h3>
+                  {dayLabel(d, { weekday: "short" })}
+                  <span>{Number(d.slice(8))}</span>
+                </h3>
+              ) : null}
+              <div>
+                {mine.length ? null : <p class="note">{d < today ? NONE.past : NONE.ahead}</p>}
+                {mine.map((x) => (
+                  <Item x={x} base={base} cls="cit">
+                    <SportIcon s={x.sign} quiet />
+                    <span>
+                      <b>{x.name}</b>
+                      {x.sub ? <small>{x.sub}</small> : null}
+                    </span>
+                    <Mark x={x} />
+                  </Item>
+                ))}
+              </div>
+              {d >= today ? (
+                <AddTo d={d} base={base} library={library}>
+                  +
+                </AddTo>
+              ) : null}
+            </section>
+          );
+        })}
+      </div>
     </>
   );
-  const label = `${dayLabel(x.date)}: ${x.name}${x.mark ? `, ${x.mark}` : ""}${x.own ? ", not in your plan" : ""}`,
-    cls = x.own ? "cit own" : "cit",
+}
+
+const Mark = ({ x }: { x: CalItem }) =>
+  x.mark ? <i class={x.mark === "done" ? "did" : "did miss"}>{x.mark === "done" ? "✓" : "✕"}</i> : null;
+
+/** A workout: a link to its day, or to its window to change it (EDIT_JS). */
+function Item({ x, base, cls, children }: { x: CalItem; base: string; cls: string; children: Child }) {
+  const label = `${dayLabel(x.date)}: ${[x.name, x.time, x.mark, x.own ? "not in your plan" : ""].filter(Boolean).join(", ")}`,
+    css = x.own ? cls + " own" : cls,
     href = x.id ? `#w${x.id}` : x.open ? base + x.open : "";
   return href ? (
     <a
-      class={cls}
+      class={css}
       href={href}
       aria-label={label}
       title={x.name}
       draggable={x.move ? "true" : "false"}
       {...(x.move ? { "data-move": x.id || x.date, "data-on": x.date } : {})}
     >
-      {inside}
+      {children}
     </a>
   ) : (
-    <i class={cls} aria-label={label} title={x.name}>
-      {inside}
+    <i class={css} aria-label={label} title={x.name}>
+      {children}
     </i>
   );
 }
@@ -242,58 +370,39 @@ const LOCKED = "Your coach put this one on your calendar and keeps it locked.";
 const STEPS =
   "A line starting with “-” is a step, like “- 10m 65%”. Change the time or the number to change the workout.";
 
-function EditRow({
+/** The window to change or delete one that isn't the plan's. */
+function EditBox({
   e,
   base,
-  m,
+  look,
   today,
   ours,
   open,
-}: {
-  e: any;
-  base: string;
-  m: string;
-  today: Day;
-  ours: string;
-  open: boolean;
-}) {
-  const id = String(e.id),
-    date = dayOf(e);
+}: Pick<SeenProps, "look" | "today" | "base"> & { e: any; ours: string; open: boolean }) {
+  const id = String(e.id);
   return (
-    <OpenRow
-      id={"w" + id}
-      title={
-        <>
-          <SportIcon s={signFor(e)} />
-          {nameOf(e)}
-        </>
-      }
-      sub={subOf(e, ours)}
-      button="Edit"
-      open={open}
-    >
+    <dialog class="calbox" id={"w" + id} aria-labelledby={"h" + id} {...(open ? { "data-open": "" } : {})}>
+      <h2 id={"h" + id} tabindex={-1} autofocus>
+        <SportIcon s={signFor(e)} />
+        {nameOf(e)}
+      </h2>
+      <p class="note">{subOf(e, ours)}</p>
       {e.athlete_cannot_edit ? (
-        <p class="note mt-0">{LOCKED}</p>
+        <p>{LOCKED}</p>
       ) : (
         <form method="post" action={`${base}/calendar`} class="caledit">
           <input type="hidden" name="id" value={id} />
-          <input type="hidden" name="m" value={m} />
-          <div class="row">
-            <div>
-              <label for={"d" + id}>Day</label>
-              <input id={"d" + id} type="date" name="date" value={date} min={today} required />
-            </div>
-            <div class="grow">
-              <label for={"n" + id}>Name</label>
-              <input id={"n" + id} name="name" value={nameOf(e)} maxlength={200} required />
-            </div>
-          </div>
+          <LookFields look={look} />
+          <label for={"d" + id}>Day</label>
+          <input id={"d" + id} type="date" name="date" value={dayOf(e)} min={today} required />
+          <label for={"n" + id}>Name</label>
+          <input id={"n" + id} name="name" value={nameOf(e)} maxlength={200} required />
           <label for={"t" + id}>Steps and notes</label>
           {/* The parser drops a line break right after the tag, so one is put there for it. */}
           <textarea
             id={"t" + id}
             name="text"
-            rows={Math.min(14, Math.max(4, String(e.description || "").split("\n").length + 1))}
+            rows={Math.min(10, Math.max(4, String(e.description || "").split("\n").length + 1))}
           >
             {"\n" + String(e.description || "")}
           </textarea>
@@ -308,9 +417,42 @@ function EditRow({
           </div>
         </form>
       )}
-    </OpenRow>
+      <button type="button" class="ghost calx" aria-label="Close" onclick="this.parentNode.close()">
+        ✕
+      </button>
+    </dialog>
   );
 }
+/** So a change comes back to the same view. */
+const LookFields = ({ look: { v, d } }: { look: Look }) => (
+  <>
+    <input type="hidden" name="v" value={v} />
+    <input type="hidden" name="d" value={d} />
+    <input type="hidden" name="m" value={d.slice(0, 7)} />
+  </>
+);
+// A tap on a workout that isn't the plan's opens its window; a tap beside the window closes it. data-open: the one a
+// change didn't go through for.
+const EDIT_JS = `
+(function () {
+  var cal = document.getElementById("cal"),
+    box = document.querySelector("dialog.calbox[data-open]");
+  function open(d) {
+    d.showModal();
+    d.addEventListener("click", function (e) {
+      if (e.target === d) d.close();
+    });
+  }
+  cal.addEventListener("click", function (e) {
+    var a = e.target.closest && e.target.closest('a[href^="#w"]'),
+      d = a && document.getElementById(a.getAttribute("href").slice(1));
+    if (!d) return;
+    e.preventDefault();
+    open(d);
+  });
+  if (box) open(box);
+})();
+`;
 
 const MSG: Record<string, string> = {
   saved: "Saved. It's changed on your Intervals.icu calendar too.",
@@ -329,15 +471,15 @@ const ERR: Record<string, string> = {
 };
 
 const DOWN = "Intervals.icu couldn't be reached, so only your plan shows. Try again in a moment.";
-const HINT = { add: "Tap a day to add a workout.", drag: "Drag a workout to move it." };
+const HINT = {
+  add: "Tap a day to add a workout.",
+  plus: "Tap + to add a workout.",
+  drag: "Drag a workout to move it.",
+};
 /** The library, for the plan's sport; a day goes behind it. */
 const libraryOf = (plan: Plan | null) => `/workouts?${plan && isRunGoal(plan.goal) ? "s=run&" : ""}`;
-const headingOf = (plan: unknown) => (plan ? "Not in your plan" : "Scheduled workouts");
-const emptyOf = (plan: unknown) =>
-  plan
-    ? "Nothing else this month. Workouts you add to the calendar without putting them on your plan show here."
-    : "Nothing is scheduled this month.";
-const FEW = 5; // of them show, the rest behind a tap
+const LEGEND = { plan: "In your plan", own: "Not in your plan" };
+const NONE = { past: "Nothing done", ahead: "Nothing planned" };
 const ADD = {
   title: "Add a workout",
   text: "Pick one from the library and send it to your calendar.",
@@ -345,19 +487,16 @@ const ADD = {
   open: "/workouts",
 };
 
-/** Month m, and this month and the next 11. got: Intervals.icu answered. ahead: what can be changed here. */
-async function lookAt({ owner, env }: any, today: Day, m: string) {
-  const now = today.slice(0, 7),
-    spans: [Day, Day][] = [[gridOf(now)[0], gridOf(monthAdd(now, MONTHS - 1))[1]]];
-  // An earlier month is asked for by itself, not with all between.
-  if (m < now) spans.unshift([gridOf(m)[0], [gridOf(m)[1], addDays(spans[0][0], -1)].sort()[0]]);
-  const ask = (what: (from: Day, to: Day) => string) =>
-    Promise.all(spans.map(([from, to]) => intervals(owner.cred, `/athlete/0/${what(from, to)}`)));
+/** What these days hold. got: Intervals.icu answered. ahead: what can be changed here. */
+async function lookAt({ owner, env }: any, today: Day, spans: [Day, Day][]) {
+  const ask = (of: [Day, Day][], what: (from: Day, to: Day) => string) =>
+    Promise.all(of.map(([from, to]) => intervals(owner.cred, `/athlete/0/${what(from, to)}`)));
   const [plan, evs, acts] = await Promise.all([
     loadPlan(env),
-    owner ? ask((from, to) => `events?oldest=${from}&newest=${to}&category=WORKOUT`).catch(() => null) : [],
+    owner ? ask(spans, (from, to) => `events?oldest=${from}&newest=${to}&category=WORKOUT`).catch(() => null) : [],
     owner
       ? ask(
+          spans.filter(([from]) => from <= today),
           (from, to) => `activities?oldest=${from}&newest=${to < today ? to : today}&fields=${ACTIVITY_FIELDS}`,
         ).catch(() => null)
       : [],
@@ -374,25 +513,31 @@ async function lookAt({ owner, env }: any, today: Day, m: string) {
   return { plan, got: !!got, ahead, items, weeks: got ? weekTotals(items, today) : {} };
 }
 
-/** The same for the phone app (GET /api/v1/calendar). It turns the months ahead itself, and asks for an earlier one (m). */
+/** The same for the phone app (GET /api/v1/calendar): this month and the next 11, which it turns itself, and an earlier one it
+ *  asks for (m), with the week after it for the 14 days. */
 export async function calendarData(ctx: any, today: Day, asked: unknown, message = ""): Promise<CalendarData> {
   const m = cleanMonth(asked, today),
-    { plan, got, ahead, items, weeks } = await lookAt(ctx, today, m),
+    now = today.slice(0, 7),
+    spans: [Day, Day][] = [[gridOf(now)[0], addDays(gridOf(monthAdd(now, MONTHS - 1))[1], 7)]];
+  if (m < now) spans.unshift([gridOf(m)[0], [addDays(gridOf(m)[1], 7), addDays(spans[0][0], -1)].sort()[0]]);
+  const { plan, got, ahead, items, weeks } = await lookAt(ctx, today, spans),
     ours = String(ctx.env.INTERVALS_CLIENT_ID || "");
   return {
     state: "plan",
     message,
     today,
     month: m,
-    first: monthAdd(today.slice(0, 7), -BACK),
-    last: monthAdd(today.slice(0, 7), MONTHS - 1),
+    first: monthAdd(now, -BACK),
+    last: monthAdd(now, MONTHS - 1),
+    views: [...VIEWS],
     items: items.map(({ secs, tss, ...x }) => x),
     weeks,
+    none: NONE,
     hint: HINT.add,
+    plus: HINT.plus,
     library: libraryOf(plan),
-    ...(plan ? { legend: { plan: "In your plan", own: "Not in your plan" } } : {}),
-    ...(got ? { heading: headingOf(plan), empty: emptyOf(plan) } : { trouble: DOWN }),
-    few: FEW,
+    ...(plan ? { legend: LEGEND } : {}),
+    ...(got ? {} : { trouble: DOWN }),
     list: ahead.map((e: any) => ({
       id: String(e.id),
       date: dayOf(e),
@@ -412,25 +557,12 @@ export const calendarSays = (q: URLSearchParams) =>
 
 export async function calendarPage(ctx: any, today: Day): Promise<Response> {
   const { base, owner, env, url } = ctx,
-    m = cleanMonth(url.searchParams.get("m"), today),
-    { plan, got, ahead, items, weeks } = await lookAt(ctx, today, m);
+    look = lookOf((k) => url.searchParams.get(k), today),
+    { plan, got, ahead, items, weeks } = await lookAt(ctx, today, [spanOf(look)]);
   const ok = MSG[url.searchParams.get("ok")],
     err = ERR[url.searchParams.get("err")],
     at = url.searchParams.get("at");
-  // Those of the weeks on screen: a year of them would be a long list.
-  const [from, to] = gridOf(m),
-    list = ahead.filter((e: any) => dayOf(e) >= from && dayOf(e) <= to);
-  const rows = (some: any[]) =>
-    some.map((e: any) => (
-      <EditRow
-        e={e}
-        base={base}
-        m={m}
-        today={today}
-        ours={String(env.INTERVALS_CLIENT_ID || "")}
-        open={!!err && at === String(e.id)}
-      />
-    ));
+  const seen = { look, items, weeks, today, base, library: libraryOf(plan) };
   return wattsPage(
     base,
     "Calendar",
@@ -439,42 +571,42 @@ export async function calendarPage(ctx: any, today: Day): Promise<Response> {
       {owner ? null : <NeedOwner base={base} />}
       {err ? <div class="flash err">{err}</div> : ok ? <div class="flash ok">{ok}</div> : null}
       {got ? null : <div class="flash err">{DOWN}</div>}
-      <Month m={m} items={items} weeks={weeks} today={today} base={base} library={libraryOf(plan)} />
+      <Head look={look} today={today} base={base} />
+      {look.v === "month" || look.v === "two" ? <Weeks {...seen} /> : <Days {...seen} />}
       {plan ? (
         <p class="callegend">
           <span>
-            <i></i>In your plan
+            <i></i>
+            {LEGEND.plan}
           </span>
           <span>
-            <i class="own"></i>Not in your plan
+            <i class="own"></i>
+            {LEGEND.own}
           </span>
         </p>
       ) : null}
       <p class="calhint">
-        {HINT.add} <span>{HINT.drag}</span>
+        {look.v === "week" || look.v === "day" ? HINT.plus : HINT.add}{" "}
+        {look.v === "day" ? null : <span>{HINT.drag}</span>}
       </p>
       <form method="post" action={`${base}/calendar`} id="calmove" hidden>
         <input type="hidden" name="do" value="move" />
-        <input type="hidden" name="m" value={m} />
+        <LookFields look={look} />
         <input type="hidden" name="what" />
         <input type="hidden" name="date" />
       </form>
-      <script dangerouslySetInnerHTML={{ __html: DRAG_JS }} />
-      {got && to >= today ? (
-        <>
-          <h2>{headingOf(plan)}</h2>
-          {list.length ? null : <p class="note">{emptyOf(plan)}</p>}
-          {rows(list.slice(0, FEW))}
-          {list.length > FEW ? (
-            <details class="calmore" open={!!err && list.slice(FEW).some((e: any) => at === String(e.id))}>
-              <summary>Show {list.length - FEW} more</summary>
-              {rows(list.slice(FEW))}
-            </details>
-          ) : null}
-        </>
-      ) : null}
+      {ahead.map((e: any) => (
+        <EditBox
+          e={e}
+          base={base}
+          look={look}
+          today={today}
+          ours={String(env.INTERVALS_CLIENT_ID || "")}
+          open={!!err && at === String(e.id)}
+        />
+      ))}
+      <script dangerouslySetInnerHTML={{ __html: DRAG_JS + EDIT_JS }} />
       <ActRow title={ADD.title} sub={ADD.text} button={ADD.button} label="Browse workouts" href={base + ADD.open} />
-      <script dangerouslySetInnerHTML={{ __html: OPEN_JS }} />
     </div>,
     { active: "/calendar" },
   );
@@ -530,11 +662,9 @@ export async function changeCalendar(ctx: any, form: FormData, today: Day): Prom
     moving = get("do") === "move",
     id = get(moving ? "what" : "id"),
     date = get("date"),
-    dateOk = DATE_RE.test(date) && !Number.isNaN(Date.parse(date)) && date >= today;
-  const back = (q: Record<string, string>, month = get("m")) => {
-    const m = cleanMonth(month, today);
-    return redirect(`${base}/calendar?${new URLSearchParams({ ...(m === today.slice(0, 7) ? {} : { m }), ...q })}`);
-  };
+    dateOk = isDay(date) && date >= today,
+    look = lookOf(get, today);
+  const back = (q: Record<string, string>, d = look.d) => redirect(base + addressOf({ ...look, d }, today, q));
   if (moving && !dateOk) return back({ err: "date" });
   if (moving && DATE_RE.test(id)) return back(await movePlans(ctx, id, date, today));
   if (!owner || !/^\d{1,15}$/.test(id)) return back({ err: "gone" });
@@ -566,7 +696,7 @@ export async function changeCalendar(ctx: any, form: FormData, today: Day): Prom
     if (Object.keys(change).length)
       await intervals(owner.cred, path, { method: "PUT", body: JSON.stringify({ category: "WORKOUT", ...change }) });
     if (date !== dayOf(e)) await forgetSent(env, e, today);
-    return moving ? back({ ok: "moved" }) : back({ ok: "saved" }, date.slice(0, 7));
+    return moving ? back({ ok: "moved" }) : back({ ok: "saved" }, date);
   } catch (x: any) {
     if (x?.status === 404) return back({ err: "gone" });
     console.log("calendar change failed:", String(x?.message || x));

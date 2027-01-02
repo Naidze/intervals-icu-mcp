@@ -1492,7 +1492,7 @@ async function askAbout(route, rel) {
     changes: [],
   };
 }
-const KEEP_PARAMS = new Set(["c", "d", "s", "do", "m"]); // library filters (category, length, sport), the calendar's month and the season simulator's change; other query strings (flash messages, "for" a day) are dropped
+const KEEP_PARAMS = new Set(["c", "d", "s", "do", "m", "v"]); // library filters (category, length, sport), the calendar's month or view and the season simulator's change; other query strings (flash messages, "for" a day) are dropped
 function staticPath(rel) {
   const u = new URL(rel, ORIGIN);
   let path = u.pathname.replace(/\/$/, "") || "";
@@ -1698,12 +1698,21 @@ while (queue.length) {
   }
   let html = await res.text();
   html = html.replace(/href="\/watts-next([^"]*)"/g, (all, rel) => {
-    const r = (rel || "/").replace(/&#39;/g, "%27").replace(/&amp;/g, "&"); // JSX pages write & in links as &amp; (valid HTML)
+    let r = (rel || "/").replace(/&#39;/g, "%27").replace(/&amp;/g, "&"); // JSX pages write & in links as &amp; (valid HTML)
     const ask = r.startsWith("/coach?ask=") ? r.slice("/coach".length) : "";
     if (ask) askLinks.push([route, r]);
     if (/^\/(terms|privacy)$/.test(r)) return `href="https://watts-next.cc${r}"`; // the real ones, not copies
     if (SKIP.some((re) => re.test(r))) return `href="#" data-demo-off`;
     if (/\.(png|webmanifest|js)(\?|$)/.test(r)) return all;
+    // The calendar's weeks and days: only those around today, or there'd be a page for every day of two years.
+    const cal = r.match(/^\/calendar\?v=(two|week|day)&d=([\d-]{10})$/);
+    if (cal) {
+      const days = (a, b) => (Date.parse(b) - Date.parse(a)) / 864e5,
+        step = { two: 14, week: 7, day: 1 }[cal[1]],
+        by = (days(mondayOf(TODAY), mondayOf(cal[2])) / step) | 0;
+      if (step === 1 ? Math.abs(days(TODAY, cal[2])) > 3 : Math.abs(by) > 1) return `href="#" data-demo-off`;
+      if (step > 1) r = "/calendar?v=" + cal[1] + (by ? "&d=" + add(TODAY, by * step) : "");
+    }
     const sp = staticPath(r);
     if (IN_MAIN.some((re) => re.test(r))) wanted.add(sp.route);
     if (IN_MAIN.some((re) => re.test(r))) return `href="${MAIN}${sp.href.slice(BASE.length)}${attr(ask)}"`;

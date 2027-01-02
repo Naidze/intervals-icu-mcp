@@ -2050,7 +2050,7 @@ await settle();
   );
   assert(
     [
-      r.heading,
+      ...r.views.map((v) => v.name),
       r.legend.plan,
       r.legend.own,
       r.steps,

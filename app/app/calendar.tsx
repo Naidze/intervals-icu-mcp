@@ -23,14 +23,16 @@ import { useCalendar } from "../lib/plan";
 import { useTheme } from "../theme";
 import { Field } from "../ui/builder";
 import { DateField, DAYS, nameOf, next } from "../ui/calendar";
+import { Seg } from "../ui/seg";
 import { Sheet } from "../ui/select";
-import { ActionRow, Button, Heading, PAD, Section, T } from "../ui/parts";
+import { ActionRow, Button, PAD, Section, T } from "../ui/parts";
 import { SportSign } from "../ui/sign";
 import { Frame, Scrolls } from "../ui/tabbed";
-import { Unfolds, useUnfold } from "../ui/unfold";
+import { Unfolds } from "../ui/unfold";
 import { Said, Trouble, Wait } from "../ui/workout";
 
 type Item = CalendarData["items"][number];
+type Kind = CalendarData["views"][number]["id"];
 
 export default function Calendar({
   tab = false,
@@ -41,34 +43,30 @@ export default function Calendar({
     go = useGo(),
     { m = "" } = useLocalSearchParams<{ m?: string }>(),
     { data, busy, trouble, clear, load, send, turn } = useCalendar(m);
-  const [turned, setTurned] = useState(m),
-    [open, setOpen] = useState(""),
+  const [turned, setTurned] = useState(m && m + "-01"), // a day of what's on screen
+    [view, setView] = useState<Kind>("month"),
+    [open, setOpen] = useState(""), // being changed, under the calendar
     [picked, setPicked] = useState<Item | null>(null), // tapped: what to do with it?
-    [all, setAll] = useState(false), // more than the first few of the list
     [moving, setMoving] = useState<Item | null>(null), // its new day is tapped next
     [pulled, setPulled] = useState(false),
     scroll = useRef<ScrollViewInstance>(null),
     page = useRef<ViewInstance>(null),
-    rows = useRef<Record<string, ViewInstance | null>>({});
+    form = useRef<ViewInstance>(null);
   const d = data?.state === "plan" ? data : null,
-    month = d && (turned >= d.first && turned <= d.last ? turned : d.today.slice(0, 7)),
-    there = !!d && !!month && (month >= d.today.slice(0, 7) || month === d.month); // an earlier month comes by itself
+    day = d ? (within(d, turned) ? turned : d.today) : "",
+    there = !!d && (day.slice(0, 7) >= d.today.slice(0, 7) || day.slice(0, 7) === d.month), // an earlier month comes by itself
+    edited = d?.list.find((w) => w.id === open);
   const turnTo = (to: string) => {
     setTurned(to);
-    setAll(false);
-    turn(to);
+    setOpen("");
+    turn(to.slice(0, 7));
   };
-  // The list under the month: those of the weeks on screen.
-  const span = month ? gridOf(month) : ["", ""],
-    list = d?.list.filter((w) => w.date >= span[0] && w.date <= span[1]) || [],
-    listed = !!d?.heading && span[1] >= d.today;
-  // Tapped in the month: on to its row, opened.
+  // Tapped in the calendar: what to change shows under it.
   const show = (id: string) => {
-    if (d && list.findIndex((w) => w.id === id) >= d.few) setAll(true);
     setOpen(id);
     setTimeout(() => {
       if (page.current)
-        rows.current[id]?.measureLayout(page.current, (_x, y) => scroll.current?.scrollTo({ y, animated: true }));
+        form.current?.measureLayout(page.current, (_x, y) => scroll.current?.scrollTo({ y, animated: true }));
     }, 60);
   };
   const pull = async () => {
@@ -79,7 +77,7 @@ export default function Calendar({
   const act = async (s: Send) => {
     if (!(await send(s))) return;
     setOpen("");
-    if (s.do === "save") turnTo(String(s.date).slice(0, 7));
+    if (s.do === "save") turnTo(String(s.date));
     scroll.current?.scrollTo({ y: 0, animated: true });
   };
   const openIt = (w: Item) => (w.id ? show(w.id) : w.open && go(w.open));
@@ -89,6 +87,14 @@ export default function Calendar({
     setMoving(null);
     if (date !== moving.date) act({ ...moving.move, date });
   };
+  const seen = (of: CalendarData): SeenProps => ({
+    d: of,
+    look: { view, day },
+    there,
+    moving,
+    onDay,
+    onItem: (w) => (w.move ? setPicked(w) : openIt(w)),
+  });
   return (
     <Frame tab={tab}>
       <Trouble text={trouble} onClose={clear} />
@@ -125,60 +131,41 @@ export default function Calendar({
                     <Button label="Cancel" onPress={() => setMoving(null)} />
                   </View>
                 ) : null}
-                <Month
-                  d={d}
-                  month={month || ""}
-                  there={there}
-                  turn={turnTo}
-                  moving={moving}
-                  onDay={onDay}
-                  onItem={(w) => (w.move ? setPicked(w) : openIt(w))}
+                <Seg
+                  label="View"
+                  wide
+                  options={d.views.map((x) => [x.id, x.name] as const)}
+                  value={view}
+                  onPick={(v) => {
+                    setView(v);
+                    setOpen("");
+                  }}
                 />
+                <Turn d={d} look={{ view, day }} turn={turnTo} />
+                {view === "month" || view === "two" ? <Weeks {...seen(d)} /> : <Days {...seen(d)} />}
                 {d.legend ? (
                   <View style={{ flexDirection: "row", gap: 18, marginTop: 10 }}>
                     <Key text={d.legend.plan} />
                     <Key own text={d.legend.own} />
                   </View>
                 ) : null}
-                <T kind="small" style={{ marginTop: 8 }}>
-                  {d.hint}
+                <T kind="small" style={{ marginTop: 8, marginBottom: 16 }}>
+                  {view === "month" || view === "two" ? d.hint : d.plus}
                 </T>
-                {listed ? <Heading>{d.heading}</Heading> : null}
-                {listed && !list.length ? (
-                  <T kind="note" style={{ marginBottom: 12 }}>
-                    {d.empty}
-                  </T>
-                ) : null}
-                {(all ? list : list.slice(0, d.few)).map((w) => (
-                  <View
-                    key={w.id}
-                    ref={(v) => {
-                      rows.current[w.id] = v;
-                    }}
-                    collapsable={false}
-                  >
-                    <Row
-                      w={w}
+                {edited ? (
+                  <View ref={form} collapsable={false} style={{ marginTop: 24 }}>
+                    <Change
+                      key={edited.id}
+                      w={edited}
                       d={d}
-                      open={open === w.id}
-                      onOpen={() => setOpen(open === w.id ? "" : w.id)}
                       send={act}
                       busy={busy}
+                      onClose={() => {
+                        setOpen("");
+                        scroll.current?.scrollTo({ y: 0, animated: true });
+                      }}
                     />
                   </View>
-                ))}
-                {!all && list.length > d.few ? (
-                  <Section>
-                    <Pressable
-                      onPress={() => setAll(true)}
-                      accessibilityRole="button"
-                      style={({ pressed }) => pressed && { opacity: 0.6 }}
-                    >
-                      <T kind="strong" color={t.accent}>
-                        Show {list.length - d.few} more
-                      </T>
-                    </Pressable>
-                  </Section>
                 ) : null}
                 <ActionRow title={d.add.title} text={d.add.text} button={d.add.button} onPress={() => go(d.add.open)} />
               </View>
@@ -202,6 +189,7 @@ export default function Calendar({
               button="Move"
               onPress={() => {
                 setMoving(picked);
+                if (view === "day") setView("week"); // other days to tap
                 setPicked(null);
                 scroll.current?.scrollTo({ y: 0, animated: true });
               }}
@@ -228,6 +216,28 @@ const gridOf = (month: string) => {
   return [addDays(month + "-01", -day(month + "-01")), addDays(end, 6 - day(end))];
 };
 
+const mondayOf = (day: string) => addDays(day, -((new Date(day + "T12:00:00Z").getUTCDay() + 6) % 7));
+interface Look {
+  view: Kind;
+  day: string;
+}
+/** The days on screen, the first and the last. */
+const spanOf = ({ view, day }: Look) =>
+  view === "month"
+    ? gridOf(day.slice(0, 7))
+    : view === "day"
+      ? [day, day]
+      : [mondayOf(day), addDays(mondayOf(day), view === "two" ? 13 : 6)];
+const within = (d: CalendarData, day: string) => day.slice(0, 7) >= d.first && day.slice(0, 7) <= d.last;
+const titleOf = (look: Look) => {
+  const [from, to] = spanOf(look);
+  return look.view === "month"
+    ? nameOf(look.day.slice(0, 7))
+    : look.view === "day"
+      ? dayName(from)
+      : `${dayName(from).slice(4)} – ${dayName(to).slice(4)}`;
+};
+
 /** The plan's are quiet, the others stand out in green. */
 const useChip = (own?: boolean, past = false) => {
   const t = useTheme();
@@ -245,43 +255,55 @@ function Key({ text, own }: { text: string; own?: boolean }) {
   );
 }
 
-interface MonthProps {
-  d: CalendarData;
-  month: string;
-  /** What the month holds is known. */
-  there: boolean;
-  turn: (m: string) => void;
-  moving: Item | null;
-  onDay: (date: string) => void;
-  onItem: (w: Item) => void;
-}
-function Month({ d, month, there, turn, moving, onDay, onItem }: MonthProps) {
-  const t = useTheme(),
-    [start, end] = gridOf(month),
-    weeks: string[] = [];
-  for (let w = start; w <= end; w = addDays(w, 7)) weeks.push(w);
+/** What's on screen, between the arrows to the one before and after. */
+function Turn({ d, look, turn }: { d: CalendarData; look: Look; turn: (day: string) => void }) {
   const arrow = (by: number, sign: string, name: string) => {
-    const to = next(month, by);
+    const m = next(look.day.slice(0, 7), by),
+      to =
+        look.view === "month"
+          ? m === d.today.slice(0, 7)
+            ? d.today
+            : m + "-01"
+          : addDays(look.day, by * { two: 14, week: 7, day: 1 }[look.view]);
     return (
       <View style={{ width: 44 }}>
-        {to >= d.first && to <= d.last ? <Button label={sign} name={name} onPress={() => turn(to)} /> : null}
+        {within(d, to) ? <Button label={sign} name={name} onPress={() => turn(to)} /> : null}
       </View>
     );
   };
   return (
+    <View style={{ flexDirection: "row", alignItems: "center", marginVertical: 12 }}>
+      {arrow(-1, "‹", "Previous")}
+      <T
+        kind="head"
+        accessibilityRole="header"
+        accessibilityLiveRegion="polite"
+        style={{ flex: 1, textAlign: "center" }}
+      >
+        {titleOf(look)}
+      </T>
+      {arrow(1, "›", "Next")}
+    </View>
+  );
+}
+
+interface SeenProps {
+  d: CalendarData;
+  look: Look;
+  /** What the days hold is known. */
+  there: boolean;
+  moving: Item | null;
+  onDay: (date: string) => void;
+  onItem: (w: Item) => void;
+}
+/** A month or two weeks: a row a week, with its hours and TSS. */
+function Weeks({ d, look, there, moving, onDay, onItem }: SeenProps) {
+  const t = useTheme(),
+    [start, end] = spanOf(look),
+    weeks: string[] = [];
+  for (let w = start; w <= end; w = addDays(w, 7)) weeks.push(w);
+  return (
     <>
-      <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 12 }}>
-        {arrow(-1, "‹", "Previous month")}
-        <T
-          kind="head"
-          accessibilityRole="header"
-          accessibilityLiveRegion="polite"
-          style={{ flex: 1, textAlign: "center" }}
-        >
-          {nameOf(month)}
-        </T>
-        {arrow(1, "›", "Next month")}
-      </View>
       <View style={{ flexDirection: "row" }} accessible={false}>
         {DAYS.map((x) => (
           <T
@@ -305,7 +327,8 @@ function Month({ d, month, there, turn, moving, onDay, onItem }: MonthProps) {
                     key={x}
                     x={x}
                     d={d}
-                    out={x.slice(0, 7) !== month}
+                    out={look.view === "month" && x.slice(0, 7) !== look.day.slice(0, 7)}
+                    times={look.view === "two"}
                     items={there ? d.items.filter((y) => y.date === x) : []}
                     moving={moving}
                     onDay={onDay}
@@ -334,13 +357,136 @@ function Month({ d, month, there, turn, moving, onDay, onItem }: MonthProps) {
   );
 }
 
-interface CellProps extends Pick<MonthProps, "d" | "moving" | "onDay" | "onItem"> {
+/** A week or a day: the days under each other, with everything about their workouts. */
+function Days({ d, look, there, moving, onDay, onItem }: SeenProps) {
+  const t = useTheme(),
+    [start, end] = spanOf(look),
+    week = look.view === "week",
+    days: string[] = [];
+  for (let x = start; x <= end; x = addDays(x, 1)) days.push(x);
+  return (
+    <>
+      {week && there && d.weeks[start] ? (
+        <T kind="small" style={{ marginTop: -6, marginBottom: 12, textAlign: "center" }}>
+          {d.weeks[start].join(" · ")}
+        </T>
+      ) : null}
+      <View style={{ borderBottomWidth: 1, borderBottomColor: t.line, opacity: there ? 1 : 0.5 }}>
+        {days.map((x) => {
+          const past = x < d.today,
+            now = x === d.today,
+            items = there ? d.items.filter((y) => y.date === x) : [],
+            target = !!moving && !past; // a tap anywhere on the day means it
+          const inside = (
+            <>
+              {week ? (
+                <View accessible accessibilityLabel={dayName(x)} style={{ width: 40, opacity: past ? 0.5 : 1 }}>
+                  <T kind="small" maxFontSizeMultiplier={1.2} style={{ fontSize: 12, textAlign: "center" }}>
+                    {dayName(x).slice(0, 3)}
+                  </T>
+                  <View style={[styles.date, now && { backgroundColor: t.accent }]}>
+                    <T kind="strong" maxFontSizeMultiplier={1.2} color={now ? t.accentInk : t.ink}>
+                      {Number(x.slice(8))}
+                    </T>
+                  </View>
+                </View>
+              ) : null}
+              <View style={{ flex: 1, gap: 6 }}>
+                {there && !items.length ? <T kind="note">{past ? d.none.past : d.none.ahead}</T> : null}
+                {items.map((w, i) => (
+                  <Line
+                    key={i}
+                    w={w}
+                    past={past}
+                    note={d.legend?.own}
+                    onPress={
+                      moving ? (past ? undefined : () => onDay(x)) : w.id || w.open ? () => onItem(w) : undefined
+                    }
+                  />
+                ))}
+              </View>
+              {past || moving ? null : (
+                <Button label="+" name={`Add a workout on ${dayName(x)}`} onPress={() => onDay(x)} />
+              )}
+            </>
+          );
+          return target ? (
+            <Pressable
+              key={x}
+              onPress={() => onDay(x)}
+              accessibilityRole="button"
+              accessibilityLabel={`Move it to ${dayName(x)}`}
+              style={[
+                styles.row,
+                { borderTopColor: t.line },
+                x !== moving?.date && { backgroundColor: t.accent + "1f" },
+              ]}
+            >
+              {inside}
+            </Pressable>
+          ) : (
+            <View key={x} style={[styles.row, { borderTopColor: t.line }]}>
+              {inside}
+            </View>
+          );
+        })}
+      </View>
+    </>
+  );
+}
+
+const spoken = (w: Item, note?: string) =>
+  [`${dayName(w.date)}: ${w.name}`, w.time, w.mark, w.own && note?.toLowerCase()].filter(Boolean).join(", ");
+
+/** A workout in a week or a day. */
+function Line({ w, past, note, onPress }: ChipProps) {
+  const t = useTheme(),
+    chip = useChip(w.own, past),
+    fade = past ? 0.5 : 1;
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={!onPress}
+      accessibilityRole="button"
+      accessibilityLabel={spoken(w, note)}
+      style={({ pressed }) => [styles.line, chip, pressed && { opacity: 0.6 }]}
+    >
+      {w.sign ? (
+        <View style={{ opacity: fade }}>
+          <SportSign s={w.sign} color={t.ink} size={20} />
+        </View>
+      ) : null}
+      <View style={{ flex: 1, opacity: fade }}>
+        <T kind="strong">{w.name}</T>
+        {w.sub ? <T kind="small">{w.sub}</T> : null}
+      </View>
+      {w.mark ? <Mark w={w} size={16} /> : null}
+    </Pressable>
+  );
+}
+function Mark({ w, size }: { w: Item; size: number }) {
+  const t = useTheme();
+  return (
+    <T
+      kind="small"
+      maxFontSizeMultiplier={1.1}
+      color={w.mark === "done" ? t.accent : t.err}
+      style={{ fontSize: size, lineHeight: size + 4, fontWeight: "700" }}
+    >
+      {w.mark === "done" ? "✓" : "✕"}
+    </T>
+  );
+}
+
+interface CellProps extends Pick<SeenProps, "d" | "moving" | "onDay" | "onItem"> {
   x: string;
   items: Item[];
   /** A day of the month before or after. */
   out: boolean;
+  /** How long each takes, too. */
+  times: boolean;
 }
-function Cell({ x, d, out, items, moving, onDay, onItem }: CellProps) {
+function Cell({ x, d, out, times, items, moving, onDay, onItem }: CellProps) {
   const t = useTheme(),
     now = x === d.today,
     past = x < d.today;
@@ -375,6 +521,7 @@ function Cell({ x, d, out, items, moving, onDay, onItem }: CellProps) {
           w={w}
           past={past}
           note={d.legend?.own}
+          timed={times}
           onPress={moving ? (past ? undefined : () => onDay(x)) : w.id || w.open ? () => onItem(w) : undefined}
         />
       ))}
@@ -382,7 +529,13 @@ function Cell({ x, d, out, items, moving, onDay, onItem }: CellProps) {
   );
 }
 
-function Chip({ w, past, note, onPress }: { w: Item; past: boolean; note?: string; onPress?: () => void }) {
+interface ChipProps {
+  w: Item;
+  past: boolean;
+  note?: string;
+  onPress?: () => void;
+}
+function Chip({ w, past, note, timed, onPress }: ChipProps & { timed: boolean }) {
   const t = useTheme(),
     chip = useChip(w.own, past),
     fade = past ? 0.5 : 1, // all but the mark
@@ -392,11 +545,12 @@ function Chip({ w, past, note, onPress }: { w: Item; past: boolean; note?: strin
       onPress={onPress}
       disabled={!onPress}
       accessibilityRole="button"
-      accessibilityLabel={`${dayName(w.date)}: ${w.name}${w.mark ? `, ${w.mark}` : ""}${w.own && note ? `, ${note.toLowerCase()}` : ""}`}
+      accessibilityLabel={spoken(w, note)}
       style={({ pressed }) => [
         styles.chip,
         chip,
         named && { justifyContent: "flex-start", gap: 5 },
+        timed && { flexWrap: "wrap", paddingVertical: 3 },
         pressed && { opacity: 0.6 },
       ]}
     >
@@ -416,64 +570,55 @@ function Chip({ w, past, note, onPress }: { w: Item; past: boolean; note?: strin
           {w.name}
         </T>
       )}
-      {w.mark ? (
+      {w.mark ? <Mark w={w} size={12} /> : null}
+      {timed && w.time ? (
         <T
           kind="small"
           maxFontSizeMultiplier={1.1}
-          color={w.mark === "done" ? t.accent : t.err}
-          style={{ fontSize: 12, lineHeight: 16, fontWeight: "700" }}
+          style={{
+            width: named ? undefined : "100%",
+            textAlign: "center",
+            fontSize: 11,
+            lineHeight: 14,
+            opacity: fade,
+          }}
         >
-          {w.mark === "done" ? "✓" : "✕"}
+          {w.time}
         </T>
       ) : null}
     </Pressable>
   );
 }
 
-interface RowProps {
+interface EditProps {
   w: CalendarData["list"][number];
   d: CalendarData;
-  open: boolean;
-  onOpen: () => void;
   send: (s: Send) => void;
   busy: boolean;
 }
-function Row({ w, d, open, onOpen, send, busy }: RowProps) {
+function Change({ onClose, ...props }: EditProps & { onClose: () => void }) {
   const t = useTheme(),
-    { row, press } = useUnfold(open);
+    { w } = props;
   return (
-    <View ref={row} collapsable={false}>
-      <Section>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 16 }}>
-          <View style={{ flex: 1 }}>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-              <SportSign s={w.sign} color={t.ink} />
-              <T kind="strong" style={{ flexShrink: 1 }}>
-                {w.name}
-              </T>
-            </View>
-            <T kind="small">{w.sub}</T>
+    <Section>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 16, marginBottom: 14 }}>
+        <View style={{ flex: 1 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+            <SportSign s={w.sign} color={t.ink} />
+            <T kind="strong" style={{ flexShrink: 1 }}>
+              {w.name}
+            </T>
           </View>
-          <Button
-            label={open ? "Close" : "Edit"}
-            name={`${open ? "Close" : "Edit"}: ${w.name}`}
-            onPress={() => {
-              press();
-              onOpen();
-            }}
-          />
+          <T kind="small">{w.sub}</T>
         </View>
-        {open ? (
-          <View style={{ paddingTop: 14, paddingBottom: 6 }}>
-            {w.locked ? <T kind="note">{w.locked}</T> : <Edit w={w} d={d} send={send} busy={busy} />}
-          </View>
-        ) : null}
-      </Section>
-    </View>
+        <Button label="Close" name={`Close: ${w.name}`} onPress={onClose} />
+      </View>
+      {w.locked ? <T kind="note">{w.locked}</T> : <Edit {...props} />}
+    </Section>
   );
 }
 
-function Edit({ w, d, send, busy }: Omit<RowProps, "open" | "onOpen">) {
+function Edit({ w, d, send, busy }: EditProps) {
   const t = useTheme(),
     [date, setDate] = useState(w.date),
     [name, setName] = useState(w.name),
@@ -536,6 +681,24 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 10,
+  },
+  row: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 68, paddingVertical: 8, borderTopWidth: 1 },
+  date: {
+    minWidth: 30,
+    height: 30,
+    borderRadius: 15,
+    alignSelf: "center",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  line: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderRadius: 10,
+    borderWidth: 1,
   },
   number: {
     minWidth: 24,

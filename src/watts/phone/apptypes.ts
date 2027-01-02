@@ -912,12 +912,16 @@ export interface CalendarData {
   /** The first and the last month there is, "2027-12". */
   first: string;
   last: string;
+  views: { id: "month" | "two" | "week" | "day"; name: string }[];
   /** own: not in the plan. With an id it's in the list below; the others have what they open, if anything. move: what to
    *  send to move it, with the new `date`. */
   items: {
     date: string;
     sign: Sign;
     name: string;
+    /** "1h05", and "1h05 · 60 TSS". */
+    time: string;
+    sub: string;
     mark?: "done" | "missed";
     own?: boolean;
     id?: string;
@@ -926,18 +930,18 @@ export interface CalendarData {
   }[];
   /** Hours and TSS by the week's Monday. */
   weeks: Record<string, string[]>;
-  /** Under the month. */
+  /** On a day without a workout. */
+  none: { past: string; ahead: string };
+  /** Under a week or a day: how to add one. */
+  plus: string;
+  /** Under the month and the two weeks. */
   hint: string;
   /** Picking a workout for a day: this, and "for=" with the day. */
   library: string;
   legend?: { plan: string; own: string };
-  heading?: string;
-  /** When the month on screen has none of the list. */
-  empty?: string;
   /** Intervals.icu didn't answer. */
   trouble?: string;
-  /** What can be changed, a year of it: the app shows the month on screen's, the first `few` until asked for more. locked: why this one can't. */
-  few: number;
+  /** What can be changed. locked: why this one can't. */
   list: { id: string; date: string; sign: Sign; name: string; sub: string; text: string; locked?: string }[];
   /** Under the steps: how they're written. */
   steps: string;

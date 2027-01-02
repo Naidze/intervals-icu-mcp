@@ -19071,13 +19071,36 @@ const testEnv = env;
         !html.includes('data-move="2027-01-04"'),
       "calendar: a day from today on takes a workout, and what's ahead can be dragged",
     );
-    evs.push(...[11, 12, 13, 14, 15, 16].map((i) => ev(100 + i, "2027-01-" + i)));
-    html = await page();
+    // The other views: two weeks, a week, a day.
+    asked.length = 0;
+    html = await page("?v=two&d=2027-01-07");
     assert(
-      /Show \d+ more<\/summary>/.test(html) &&
-        html.indexOf('id="w116"') > html.indexOf('class="calmore"') &&
-        !(await page("?m=2026-11")).includes("Not in your plan</h2>"),
-      "calendar: a long list shows its first few, and a past month none",
+      html.includes("4 Jan – 17 Jan") &&
+        html.includes('href="/calendar?v=two&amp;d=2027-01-21"') &&
+        html.includes('id="w20"') &&
+        !html.includes('data-day="2027-01-18"') &&
+        asked.length === 2,
+      "calendar: 14 days from that week's Monday, and only they are asked for",
+    );
+    html = await page("?v=week&d=2027-02-10");
+    assert(
+      html.includes("8 Feb – 14 Feb") && html.includes('href="#w21"') && html.includes("Nothing planned"),
+      "calendar: a week, day by day",
+    );
+    html = await page("?v=day");
+    assert(
+      html.includes("Wednesday 6 January") &&
+        html.includes('href="/calendar?v=day&amp;d=2027-01-07"') &&
+        html.includes('href="/calendar?v=week"') &&
+        (await page("?v=day&d=2020-01-01")).includes("Wednesday 6 January") &&
+        (await page("?v=day&d=2027-99-99")).includes("Wednesday 6 January"),
+      "calendar: a day, and today for one that can't be shown",
+    );
+    assert(
+      (await go({ do: "move", what: "99", date: "2027-01-09", v: "week", d: "2027-01-13" })).startsWith(
+        "/calendar?v=week&d=2027-01-13&err=",
+      ) && (await page("?v=week&d=2027-01-13&err=date&at=20")).includes("Pick a day from today on."),
+      "calendar: a change comes back to the same view",
     );
     // Moving: one outside the plan, then the plan's own.
     sent.length = 0;
