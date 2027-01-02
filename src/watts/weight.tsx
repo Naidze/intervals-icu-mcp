@@ -5,19 +5,9 @@
 import { addDays } from "../util.js";
 import { Hover } from "./graph.js";
 import { Metric } from "./readypage.js";
+import { daysBetween, shortDay, dayLabel } from "./days.js";
 
 const r1 = (n: number) => Math.round(n * 10) / 10;
-const dayGap = (a: string, b: string) =>
-  Math.round((Date.parse(b + "T12:00:00Z") - Date.parse(a + "T12:00:00Z")) / 864e5);
-export const dShort = (d: string) =>
-  new Date(d + "T12:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
-const dLong = (d: string) =>
-  new Date(d + "T12:00:00Z").toLocaleDateString("en-GB", {
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-    timeZone: "UTC",
-  });
 
 // The trend follows the weigh-ins with a 10-day time constant, so a heavy morning after a big dinner barely moves it.
 const TREND_DAYS = 10;
@@ -43,11 +33,11 @@ export function weighIns(wellness: any[]): WeighIn[] {
   for (const w of rows) {
     const kg = Number(w.weight),
       fat = Number(w.bodyFat) > 0 ? Number(w.bodyFat) : null;
-    const carried = prev && fat == null && prev.weight === w.weight && dayGap(prev.id, w.id) === 1;
+    const carried = prev && fat == null && prev.weight === w.weight && daysBetween(prev.id, w.id) === 1;
     prev = w;
     if (carried) continue;
     const last = out[out.length - 1];
-    const gap = last ? dayGap(last.d, w.id) : Infinity;
+    const gap = last ? daysBetween(last.d, w.id) : Infinity;
     const restart = gap > BREAK_DAYS;
     const trend = restart ? kg : last.trend + (kg - last.trend) * (1 - Math.exp(-gap / TREND_DAYS));
     out.push({ d: w.id, kg, fat, trend, restart });
@@ -80,9 +70,9 @@ export function weightParts({
     value: last.kg.toFixed(1),
     sub: [
       more
-        ? `${signed(last.trend - first.trend)} kg since ${dShort(first.d)}`
+        ? `${signed(last.trend - first.trend)} kg since ${shortDay(first.d)}`
         : "Weigh in a few more times to see your trend",
-      last.d < addDays(today, -7) ? `last on ${dShort(last.d)}` : "",
+      last.d < addDays(today, -7) ? `last on ${shortDay(last.d)}` : "",
     ]
       .filter(Boolean)
       .join(", "),
@@ -108,12 +98,12 @@ export function WeightRows(of: Parameters<typeof weightParts>[0]) {
     last = pts[pts.length - 1],
     first = pts[0];
   // The trend on a date axis (one slot per day), so a long gap breaks the tiny line like the big one.
-  const n = dayGap(first.d, last.d) + 1;
+  const n = daysBetween(first.d, last.d) + 1;
   const lo = Math.min(...pts.map((p) => p.trend)),
     hi = Math.max(...pts.map((p) => p.trend));
   const tiny = trendPieces(pts).map((l) =>
     l.map((p) => [
-      r1((dayGap(first.d, p.d) / Math.max(1, n - 1)) * 120),
+      r1((daysBetween(first.d, p.d) / Math.max(1, n - 1)) * 120),
       r1(3 + (1 - (p.trend - lo) / (hi - lo || 1)) * 28),
     ]),
   );
@@ -149,7 +139,7 @@ export function weightAxes(pts: WeighIn[], from: string, today: string) {
   lo = Math.floor(lo / step) * step;
   hi = Math.ceil(hi / step) * step;
   const start = pts[0].d < from ? pts[0].d : from,
-    span = Math.max(1, dayGap(start, today)),
+    span = Math.max(1, daysBetween(start, today)),
     grid: number[] = [];
   for (let v = lo; v <= hi; v += step) grid.push(v);
   // Places from 0 to 1, up is more.
@@ -157,13 +147,13 @@ export function weightAxes(pts: WeighIn[], from: string, today: string) {
     grid,
     start,
     mid: addDays(start, Math.round(span / 2)),
-    x: (d: string) => dayGap(start, d) / span,
+    x: (d: string) => daysBetween(start, d) / span,
     y: (v: number) => (v - lo) / (hi - lo),
   };
 }
 /** What a weigh-in says when it's pointed at. */
 export const weighHover = (p: WeighIn) => ({
-  t: dLong(p.d),
+  t: dayLabel(p.d),
   r: [
     ["Weight", `${p.kg.toFixed(1)} kg`, "l-wkg"],
     ["Trend", `${p.trend.toFixed(1)} kg`, "l-wtr"],
@@ -201,13 +191,13 @@ function WeightChart({ pts, from, today }: { pts: WeighIn[]; from: string; today
           {lines.map((l) => (l.length > 1 ? <polyline class="ln l-wtr" points={l.join(" ")} /> : null))}
           <circle class="wnow" cx={r1(x(pts[pts.length - 1].d))} cy={r1(y(pts[pts.length - 1].trend))} r="6" />
           <text class="gx" text-anchor="start" x={L} y={H - 6}>
-            {dShort(start)}
+            {shortDay(start)}
           </text>
           <text class="gx" x={r1(x(mid))} y={H - 6}>
-            {dShort(mid)}
+            {shortDay(mid)}
           </text>
           <text class="gx" text-anchor="end" x={W - R} y={H - 6}>
-            {dShort(today)}
+            {shortDay(today)}
           </text>
         </svg>
       </Hover>

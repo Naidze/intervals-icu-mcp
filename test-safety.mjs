@@ -10,7 +10,8 @@ import { wattsStore, putRow } from "./src/db/store.js";
 import { addRider, approve, allRiders } from "./src/db/riders.js";
 import { backupState, backupStep, listBackups, restore } from "./src/db/backup.js";
 import { deleteRiderData, removeRider } from "./src/watts/rider.js";
-import { WATCH_CRON, cleanError, recentErrors, report, resetAlerts, watch } from "./src/watts/alerts.js";
+import { WATCH_CRON, cleanError, report, resetAlerts, watch } from "./src/watts/alerts.js";
+import { recentErrors } from "./src/db/errors.js";
 import { fakeD1, inRequest, most } from "./test-d1.mjs";
 
 let n = 0;

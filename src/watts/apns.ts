@@ -6,6 +6,7 @@
 
 import type { Message } from "./push.js";
 import type { Env } from "../types.js";
+import { b64url } from "../util.js";
 
 const APP_ID = "cc.wattsnext.app";
 // An app from TestFlight or the store has an address at the first, one put on the phone by Xcode at the second. The
@@ -17,11 +18,6 @@ export const apnsReady = (env: Env) => !!(env.APNS_KEY && env.APNS_KEY_ID && env
 export const isToken = (x: unknown): x is string =>
   typeof x === "string" && /^[0-9a-f]{64,200}$/i.test(x) && x.length % 2 === 0;
 
-const b64url = (b: Uint8Array) =>
-  btoa(String.fromCharCode(...b))
-    .replace(/\+/g, "-")
-    .replace(/\//g, "_")
-    .replace(/=+$/, "");
 const part = (o: unknown) => b64url(new TextEncoder().encode(JSON.stringify(o)));
 
 // Apple wants the same pass used for 20 to 60 minutes.

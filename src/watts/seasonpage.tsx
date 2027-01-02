@@ -1,8 +1,8 @@
 // The season simulator page (/plan/whatif): pick a change, see fitness and form on race day move, then apply it.
 // The page is a plain link/GET form, so it works without JavaScript; SIM_JS swaps the results in without a reload.
 
-import { dayLabel } from "./days.js";
-import { addDays } from "../util.js";
+import { shortDay, dayLabel } from "./days.js";
+import { redirect, addDays } from "../util.js";
 import { hasCoachAI } from "./ai.js";
 import { logChanges } from "./adapt.js";
 import { Hover, longDur } from "./graph.js";
@@ -39,8 +39,6 @@ import { loadPlan, savePlan, syncPlan } from "./sync.js";
 import type { Day, Plan } from "../types.js";
 
 const arrive = (f: number) => (f < 5 && f >= -10 ? "neither fresh nor tired" : formWord(f));
-const redirect = (to: string) => new Response(null, { status: 303, headers: { location: to } });
-const dShort = (d: Day) => dayLabel(d, { day: "numeric", month: "short" });
 const r1 = (n: number) => Math.round(n * 10) / 10;
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
@@ -104,7 +102,7 @@ function SeasonChart({ sim, plan }: { sim: Simulation; plan: Plan }) {
           class="graph simgraph"
           viewBox={`0 0 ${W} ${H}`}
           role="img"
-          aria-label={`Fitness from today to ${dShort(plan.goal.date!)}: ${f(base[n])} with the plan as it is, ${f(next[n])} with your change`}
+          aria-label={`Fitness from today to ${shortDay(plan.goal.date!)}: ${f(base[n])} with the plan as it is, ${f(next[n])} with your change`}
         >
           {band ? (
             <rect
@@ -142,7 +140,7 @@ function SeasonChart({ sim, plan }: { sim: Simulation; plan: Plan }) {
             Today
           </text>
           <text class="gx" text-anchor="end" x={W - R} y={H - 6}>
-            {dShort(plan.goal.date!)}
+            {shortDay(plan.goal.date!)}
           </text>
         </svg>
       </Hover>
@@ -364,7 +362,7 @@ function Result({
               {sim.weeks.map(({ w, before, after }) => (
                 <li>
                   <b>Week {w.n}</b>
-                  <span class="d">{dShort(w.start)}</span>
+                  <span class="d">{shortDay(w.start)}</span>
                   <span>{ridesChange(before.rides, after.rides, run)}</span>
                   <span class="r">{timeChange(before.time, after.time)}</span>
                 </li>
@@ -419,7 +417,7 @@ function Applied({ base, plan, today }: { base: string; plan: Plan; today: Day }
             <input type="hidden" name="undo" value="1" />
             <span>
               <b>Last change: {plan.simUndo.name}</b>
-              Undo puts the coming days back as they were on {dShort(plan.simUndo.at)}, before it.
+              Undo puts the coming days back as they were on {shortDay(plan.simUndo.at)}, before it.
             </span>
             <button class="ghost small" type="submit">
               Undo
@@ -551,7 +549,7 @@ export async function changeWhatIf({ env, base, owner }: any, form: any, today: 
     const wi = parseWhatIf(form, plan, today);
     const sim = simulate(plan, wi, today);
     if (!sim || !worthApplying(sim)) return redirect(`${base}/plan/whatif?err=1`);
-    const name = whatIfName(wi, plan, dShort);
+    const name = whatIfName(wi, plan, shortDay);
     commitWhatIf(plan, wi, today, name);
     text =
       wi.kind === "off"

@@ -3,6 +3,7 @@
 import type { YearCard } from "./apptypes.js";
 import type { DayGraph, Totals, YearStats } from "./yearstats.js";
 import type { YearType } from "./yeartype.js";
+import { monthName } from "./days.js";
 
 export type { YearCard };
 
@@ -10,7 +11,6 @@ const num = (v: number) => Math.round(v).toLocaleString("en-GB");
 const one = (v: number) => Math.round(v * 10) / 10;
 const dm = (d: string) =>
   new Date(d + "T12:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "long", timeZone: "UTC" });
-const month = (d: string) => new Date(d + "T12:00:00Z").toLocaleDateString("en-GB", { month: "long", timeZone: "UTC" });
 const hm = (s: number) => {
   const m = Math.round(s / 60);
   return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}`;
@@ -68,8 +68,8 @@ function fitnessCard(y: YearStats): YearCard | null {
     z = y.fit[y.fit.length - 1],
     peak = y.fit.reduce((m, f) => (f.ctl > m.ctl ? f : m));
   const gain = Math.round(z.ctl) - Math.round(a.ctl),
-    from = month(a.start),
-    to = month(z.start);
+    from = monthName(a.start),
+    to = monthName(z.start);
   return {
     id: "fitness",
     look: "orange",

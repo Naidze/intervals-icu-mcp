@@ -10,8 +10,7 @@ import { Hero } from "./pageparts.js";
 import { wattsPage } from "./layout.js";
 import type { Kit } from "./exercises.js";
 import type { Day, Env, Plan } from "../types.js";
-
-const redirect = (to: string) => new Response(null, { status: 303, headers: { location: to } });
+import { redirect } from "../util.js";
 
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 

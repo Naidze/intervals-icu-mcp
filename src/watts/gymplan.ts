@@ -2,7 +2,7 @@
 // default, nothing is put there) or Watts Next, which picks a library session for the phase and their equipment.
 // Mobility fills easy and rest days. plan.gymAuto holds the choice; fillGym puts the sessions in plan.gym (marked
 // `auto`) for the whole plan each time the plan is synced, and leaves alone what the rider put there, did or took off.
-import { daysBetween } from "./days.js";
+import { weekday, daysBetween } from "./days.js";
 import { addDays } from "../util.js";
 import { isHard, isStrengthDay, isWeeklyStrength, sessionsOn } from "./adapt.js";
 import type { Kit } from "./exercises.js";
@@ -25,6 +25,7 @@ import { skipSession, unskipSession } from "./manage.js";
 import { sportOf } from "./sport.js";
 import { workoutById } from "./workouts.js";
 import type { Day, Plan, Week } from "../types.js";
+import { isAway } from "./planweeks.js";
 
 export interface GymAuto {
   /** Strength weekdays (1 = Monday) Watts Next plans. The other ones are the rider's own coach's. */
@@ -40,8 +41,6 @@ export interface GymAuto {
 export const MOB_WEEK: Record<number, number> = { 10: 3, 30: 2, 60: 1 };
 const LEARN_WEEKS = 3;
 const autoOf = (plan: Plan) => plan.gymAuto as GymAuto | undefined;
-const dow = (d: Day) => ((new Date(d + "T12:00:00Z").getUTCDay() + 6) % 7) + 1;
-const away = (plan: Plan, d: Day) => (plan.timeOff || []).some((o) => d >= o.from && d <= o.to);
 const rideOn = (w: Week, d: Day) =>
   w.sessions.find((s) => s.date === d && s.status !== "skipped" && s.status !== "missed");
 const learning = (g: GymAuto, w: Week) => g.fresh && daysBetween(g.from, w.start) < LEARN_WEEKS * 7 - 6;
@@ -65,7 +64,7 @@ export function strengthFor(plan: Plan, w: Week, date: Day, nth: number): string
 /** The mobility session for a day: by its length, what was done the day before, and turns between the others. */
 export function mobilityFor(plan: Plan, w: Week, date: Day, mins: number): string {
   const run = isRunGoal(plan.goal),
-    turn = (list: string[]) => list[(w.n + dow(date)) % list.length];
+    turn = (list: string[]) => list[(w.n + weekday(date)) % list.length];
   if (mins === 60) return w.n % 2 ? "m-full-60" : "m-hips-60";
   if (mins === 30)
     return w.sessions.some((s) => s.role === "long" && s.date === addDays(date, -1))
@@ -114,7 +113,7 @@ export function mobilityTip(plan: Plan, date: Day, kit: Kit[] | null): { s: GymS
   const check = plan.readiness?.date === date ? plan.readiness.checkin : null;
   if (
     plan.tipOff === date ||
-    away(plan, date) ||
+    isAway(plan, date) ||
     check?.sick ||
     plan.gymSkip?.[date]?.includes("mobility") ||
     gymOn(plan, date).some((x) => x.s.kind === "mobility")
@@ -194,7 +193,7 @@ export function fillGym(plan: Plan, today: Day) {
       for (const d of days) {
         if (!isStrengthDay(plan, d)) continue;
         const n = nth++;
-        if (d < today || !isWeeklyStrength(plan, d) || !g.days.includes(dow(d)) || away(plan, d)) continue;
+        if (d < today || !isWeeklyStrength(plan, d) || !g.days.includes(weekday(d)) || isAway(plan, d)) continue;
         inPlan.add(d + "strength");
         const now = at(d, "strength");
         if (skipped(d, "strength")) continue;
@@ -216,7 +215,7 @@ export function fillGym(plan: Plan, today: Day) {
         const r = rideOn(w, d);
         if (r && isHard(r) && r.status === "planned") return false;
         return (
-          !away(plan, d) &&
+          !isAway(plan, d) &&
           !(long && isStrengthDay(plan, d)) &&
           !(plan.goal.type === "event" && daysBetween(d, plan.goal.date!) < (long ? 3 : 1))
         );

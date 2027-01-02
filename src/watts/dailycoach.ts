@@ -16,9 +16,9 @@ import { fmtPace, paceAt } from "./sport.js";
 import { asksWorkoutChoices } from "./chatasks.js";
 import { workoutChoices } from "./chattools.js";
 import type { Env } from "../types.js";
+import { weekday } from "./days.js";
 
 const WD = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-const isoDow = (d: string) => ((new Date(d + "T12:00:00Z").getUTCDay() + 6) % 7) + 1;
 
 export const DAILY_PROMPT = `You are the athlete's cycling and running coach inside their training app. They don't follow a plan: each day the app suggests one workout from its library, from their readiness, their last two weeks and their preferences. Answer briefly and concretely, from the data given, like a coach on their side.
 Answer with JSON only: {"reply": "your answer, plain text, no markdown", "workout_id": null or a library id, "workout_options": [], "session": null or {"id": "", "date": "YYYY-MM-DD", "avoid": [], "max_minutes": null}, "remember": [], "forget": []}
@@ -79,7 +79,7 @@ export function dailyContext(
     gym
       ? `Strength equipment: ${kitWords(gym.kit)}. Strength and mobility sessions (id|kind|name|minutes|for):\n${(["strength", "mobility"] as const).flatMap((kind) => findSessions({ kind }, gym, 60).sessions.map((s) => `${s.id}|${kind}|${s.name}|${s.minutes}|${s.for}`)).join("\n")}`
       : "",
-    `Library for today (id|sport|category|minutes|level), up to ${p.minutes[isoDow(today)] || 60} min:\n${libraryLines(p.minutes[isoDow(today)] || 60, p.sport, athlete?.rideBy === "hr")}`,
+    `Library for today (id|sport|category|minutes|level), up to ${p.minutes[weekday(today)] || 60} min:\n${libraryLines(p.minutes[weekday(today)] || 60, p.sport, athlete?.rideBy === "hr")}`,
   ];
   return withWeekdays(lines.filter(Boolean).join("\n"));
 }
@@ -116,7 +116,7 @@ export async function dailyAnswer(
   const reply = idsToNames(String(j.reply || "").trim()) || "Sorry, I don't have an answer for that.";
   const changes: string[] = [];
   const remembered: any[] = [];
-  const minutes = state.prefs?.minutes[isoDow(today)] || 60;
+  const minutes = state.prefs?.minutes[weekday(today)] || 60;
   const ask = history.filter((m) => m.role === "user").at(-1)?.text || "";
   const offering = !!j.workout_options?.length || asksWorkoutChoices(ask);
   const allowed = new Set(

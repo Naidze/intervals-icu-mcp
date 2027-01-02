@@ -2,7 +2,7 @@
 
 import type { SeasonData } from "./apptypes.js";
 import { hasCoachAI } from "./ai.js";
-import { dayLabel } from "./days.js";
+import { shortDay, dayLabel } from "./days.js";
 import { isRunGoal } from "./methods.js";
 import {
   applyNote,
@@ -25,7 +25,6 @@ import { type FitPoint, canUndo, parseWhatIf, simulate, worthApplying } from "./
 import type { Day, Plan } from "../types.js";
 import { addDays } from "../util.js";
 
-const short = (d: Day) => dayLabel(d, { day: "numeric", month: "short" });
 const strings = (o: Record<string, unknown>) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, String(v)]));
 
 export function seasonData(env: any, plan: Plan, asked: { get(k: string): any }, today: Day, message = ""): SeasonData {
@@ -53,7 +52,7 @@ export function seasonData(env: any, plan: Plan, asked: { get(k: string): any },
         ? [
             {
               title: `Last change: ${undo.name}`,
-              text: `Undo puts the coming days back as they were on ${short(undo.at)}, before it.`,
+              text: `Undo puts the coming days back as they were on ${shortDay(undo.at)}, before it.`,
               button: "Undo",
               send: { do: "undo" },
             },
@@ -92,20 +91,20 @@ export function seasonData(env: any, plan: Plan, asked: { get(k: string): any },
       title: `Fitness to ${event ? "race day" : "the end of the plan"}`,
       goal: goalName(plan.goal),
       from: "Today",
-      to: short(plan.goal.date!),
+      to: shortDay(plan.goal.date!),
       plan: base,
       change: next,
       low: Math.floor(Math.min(...all) / 5) * 5,
       high: Math.ceil(Math.max(...all) / 5) * 5,
       band: band && { from: band.a, to: band.b, label: band.label },
-      label: `Fitness from today to ${short(plan.goal.date!)}: ${end(base)} with the plan as it is, ${end(next)} with your change`,
+      label: `Fitness from today to ${shortDay(plan.goal.date!)}: ${end(base)} with the plan as it is, ${end(next)} with your change`,
     },
     at: event ? "On race day" : "At the end of the plan",
     stats: statsOf(sim),
     say: sayOf(sim, plan, today),
     weeks: sim.weeks.map(({ w, before, after }) => ({
       name: `Week ${w.n}`,
-      day: short(w.start),
+      day: shortDay(w.start),
       rides: ridesChange(before.rides, after.rides, isRunGoal(plan.goal)),
       time: timeChange(before.time, after.time),
     })),

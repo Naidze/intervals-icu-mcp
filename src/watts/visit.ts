@@ -22,9 +22,6 @@ export interface Visit {
   today: string;
 }
 
-export const redirect = (to: string, headers = {}) =>
-  new Response(null, { status: 303, headers: { location: to, ...headers } });
-
 export const localDay = (tz: any, d = new Date()) => {
   try {
     return new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(

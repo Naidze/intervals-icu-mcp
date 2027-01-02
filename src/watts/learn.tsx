@@ -9,7 +9,7 @@
 // asked: the last day the question of the day was answered.
 
 import { wellness } from "./wellnessLessons.js";
-import { addDays } from "../util.js";
+import { redirect, addDays } from "../util.js";
 import type { Child } from "../jsx.js";
 import type { Day, Env, Plan, Session } from "../types.js";
 import { refreshAthlete, rideHrZones, runHrZones, setMyPace, setRunBy, thresholds } from "./owner.js";
@@ -50,7 +50,6 @@ import {
 import { loadPlan, savePlan, syncPlan } from "./sync.js";
 import { workoutById } from "./workouts.js";
 
-const redirect = (to: string) => new Response(null, { status: 303, headers: { location: to } });
 export const LEARN_KEY = "watts:learn";
 export interface Learn {
   at: Day;

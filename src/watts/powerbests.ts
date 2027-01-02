@@ -2,9 +2,8 @@
 import type { Day } from "../types.js";
 import { addDays, daysApart } from "../util.js";
 import { intervals } from "../intervals/api.js";
+import { monthName } from "./days.js";
 
-const monthName = (d: Day) =>
-  new Date(d + "T12:00:00Z").toLocaleDateString("en-GB", { month: "long", timeZone: "UTC" });
 const BESTS: [secs: number, name: string, inText: string][] = [
   [1200, "20 minutes", "20 min"],
   [300, "5 minutes", "5 min"],

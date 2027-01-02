@@ -162,3 +162,18 @@ export const whereOf = (e: any) =>
     .slice(0, 4)
     .map((l) => l.trim())
     .join(" < ");
+
+/** To another page, after a form or when this one has nothing to show. */
+export const redirect = (to: string, headers = {}) =>
+  new Response(null, { status: 303, headers: { location: to, ...headers } });
+
+export const b64url = (b: Uint8Array | ArrayBuffer) =>
+  btoa(String.fromCharCode(...new Uint8Array(b)))
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "");
+
+/** "a, b and c" */
+export const listed = (xs: string[]) =>
+  xs.length > 1 ? `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}` : xs[0] || "";
+export const upper = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);

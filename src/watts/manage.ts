@@ -3,7 +3,7 @@
 
 import { addDays } from "../util.js";
 import { ease, isHard, isStrengthSkipped, isWeeklyStrength, moveLater } from "./adapt.js";
-import { allSessions, carryEvents, daysOfWeek, weekOf, weekday } from "./planweeks.js";
+import { allSessions, carryEvents, daysOfWeek, weekOf } from "./planweeks.js";
 import { rebuildWeek, weekLoad, weekTime } from "./plan.js";
 import { isRunGoal } from "./methods.js";
 import { sportOf } from "./sport.js";
@@ -11,6 +11,7 @@ import { pickWorkout, type Prefs } from "./suggest.js";
 import { isCheck } from "./starttest.js";
 import { libraryFor, workoutById } from "./workouts.js";
 import type { Day, Plan, Session, Week } from "../types.js";
+import { weekday } from "./days.js";
 
 export const sessionAt = (plan: Plan, date: Day) => allSessions(plan).find((s) => s.date === date) || null;
 

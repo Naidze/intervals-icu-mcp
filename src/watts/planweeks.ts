@@ -3,8 +3,7 @@
 import { addDays } from "../util.js";
 import type { Day, Plan, Session, Week } from "../types.js";
 import { libraryFor } from "./workouts.js";
-
-export const weekday = (day: Day) => ((new Date(day + "T12:00:00Z").getUTCDay() + 6) % 7) + 1; // 1 = Monday
+import { weekday } from "./days.js";
 
 // Longest endurance (or recovery) ride that fits, capped at `capMin`. With a `flavour` (an id fragment such as
 // "tempo" or "lowcad"), the longest endurance ride of that kind that fits, if there is one.
@@ -60,3 +59,5 @@ export function carryEvents(before: Session[], plan: Plan) {
     else if (same.eventId == null) same.eventId = s.eventId;
   }
 }
+/** In time off the rider planned (season.ts). */
+export const isAway = (plan: Plan, d: Day) => (plan.timeOff || []).some((o) => d >= o.from && d <= o.to);

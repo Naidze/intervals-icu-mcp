@@ -23,6 +23,7 @@ import {
 import { allSessions } from "./planweeks.js";
 import { fmtPace, sportOf } from "./sport.js";
 import { workoutById } from "./workouts.js";
+import { dayLabel } from "./days.js";
 
 // ---------- the rider's last workout ----------
 
@@ -290,13 +291,6 @@ function heartQuestion(d: any): Question | null {
   return null;
 }
 
-const dayText = (d: Day) =>
-  new Date(d + "T12:00:00Z").toLocaleDateString("en-GB", {
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-    timeZone: "UTC",
-  });
 const clock = (secs: number) =>
   secs >= 3600 ? `${Math.floor(secs / 3600)} h ${Math.round((secs % 3600) / 60)} min` : `${Math.round(secs / 60)} min`;
 /** The last workout as it's drawn: `of` puts a value between the bottom (0) and the top (1). */
@@ -317,7 +311,7 @@ export function lastGraph(sport: Sport, thr: any, last: Lately | null) {
     text: w.ex
       ? `An example ${word}${t.own ? " with your numbers" : ""}. Your own shows up here once you've finished one from your plan.`
       : `Your last ${word} from the plan.`,
-    tag: w.date ? dayText(w.date) : "Example",
+    tag: w.date ? dayLabel(w.date) : "Example",
     label: `${{ power: "Power", hr: "Heart rate", pace: "Pace" }[by]} through the ${word}`,
     foot: [
       "0",

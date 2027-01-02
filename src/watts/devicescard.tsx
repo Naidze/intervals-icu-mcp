@@ -1,6 +1,6 @@
 // The inside of the "Devices and apps" row in Settings (what's in it: devices.ts).
 
-import { addDays } from "../util.js";
+import { listed, upper, addDays } from "../util.js";
 import { dayLabel } from "./days.js";
 import { BrandIcon } from "./brandicon.js";
 import { DAYS, offs, type Item, type Link, type Part, type SeenSource } from "./devices.js";
@@ -19,13 +19,11 @@ export function does({ link, gone }: Item) {
 }
 
 const WORD: Record<Part, string> = { acts: "activities", body: "sleep and health data", out: "planned workouts" };
-const and = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}` : xs[0] || "");
-const upper = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** What is switched off at a connected brand, in words: the row that turns it on. */
 export const turnOns = (links: Link[] | null | undefined, athlete: any) =>
   offs(links, !noNights(athlete)).map((x) => {
-    const parts = and(x.parts.map((p) => WORD[p]));
+    const parts = listed(x.parts.map((p) => WORD[p]));
     return {
       id: x.id,
       title: `${x.name} is connected`,

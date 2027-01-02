@@ -1,7 +1,7 @@
 // The Progress page (/progress): how fitness moved as one big graph, weekly load as bars, then a row per number.
 // With a plan it compares with what was planned; without one (daily suggestions) it shows the last 12 weeks.
 
-import { dayLabel, daysBetween } from "./days.js";
+import { shortDay, dayLabel, daysBetween } from "./days.js";
 import { intervals } from "../intervals/api.js";
 import { addDays } from "../util.js";
 import { isRun, notDue } from "./adapt.js";
@@ -19,7 +19,6 @@ import { Hero, HeroStats } from "./pageparts.js";
 import { WeightRows, weightParts } from "./weight.js";
 import { YearRow } from "./year.js";
 
-const short = (d: string) => dayLabel(d, { day: "numeric", month: "short" });
 const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "0");
 
 export interface Fit {
@@ -75,9 +74,9 @@ function FitGraph({ series }: { series: Fit[] }) {
         </svg>
       </Hover>
       <div class="fitx" aria-hidden="true">
-        <span>{short(first)}</span>
-        <span>{short(addDays(first, Math.round(span / 2)))}</span>
-        <span>{short(last)}</span>
+        <span>{shortDay(first)}</span>
+        <span>{shortDay(addDays(first, Math.round(span / 2)))}</span>
+        <span>{shortDay(last)}</span>
       </div>
       <ul class="legend">
         <li>
@@ -409,7 +408,7 @@ export async function planProgress({ owner, athlete }: any, plan: any, today: st
     .filter((w: any) => w.start <= today)
     .map((w: any, _: number, all: any[]) => ({
       name: addDays(w.start, 6) >= today ? (all.length > 6 ? "Now" : "This week") : `Week ${w.n}`,
-      full: `Week ${w.n} · ${short(w.start)}`,
+      full: `Week ${w.n} · ${shortDay(w.start)}`,
       ride: Math.round(actual[w.start] || 0),
       run: 0,
       plan: weekLoad(w),
@@ -507,8 +506,8 @@ export async function dailyProgress({ owner, athlete }: any, today: string, week
       label: "Weekly load",
       weeks: weeks.map((w) => ({
         ...w,
-        name: addDays(w.start, 6) >= today ? "Now" : short(w.start),
-        full: `Week of ${short(w.start)}`,
+        name: addDays(w.start, 6) >= today ? "Now" : shortDay(w.start),
+        full: `Week of ${shortDay(w.start)}`,
       })),
       split: runs > 0,
       // Bars of zero draw nothing, so say why it's empty (new rider, or sessions without a load).

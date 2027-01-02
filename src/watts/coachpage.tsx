@@ -3,7 +3,7 @@
 import { thrOn } from "./place.js";
 import { calendarFailed, report } from "./alerts.js";
 import { AI_LIMITS } from "./rider.js";
-import { plainDates } from "../util.js";
+import { redirect, plainDates } from "../util.js";
 import { logChanges } from "./adapt.js";
 import { aiSteps, aiTrouble, hasCoachAI, stepName } from "./ai.js";
 import { chat } from "./chat.js";
@@ -56,7 +56,6 @@ export function chatModels(env: Env) {
   const rest = names.slice(1);
   return `${names[0]}${rest.length ? ` (or ${rest.length > 1 ? `${rest.slice(0, -1).join(", ")} and ${rest.at(-1)}` : rest[0]} when it's slow or busy)` : ""}`;
 }
-const redirect = (to: string) => new Response(null, { status: 303, headers: { location: to } });
 export const SUGGESTIONS = [
   "Why is today's workout what it is?",
   "I'm away this weekend, can you rearrange my week?",

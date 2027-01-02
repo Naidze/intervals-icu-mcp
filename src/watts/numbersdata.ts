@@ -5,7 +5,7 @@
 import { usesGarmin } from "./account.js";
 import type { Block, ChartData, MetricData, PageData, Paint } from "./apptypes.js";
 import { BUSY_NIGHT, nightOffer, readyTier, TSS_WORDS } from "./cards.js";
-import { dayLabel, daysBetween } from "./days.js";
+import { shortDay, dayLabel, daysBetween } from "./days.js";
 import { GARMIN_PART } from "./garmincredit.js";
 import {
   FLASH,
@@ -35,7 +35,6 @@ import {
   bbKinds,
   bbStats,
   debtFrame,
-  dShort,
   hm,
   icuAbout,
   icuRows,
@@ -62,7 +61,7 @@ import {
 import { STAT_PAINT } from "./todaydata.js";
 import type { DebtTrend } from "./sleep-debt.js";
 import { bodyIn, noBodyRows } from "./wear.js";
-import { dShort as dayMonth, trendPieces, weighHover, weightAxes, weightParts } from "./weight.js";
+import { trendPieces, weighHover, weightAxes, weightParts } from "./weight.js";
 import { yearRows } from "./year.js";
 import { addDays } from "../util.js";
 import type { Day, Env, Plan } from "../types.js";
@@ -216,7 +215,7 @@ function lineChart(rows: any[], o: LineOpts): Block {
         : []),
       ...(f.now ? [{ x: r4(f.now.x), y: r4(f.now.y), paint: "accent" as const, size: 11, ring: true }] : []),
     ],
-    under: ends(dShort(f.start), dShort(f.end)),
+    under: ends(dayLabel(f.start), dayLabel(f.end)),
     points: points(f.hover),
   });
 }
@@ -270,7 +269,7 @@ function debtChart(debt: DebtTrend, baseline: number): Block {
     ],
     dots: [{ x: r4(f.now.x), y: r4(f.now.y), paint: "accent", size: 11, ring: true }],
     scale: f.hours.map((h) => ({ y: r4(h.y), text: h.text })),
-    under: ends(dShort(f.from), dShort(f.to)),
+    under: ends(dayLabel(f.from), dayLabel(f.to)),
     points: points(f.hover),
   });
 }
@@ -288,7 +287,7 @@ function stressChart(days: any[], to: string): Block {
       alpha: 0.45,
     })),
     lines: [{ pieces: f.line.map((l) => l.map(xy)), paint: "ink", width: 2.2 }],
-    under: ends(dShort(f.from), dShort(f.end)),
+    under: ends(dayLabel(f.from), dayLabel(f.end)),
     points: points(f.hover),
   });
 }
@@ -438,8 +437,7 @@ export function readinessData(
 
 // ---- progress ----
 
-const short = (d: string) => dayLabel(d, { day: "numeric", month: "short" }),
-  long = (d: string) => dayLabel(d, { weekday: "short", day: "numeric", month: "short" });
+const long = (d: string) => dayLabel(d, { weekday: "short", day: "numeric", month: "short" });
 const whole = (v: number | null | undefined) => (v == null || Number.isNaN(v) ? "–" : String(Math.round(v)));
 /** Fitness, fatigue and maybe form over the days. */
 const fitHover = (series: Fit[], x: (d: Fit, i: number) => number, ctl: string) =>
@@ -471,9 +469,9 @@ function fitChart(series: Fit[]): Block {
       { pieces: line("atl"), paint: "z5", width: 1.6 },
     ],
     under: [
-      { x: 0, text: short(first) },
-      { x: 0.5, text: short(addDays(first, Math.round(span / 2))) },
-      { x: 1, text: short(series[series.length - 1].id) },
+      { x: 0, text: shortDay(first) },
+      { x: 0.5, text: shortDay(addDays(first, Math.round(span / 2))) },
+      { x: 1, text: shortDay(series[series.length - 1].id) },
     ],
     legend: [
       { text: "Fitness", paint: "accent" },
@@ -506,7 +504,7 @@ function formChart(series: Fit[]): Block {
     rules: grid.map((v) => ({ y: y(v) })),
     scale: grid.map((v) => ({ y: y(v), text: String(v) })),
     lines: [line("ctl", { paint: "z2" }), line("atl", { paint: "z5" }), line("form", { paint: "z3", dash: true })],
-    under: at.map((i) => ({ x: x(i), text: short(series[i].id) })),
+    under: at.map((i) => ({ x: x(i), text: shortDay(series[i].id) })),
     legend: [
       { text: "Fitness (CTL)", paint: "z2" },
       { text: "Fatigue (ATL)", paint: "z5" },
@@ -615,9 +613,9 @@ function weightRows(of: ProgressParts["weight"]): Block[] {
             },
           ],
           under: [
-            { x: 0, text: dayMonth(f.start) },
-            { x: 0.5, text: dayMonth(f.mid) },
-            { x: 1, text: dayMonth(of.today) },
+            { x: 0, text: shortDay(f.start) },
+            { x: 0.5, text: shortDay(f.mid) },
+            { x: 1, text: shortDay(of.today) },
           ],
           legend: [
             { text: "Weigh-in (kg)", paint: "z2" },

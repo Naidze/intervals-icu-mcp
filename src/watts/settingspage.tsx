@@ -45,7 +45,7 @@ import { PushCard } from "./pushcard.js";
 import { kindsOn } from "./pushdata.js";
 import { webhookLink, webhookReady } from "./webhook.js";
 import type { Child } from "../jsx.js";
-import { recentErrors } from "./alerts.js";
+import { recentErrors } from "../db/errors.js";
 import { backupState } from "../db/backup.js";
 import { ago } from "./backupspage.js";
 import type { Env } from "../types.js";

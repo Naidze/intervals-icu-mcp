@@ -9,7 +9,7 @@
 // Secrets: GARMIN_CLIENT_ID and GARMIN_CLIENT_SECRET, from the app in Garmin's portal, and GARMIN_PUSH_SECRET, a long
 // random text of our own. The redirect URL to register there: https://watts-next.cc/garmin/callback
 
-import { cookieOf, isSealed, openSecret, randomToken, sealSecret, sha256, timingSafeEqual } from "../util.js";
+import { b64url, cookieOf, isSealed, openSecret, randomToken, sealSecret, sha256, timingSafeEqual } from "../util.js";
 import type { Env } from "../types.js";
 
 export const GARMIN_AUTHORIZE = "https://connect.garmin.com/oauth2Confirm";
@@ -29,11 +29,6 @@ export interface GarminTokens {
   exp: number; // when the access token runs out, ms
 }
 
-const b64url = (buf: ArrayBuffer) =>
-  btoa(String.fromCharCode(...new Uint8Array(buf)))
-    .replace(/\+/g, "-")
-    .replace(/\//g, "_")
-    .replace(/=+$/, "");
 const cookie = (value: string, age: number) =>
   `${COOKIE}=${value}; Path=/; Max-Age=${age}; HttpOnly; Secure; SameSite=Lax`;
 export const endGarminCookie = cookie("", 0);

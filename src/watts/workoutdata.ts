@@ -31,7 +31,7 @@ export const figuresOf = (r: any): { value: string; name: string }[] => [
 ];
 
 /** The score, Garmin's training effect and the rider's rating, in a row that opens. */
-function resultOf(s: any, w: any, te: any): NonNullable<WorkoutData["done"]>["result"] {
+export function resultOf(s: any, w: any, te: any): NonNullable<WorkoutData["done"]>["result"] {
   const r = s.actual?.ride || {},
     score = scoreFacts(s, w);
   const effect = effectData(teFor(te, r.start ? { start: r.start } : { name: r.name, sport: r.run ? "run" : "ride" }));
@@ -173,12 +173,15 @@ export function othersOn(
     }),
   ];
 }
+/** The hint of that row: which session, or how many, and their time. */
+export const alsoHint = (l: any[]) =>
+  `${l.length === 1 ? l[0].name || "1 session" : `${l.length} sessions`} · ${longDur(l.reduce((t, x) => t + (x.time || 0), 0))}`;
 /** The row the day's own rides, runs and sessions fold into. */
 export function alsoRow(plan: any, date: string, open: (x: any) => boolean) {
   const l = sessionsOn(plan, date);
   return l.length
     ? {
-        hint: `${l.length === 1 ? l[0].name || "1 session" : `${l.length} sessions`} · ${longDur(l.reduce((t, x) => t + (x.time || 0), 0))}`,
+        hint: alsoHint(l),
         open: l.some(open),
       }
     : undefined;
