@@ -1,5 +1,6 @@
 // What the phone app asks (src/watts/api.ts): signing in, Today and its taps. The app's own code is checked in app/.
 import { createHash, generateKeyPairSync, randomBytes, verify } from "node:crypto";
+import { readFileSync } from "node:fs";
 import worker from "./src/index.ts";
 import { generatePlan, parseGoalForm } from "./src/watts/plan.js";
 import { allSessions } from "./src/watts/planweeks.js";
@@ -957,5 +958,11 @@ r = await me("session", "DELETE");
 assert(r.ok && (await me("today")).status === 401, "signed out: the token is no good any more");
 assert(!subs().length, "and the phone gets no more messages");
 await settle();
+// How much room each movement takes is worked out beforehand for the phones.
+{
+  const { bounds } = await import("./src/watts/figure/body.ts"), { MOVES } = await import("./src/watts/figure/poses.ts"), boxes = JSON.parse(readFileSync("app/figure/boxes.json", "utf8"));
+  const off = Object.entries(MOVES).filter(([id, m]) => { const b = bounds(m); return ![...b.at, b.w, b.h, b.d].every((v, i) => Math.abs(v - boxes[id]?.[i]) < 0.06); }).map(([id]) => id);
+  assert(!off.length, `app/figure/boxes.json is old (npx tsx app/tools/boxes.mjs): ${off}`);
+}
 console.log(`all ${n} app tests passed`);
 process.exit(0);
