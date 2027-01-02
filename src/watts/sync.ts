@@ -133,16 +133,18 @@ const RUN_NOTE: Record<string, string> = {
 export function eventFor(s: Session, thr: any = null, plan: any = null) {
   const w = workoutById(s.workoutId);
   const sport = sportOf(w);
-  const by = exportBy(sport, { ...thr, ftp: thr?.ftp || plan?.rideFtp });
+  const ftp = thr?.ftp || plan?.rideFtp;
+  const by = exportBy(sport, { ...thr, ftp });
   const feel = byFeelOnly(plan, s);
-  const watts = by.watts || (s.workoutId === RAMP_TEST && plan ? RAMP_FTP : null);
+  // The ramp test finds the FTP, so without one it goes in set watts, for a rider on heart rate targets too.
+  const steps = s.workoutId === RAMP_TEST && plan && !ftp ? { sport, watts: RAMP_FTP } : by;
   const note = (s.start ? "Your first test: it finds your numbers, so every workout after it fits you." : isCheck(w.id) ? "Zone check: do your zones feel right?" : isNew(plan) && feelLine(w) ? feelLine(w) : sport === "run" ? (s.role ? RUN_NOTE[s.role] : "") : w.id === HR_TEST ? "Heart rate test: see where your threshold is now." : ROLE_NOTE[s.role!]) || "";
   return {
     category: "WORKOUT",
     start_date_local: `${s.date}T00:00:00`,
     type: SPORTS[sport].type,
     name: w.name,
-    description: `${note} ${aboutFor(w, by)}\n\n${toIntervalsText(w.steps, { ...by, feel, watts })}`.trim(),
+    description: `${note} ${aboutFor(w, by)}\n\n${toIntervalsText(w.steps, { ...steps, feel })}`.trim(),
     external_id: planExternalId(s.date),
   };
 }

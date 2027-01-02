@@ -165,6 +165,10 @@ assert(WORKOUTS.every((w) => !/\d+x\n\S.* \d+x/.test(toIntervalsText(w.steps)) &
   const plan = { rideFtp: 225 };
   assert(eventFor(session, {}, plan).description.endsWith("- 5m ramp 90-113w\n- 20m 113w\n- 5m ramp 113-90w"), "Easy spin 30 matches the app");
   assert(syncKey(session, plan) !== syncKey(session, { rideFtp: 199 }) && syncKey(session, plan) !== session.workoutId, "refresh stale power targets");
+  const ramp = { ...session, workoutId: "test-ramp" }, byHr = { rideBy: "hr", rideHr: { max: [120, 140, 155, 170, 190] } };
+  const rampText = (thr, p) => eventFor(ramp, thr, p).description;
+  assert(rampText(byHr, { rideBy: "hr" }).includes("- 1m 100w\n- 1m 112w"), "the ramp test without an FTP goes in watts for a rider on heart rate too");
+  assert(rampText({}, {}).includes("- 1m 100w\n- 1m 112w") && !/\dw\b/.test(rampText(byHr, { rideBy: "hr", rideFtp: 225 })), "other ramp tests go as before");
   for (const w of WORKOUTS) {
     const expected = toIntervalsText(w.steps).replace(/(\d+)(?:-(\d+))?%/g, (_, a, b) =>
       Math.round(a * 2.25) + (b ? "-" + Math.round(b * 2.25) : "") + "w");
