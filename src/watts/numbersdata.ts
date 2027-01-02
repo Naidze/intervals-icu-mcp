@@ -11,10 +11,11 @@ import { FLASH, abilityLines, BUSY_FOCUS, curveFrame, curveOf, headline, howItWo
 import type { Tone } from "./profilebase.js";
 import { fitTop, MAKE_PLAN, numberRows, type Fit, type ProgressParts, type WeekBar } from "./progresspage.js";
 import {
-  BB_LABEL, BB_LATE, BB_NOTE, BB_SPAN, bbFrame, bbKeyEnd, bbKinds, bbStats, dShort, hm, icuAbout, icuRows, lineFrame, linePieces, offersGarmin, readyTop, SCORE_HEAD, snapRows, sparkLines, SRC, sleepWeek, smoothPoints, STAGE_NAMES, STAGES, STRESS_LABEL, stressFrame, USE_GARMIN, waitWords, weekX,
+  BB_LABEL, BB_LATE, BB_NOTE, BB_SPAN, bbFrame, bbKeyEnd, bbKinds, bbStats, debtFrame, dShort, hm, icuAbout, icuRows, lineFrame, linePieces, offersGarmin, readyTop, SCORE_HEAD, snapRows, sparkLines, SRC, sleepWeek, smoothPoints, STAGE_NAMES, STAGES, STRESS_LABEL, stressFrame, USE_GARMIN, waitWords, weekX,
   type LineOpts, type ReadyRow,
 } from "./readypage.js";
 import { STAT_PAINT } from "./todaydata.js";
+import type { DebtTrend } from "./sleep-debt.js";
 import { bodyIn, noBodyRows } from "./wear.js";
 import { dShort as dayMonth, trendPieces, weighHover, weightAxes, weightParts } from "./weight.js";
 import { yearRows } from "./year.js";
@@ -30,6 +31,7 @@ const PAINT: Record<string, Paint> = {
   "pf-strong": "z3", "pf-even": "z2", "pf-weak": "z5", "pf-untested": "muted",
   "s-deep": "deep", "s-light": "light", "s-rem": "rem", "s-awake": "awake",
   ...STAT_PAINT,
+  debts: "z2",
   sleepband: "z2", actband: "z3", stressband: "z5", restband: "z1",
 };
 const paint = (cls: string): Paint | undefined => PAINT[cls] || (/^z[1-7]$/.test(cls) ? (cls as Paint) : undefined);
@@ -101,6 +103,18 @@ function sleepChart(nights: any[], to: string): Block {
     points: points(f.nights.flatMap((n) => n.hover || [])),
   });
 }
+function debtChart(debt: DebtTrend, baseline: number): Block {
+  const f = debtFrame(debt, baseline);
+  return chart({
+    label: f.label, height: 180,
+    rules: f.hours.map((h, i) => ({ y: r4(h.y), dash: i > 0 })),
+    lines: [{ pieces: f.curves.map((c) => smoothPoints(c, f.x, f.y).map(([x, y]): [number, number] => [r4(x), r4(y)])), paint: "z2", width: 2.5, fill: 0.3 }],
+    dots: [{ x: r4(f.now.x), y: r4(f.now.y), paint: "accent", size: 11, ring: true }],
+    scale: f.hours.map((h) => ({ y: r4(h.y), text: h.text })),
+    under: ends(dShort(f.from), dShort(f.to)),
+    points: points(f.hover),
+  });
+}
 function stressChart(days: any[], to: string): Block {
   const f = stressFrame(days, to);
   return chart({
@@ -126,6 +140,7 @@ const readyRow = (r: ReadyRow, to: string): Block => ({
       : "week" in p ? sleepChart(p.week, to)
       : "line" in p ? lineChart(p.line, p.opts)
       : "stress" in p ? stressChart(p.stress, to)
+      : "debt" in p ? debtChart(p.debt, p.baseline)
       : small(p.note)
     ),
   },

@@ -3,6 +3,8 @@
 `app/tools/testflight.sh` sends "Next" to TestFlight with the build ("What to Test"). After that, "Next" gets the build's number here.
 
 ## Next
+- Readiness: sleep debt has a graph of the last three weeks, and says whether you're catching up or building it up.
+- Settings: pick how much sleep you need from a list, no typing.
 - The 3D athlete switches to another exercise at once, and is there right away on the next page.
 - Learn: new lessons on how HRV is measured, sleep debt, recovery time and how your readiness score adds up, with links to your own numbers.
 - Body Battery recharge and drain entries have consistent spacing below the divider.

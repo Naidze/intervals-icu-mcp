@@ -550,9 +550,10 @@ function bbDay(d) {
 }
 function sleepNight(d) {
   const long = d === add(TODAY, -3); // long but poor: the week's graph shows its score low, however tall its bar
-  const tot = Math.round((d === TODAY ? 7.7 : long ? 8.9 : 7.2) * 3600 + jitter(d + "sl", 2000));
+  const short = d >= add(TODAY, -11) && d <= add(TODAY, -4); // a week of short nights, being caught up since: the sleep debt graph
+  const tot = Math.round((d === TODAY ? 8.1 : long ? 8.9 : short ? 6.8 : d > add(TODAY, -4) ? 8.3 : 7.9) * 3600 + jitter(d + "sl", 1000));
   const deep = Math.round(tot * (0.19 + jitter(d + "dp", 0.04))), rem = Math.round(tot * (0.22 + jitter(d + "rm", 0.03)));
-  return { start: dayMs(add(d, -1)) / 1000 + (23 * 60 + 5) * 60, secs: tot, deep, rem, light: tot - deep - rem, awake: Math.round(180 + rnd(d + "aw") * 600), score: d === TODAY ? 86 : long ? 64 : Math.round(80 + jitter(d + "ss", 8)) };
+  return { start: dayMs(add(d, -1)) / 1000 + (23 * 60 + 5) * 60, secs: tot, deep, rem, light: tot - deep - rem, awake: Math.round(180 + rnd(d + "aw") * 600), score: d === TODAY ? 86 : long ? 64 : Math.round((short ? 74 : 84) + jitter(d + "ss", 3)) };
 }
 function sentDay(d) {
   const pts = bbDay(d).map(([t, v]) => [t / 1000, v]), levels = pts.map((p) => p[1]);
