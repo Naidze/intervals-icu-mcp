@@ -22,7 +22,7 @@ try {
   const ride = days.find((d) => d > today && page("day/" + d).includes('id="move"')), past = days.filter((d) => d < today && page("day/" + d).includes('class="bigscore')).pop();
   const first = (d, skip = /^(q-|build$|exercises?$|session$|index)/) => readdirSync(join(site, d)).filter((f) => !skip.test(f) && existsSync(join(site, d, f, "index.html")))[0];
   const PAGES = {
-    today: "", plan: "plan", coach: "coach", readiness: "readiness", progress: "progress", profile: "profile", year: "year", settings: "settings", "about-you": "about-you", learn: "learn", setup: "setup",
+    today: "", plan: "plan", calendar: "calendar", coach: "coach", readiness: "readiness", progress: "progress", profile: "profile", year: "year", settings: "settings", "about-you": "about-you", learn: "learn", setup: "setup",
     "suggest/setup": "no-plan/suggest/setup", "plan/new": "plan/new", "plan/week": "plan/week", "plan/thisweek": "plan/thisweek", "plan/strength": "plan/strength", "plan/whatif": "plan/whatif",
     workouts: "workouts", gym: "workouts/q-c-core_s-strength", exercises: "workouts/exercises/" + first("workouts/exercises", /^index/), build: "workouts/build/" + first("workouts/build"), workout: "workouts/end-60",
     session: "workouts/session/" + first("workouts/session"), exercise: "workouts/exercise/" + first("workouts/exercise"), day: "day/" + ride, past: "day/" + past,

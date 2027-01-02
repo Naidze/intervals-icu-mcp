@@ -5,12 +5,22 @@
   "day": "Wednesday 16 December",
   "updating": 0,
   "check": false,
+  "notesByMoment": {
+   "morning": {
+    "text": "Sweet spot 4×10 today with readiness at 81: you're fresh enough for quality work. Start the first effort a touch under target and build into it; if the last rep fades by more than 5%, call it there.",
+    "stale": false
+   },
+   "before": {
+    "text": "Today's ride is Sweet spot 4×10. Sweet spot work like this gives you a lot of fitness for the fatigue it costs. Ride it as planned and keep the easy parts easy. You've got this!",
+    "stale": false
+   }
+  },
   "moment": "morning",
   "ready": {
    "title": "Ready to train",
    "text": "Go ahead with today's plan.",
    "credit": "Based in part on data from Garmin",
-   "score": 83,
+   "score": 81,
    "tier": 4,
    "stats": [
     {
@@ -20,9 +30,9 @@
      "unit": "",
      "tone": "good",
      "stages": [
-      87,
-      271,
-      113,
+      90,
+      283,
+      117,
       10
      ],
      "open": "/readiness#sleep"
@@ -237,14 +247,14 @@
     {
      "id": "slept",
      "name": "Slept",
-     "value": "7h 51m",
+     "value": "8h 10m",
      "unit": "",
      "tone": "good",
      "line": [
       [
        [
         0.538,
-        0.082
+        0.041
        ],
        [
         0.615,
@@ -252,7 +262,7 @@
        ],
        [
         0.692,
-        0.095
+        0.048
        ],
        [
         0.769,
@@ -260,15 +270,15 @@
        ],
        [
         0.846,
-        0.277
+        0.735
        ],
        [
         0.923,
-        0.235
+        0.713
        ],
        [
         1,
-        0.37
+        0.603
        ]
       ]
      ],
@@ -348,16 +358,8 @@
    "notes": [],
    "reasons": [
     {
-     "text": "sleep score 86",
-     "good": true
-    },
-    {
-     "text": "HRV 61 ms, normal",
-     "good": true
-    },
-    {
-     "text": "Body Battery 85",
-     "good": true
+     "text": "recent sleep debt",
+     "good": false
     }
    ],
    "updated": "07:30",
@@ -521,7 +523,7 @@
    "text": "1 h 14 · 40 min at 225 W. You're ready for it.",
    "stats": [
     {
-     "value": "83",
+     "value": "81",
      "name": "Ready",
      "tone": "go"
     },
@@ -552,7 +554,7 @@
    }
   ],
   "note": {
-   "text": "Sweet spot 4×10 today with readiness at 83: you're fresh enough for quality work. Start the first effort a touch under target and build into it; if the last rep fades by more than 5%, call it there.",
+   "text": "Sweet spot 4×10 today with readiness at 81: you're fresh enough for quality work. Start the first effort a touch under target and build into it; if the last rep fades by more than 5%, call it there.",
    "stale": false
   },
   "others": [
@@ -982,12 +984,18 @@
   "day": "Wednesday 16 December",
   "updating": 0,
   "check": false,
+  "notesByMoment": {
+   "after": {
+    "text": "Well done, Sweet spot 4×10 is in the bag. Sessions like this are what lift the power you can hold for a long climb. Eat something with carbs and protein now, and keep tomorrow easy: it's a strength day.",
+    "stale": false
+   }
+  },
   "moment": "after",
   "ready": {
    "title": "Ready to train",
    "text": "Go ahead with today's plan.",
    "credit": "Based in part on data from Garmin",
-   "score": 83,
+   "score": 80,
    "tier": 4,
    "stats": [
     {
@@ -997,9 +1005,9 @@
      "unit": "",
      "tone": "good",
      "stages": [
-      87,
-      271,
-      113,
+      90,
+      283,
+      117,
       10
      ],
      "open": "/readiness#sleep"
@@ -1214,14 +1222,14 @@
     {
      "id": "slept",
      "name": "Slept",
-     "value": "7h 51m",
+     "value": "8h 10m",
      "unit": "",
      "tone": "good",
      "line": [
       [
        [
         0.538,
-        0.082
+        0.041
        ],
        [
         0.615,
@@ -1229,7 +1237,7 @@
        ],
        [
         0.692,
-        0.095
+        0.048
        ],
        [
         0.769,
@@ -1237,15 +1245,15 @@
        ],
        [
         0.846,
-        0.277
+        0.735
        ],
        [
         0.923,
-        0.235
+        0.713
        ],
        [
         1,
-        0.37
+        0.603
        ]
       ]
      ],
@@ -1325,16 +1333,8 @@
    "notes": [],
    "reasons": [
     {
-     "text": "sleep score 86",
-     "good": true
-    },
-    {
-     "text": "HRV 61 ms, normal",
-     "good": true
-    },
-    {
-     "text": "Body Battery 85",
-     "good": true
+     "text": "recent sleep debt",
+     "good": false
     }
    ],
    "updated": "19:30",
@@ -2943,7 +2943,7 @@
    "text": "1 h 14 · 40 min at 225 W.",
    "stats": [
     {
-     "value": "83",
+     "value": "80",
      "name": "Ready",
      "tone": "go"
     },

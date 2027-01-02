@@ -550,9 +550,10 @@ function bbDay(d) {
 }
 function sleepNight(d) {
   const long = d === add(TODAY, -3); // long but poor: the week's graph shows its score low, however tall its bar
-  const tot = Math.round((d === TODAY ? 7.7 : long ? 8.9 : 7.2) * 3600 + jitter(d + "sl", 2000));
+  const short = d >= add(TODAY, -11) && d <= add(TODAY, -4); // a week of short nights, being caught up since: the sleep debt graph
+  const tot = Math.round((d === TODAY ? 8.1 : long ? 8.9 : short ? 6.8 : d > add(TODAY, -4) ? 8.3 : 7.9) * 3600 + jitter(d + "sl", 1000));
   const deep = Math.round(tot * (0.19 + jitter(d + "dp", 0.04))), rem = Math.round(tot * (0.22 + jitter(d + "rm", 0.03)));
-  return { start: dayMs(add(d, -1)) / 1000 + (23 * 60 + 5) * 60, secs: tot, deep, rem, light: tot - deep - rem, awake: Math.round(180 + rnd(d + "aw") * 600), score: d === TODAY ? 86 : long ? 64 : Math.round(80 + jitter(d + "ss", 8)) };
+  return { start: dayMs(add(d, -1)) / 1000 + (23 * 60 + 5) * 60, secs: tot, deep, rem, light: tot - deep - rem, awake: Math.round(180 + rnd(d + "aw") * 600), score: d === TODAY ? 86 : long ? 64 : Math.round((short ? 74 : 84) + jitter(d + "ss", 3)) };
 }
 function sentDay(d) {
   const pts = bbDay(d).map(([t, v]) => [t / 1000, v]), levels = pts.map((p) => p[1]);
@@ -594,7 +595,12 @@ globalThis.fetch = async (input, init = {}) => {
   if (/^\/activity\/[^/]+\/streams$/.test(p)) return Response.json(streams(p.split("/")[2]));
   if (p === "/athlete/0/events/bulk") return Response.json(JSON.parse(init.body).map((e) => ({ id: eventId++, ...e })));
   if (/^\/athlete\/0\/events\/\d+$/.test(p)) return new Response("", { status: 200 });
-  if (p === "/athlete/0/events") return Response.json([]);
+  // Workouts beside the plan, for the Calendar page: one sent from the library, one by another app.
+  if (p === "/athlete/0/events")
+    return Response.json([
+      { id: 501, category: "WORKOUT", type: "Ride", name: "Easy spin 30", start_date_local: add(TODAY, 1) + "T00:00:00", moving_time: 1800, icu_training_load: 12, external_id: `watts-${add(TODAY, 1)}-rec-30`, description: "Short, very easy ride.\n\n- 5m ramp 40-50%\n- 20m 50%\n- 5m ramp 50-40%" },
+      { id: 502, category: "WORKOUT", type: "Run", name: "Easy run with strides", start_date_local: add(TODAY, 5) + "T00:00:00", moving_time: 2100, icu_training_load: 28, oauth_client_id: 1, description: "- 30m Z2 HR\n\n5x\n- 20s Z5 Pace\n- 40s Z1 HR" },
+    ].filter((e) => e.start_date_local.slice(0, 10) >= q("oldest") && e.start_date_local.slice(0, 10) <= q("newest")));
   return new Response("not in the demo", { status: 404 });
 };
 
@@ -868,7 +874,7 @@ async function askAbout(route, rel) {
   const missed = (s.actual.score ?? 10) < 8;
   asks[q] = { reply: plainDates(`${missed ? "A useful ride, even if it wasn't all to plan." : "That was a good one."} What I see in it: ${line.replace(/\.$/, "")}. Next time, ${missed ? "start the first effort a little under target so there's something left for the last one" : /^steady/.test(line) ? "hold the same even power for a little longer" : "keep the same start and let the last effort be the strongest"}.`), changes: [] };
 }
-const KEEP_PARAMS = new Set(["c", "d", "s", "do"]); // library filters (category, length, sport) and the season simulator's change; other query strings (flash messages, "for" a day) are dropped
+const KEEP_PARAMS = new Set(["c", "d", "s", "do", "m"]); // library filters (category, length, sport), the calendar's month and the season simulator's change; other query strings (flash messages, "for" a day) are dropped
 function staticPath(rel) {
   const u = new URL(rel, ORIGIN);
   let path = u.pathname.replace(/\/$/, "") || "";

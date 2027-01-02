@@ -692,7 +692,3 @@ svg.spark {
 .debtfill {
   fill: color-mix(in srgb, var(--z2) 16%, transparent);
 }
-.debtsay {
-  margin: 4px 0 14px;
-  color: var(--muted);
-}

@@ -24,6 +24,7 @@
     [/\/day\/|\/plan\/put$/, "In the real app this moves, swaps or skips the ride and updates your Intervals.icu calendar."],
     [/\/plan\/whatif$/, "In the real app this fits your plan around the change and updates your Intervals.icu calendar, and you can undo it."],
     [/\/plan\/(week|thisweek)$/, "In the real app this re-plans the rest of your plan around the new week."],
+    [/\/calendar$/, "In the real app this changes or deletes the workout on your Intervals.icu calendar, and so on your watch or trainer."],
     [/\/plan$/, "In the real app this builds a new periodised plan for your goal and sends it to Intervals.icu."],
     [/\/plan\/strength$/, "In the real app this puts strength and mobility sessions in the whole plan, fitted to your equipment and phase."],
     [/\/plan\/(sync|end|daily)$/, "In the real app this changes the plan and your Intervals.icu calendar."],

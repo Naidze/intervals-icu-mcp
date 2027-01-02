@@ -77,7 +77,7 @@ export function debtTrend(nights: Night[], today: string, omitLast = false, base
     return owed && owed.count >= TREND_NIGHTS ? [{ d, debt: owed.minutes, slept: byD.get(d) ?? null }] : [];
   });
   const now = days.at(-1), was = days.find((x) => x.d === addDays(today, -3));
-  if (!now || now.d !== today || days.length < 3) return null;
+  if (!now || now.d !== today || days.length < 4) return null;
   const say = (status: string, tone: string, why: string) => ({ days, status, tone, why });
   if (now.debt < TREND_STEP) return say("Caught up", "good", "You've had about as much sleep as you need this week.");
   if (!was) return say("", "", "");

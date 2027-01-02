@@ -10,7 +10,6 @@ import { calendarFailed, report } from "./alerts.js";
 import { fillApple, loadApple } from "./apple.js";
 import { fillActivities, fillWellness, garminActivities, garminDays, garminOnly, isStub, wellnessBlanked } from "./garminfill.js";
 import { dropOldSent } from "./garminplan.js";
-import { saveComparison } from "./readiness-history.js";
 import { garminSnapshot, putSnapshot } from "./garminready.js";
 import { HRV_DAYS, olderHrv } from "./hrv.js";
 import { icuSnapshot, putIcuSnap } from "./icuready.js";
@@ -130,11 +129,6 @@ async function readToday(env: Env, owner: any, today: Day, timed: Timed = (p) =>
   const source = !skipNight && snap?.date === today && plan?.readinessSource !== "watts" ? snap : null;
   const ready = readiness(days, garmin, checkin, {date:today, older, snapshot:source ?? icu, activities:Array.isArray(acts) ? acts : null, manual:sleepTarget});
   const record = { model: ready.model, shadow: ready.detail, date: today, waiting: waitForSleep || undefined, slept, strain: strainOf(days), at: new Date().toISOString(), score: ready.score, band: ready.band, reasons: ready.reasons, form: ready.form, ctl: num1(days[days.length - 1]?.ctl), atl: num1(days[days.length - 1]?.atl), garmin: !!garmin, source: source ? "garmin" : undefined, sent: (owner.garminLink && !!(snap || gdays)) || undefined, checkin: checkin || null, night, ...(ready.noBody ? { noBody: true } : {}) };
-  // Only the owner has a page that compares these (readiness-review.ts), so nobody else's are kept.
-  if (!(env.USERS as any).scope && !skipNight && slept && Array.isArray(acts) && !acts.some(a => String(a?.start_date_local || "").startsWith(today))) {
-    await saveComparison(env, { date: today, at: record.at, usedCheckin: !!checkin, source: record.source ?? "watts", shadow: ready.detail })
-      .catch(() => undefined); // A comparison write must never block the training plan.
-  }
   return { ready, record, acts, checkin, snap };
 }
 

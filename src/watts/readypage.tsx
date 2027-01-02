@@ -1,4 +1,4 @@
-import { breakdown, readinessLevel, type Review } from "./readiness-review.js";
+import { readinessLevel } from "./readiness-model.js";
 import { sleepAdvice, type DebtTrend } from "./sleep-debt.js";
 // Readiness from Garmin: the compact stats on Today (ReadyMini) and the Readiness page (/readiness):
 // Body Battery as the big graph, then a row per metric that opens its chart. Drawn from the day's Garmin snapshot
@@ -23,6 +23,8 @@ import { NoBody, asksFirst, bodyIn, noNights } from "./wear.js";
 
 const r1 = (n: number) => Math.round(n * 10) / 10;
 export const hm = (m: number) => `${Math.floor(m / 60)}h ${String(Math.round(m % 60)).padStart(2, "0")}m`;
+/** "55m", "2h 30m". */
+const hmShort = (m: number) => (m < 60 ? `${Math.round(m)}m` : hm(m));
 export const dShort = (d: string) => new Date(d + "T12:00:00Z").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
 const clockAt = (ms: number) => new Date(ms).toISOString().slice(11, 16);
 const cap = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1).toLowerCase() : "");
@@ -514,28 +516,37 @@ const formRow = (form: any, date: string): ReadyRow[] =>
     : [];
 const band = (h: any): LineOpts => ({ band: h.lo && h.hi ? [h.lo, h.hi] : null, bandLabel: `Your baseline ${h.lo}–${h.hi} ms` });
 
-/** Sleep debt on each morning, hours up from zero, so a falling line is good news. */
-function DebtChart({ debt: { days, status, why }, baseline }: { debt: DebtTrend; baseline: number }) {
-  const from = days[0].d, to = days[days.length - 1].d, span = dayGap(from, to);
+/** Sleep debt on each morning, hours up from zero, so a falling line is good news. Places from 0 to 1. */
+export function debtFrame({ days, status }: DebtTrend, baseline: number) {
+  const from = days[0].d, to = days[days.length - 1].d, span = dayGap(from, to) * 1440;
   const most = Math.max(120, ...days.map((x) => x.debt)), step = most > 480 ? 4 : most > 240 ? 2 : 1, top = Math.ceil(most / 60 / step) * step;
-  const x = (d: string) => 6 + (dayGap(from, d) / span) * (W - 12), y = (m: number) => 96 - (m / 60 / top) * 90;
-  const lines = linePieces(days).map((l) => ({ a: x(l[0].d), b: x(l[l.length - 1].d), path: smoothCurve(l.map((p) => [dayGap(from, p.d) * 1440, p.debt]), (m) => 6 + (m / 1440 / span) * (W - 12), y) }));
+  // In minutes, as smooth() wants them. A little room at both ends and above, so today's dot isn't cut off.
+  const at = (d: string) => dayGap(from, d) * 1440, x = (m: number) => 0.017 + (m / span) * 0.966, y = (m: number) => (m / 60 / top) * 0.95;
   const last = days[days.length - 1];
+  return {
+    from, to, x, y,
+    label: `Sleep debt, last 3 weeks${status ? `: ${status.toLowerCase()}` : ""}`,
+    hours: Array.from({ length: top / step + 1 }, (_, i) => ({ y: y(i * step * 60), text: `${i * step}h` })),
+    curves: linePieces(days).map((l) => l.map((p) => [at(p.d), p.debt])),
+    now: { x: x(at(last.d)), y: y(last.debt) },
+    hover: days.map((p) => ({ x: x(at(p.d)), t: dShort(p.d), r: [["Sleep debt", hmShort(p.debt), "z2"], ...(p.slept == null ? [] : [["Slept", hm(p.slept), "pf-none"], ["Against your need", `${p.slept < baseline ? "−" : "+"}${hmShort(Math.abs(p.slept - baseline))}`, "pf-none"]])] })),
+  };
+}
+function DebtChart({ debt, baseline }: { debt: DebtTrend; baseline: number }) {
+  const f = debtFrame(debt, baseline), x = (m: number) => f.x(m) * W, y = (v: number) => 100 - v * 100, zero = r1(y(f.hours[0].y));
+  const lines = f.curves.map((c) => ({ path: smoothCurve(c, x, (m) => y(f.y(m))), a: r1(x(c[0][0])), b: r1(x(c[c.length - 1][0])) }));
   return (
-    <>
-      {status ? <p class="debtsay">{why}</p> : null}
-      <Chart
-        label={`Sleep debt, last 3 weeks${status ? `: ${status.toLowerCase()}` : ""}`}
-        pts={days.map((p) => ({ x: x(p.d) / W, t: dShort(p.d), r: [["Sleep debt", hm(p.debt), "z2"], ...(p.slept == null ? [] : [["Slept", hm(p.slept), "pf-none"], ["Against your need", `${p.slept < baseline ? "−" : "+"}${hm(Math.abs(p.slept - baseline))}`, "pf-none"]])] }))}
-        y={<div class="chlabels">{Array.from({ length: top / step + 1 }, (_, i) => <span class="chy" style={`top:${r1(y(i * step * 60))}%`}>{i * step}h</span>)}</div>}
-        x={<Ends from={from} to={to} />}
-      >
-        {Array.from({ length: top / step + 1 }, (_, i) => <line x1="0" x2={W} y1={r1(y(i * step * 60))} y2={r1(y(i * step * 60))} class={i ? "gl" : "gl0"} />)}
-        {lines.map((l) => <path d={`M${r1(l.a)},96 L${l.path} L${r1(l.b)},96Z`} class="debtfill" />)}
-        {lines.map((l) => <path d={`M${l.path}`} class="debtline" />)}
-        <NowDot x={x(last.d)} y={y(last.debt)} />
-      </Chart>
-    </>
+    <Chart
+      pts={f.hover}
+      label={f.label}
+      y={<div class="chlabels">{f.hours.map((t) => <span class="chy" style={`top:${r1(y(t.y))}%`}>{t.text}</span>)}</div>}
+      x={<Ends from={f.from} to={f.to} />}
+    >
+      {f.hours.map((t, i) => <line x1="0" x2={W} y1={r1(y(t.y))} y2={r1(y(t.y))} class={i ? "gl" : "gl0"} />)}
+      {lines.map((l) => <path d={`M${l.a},${zero} L${l.path} L${l.b},${zero}Z`} class="debtfill" />)}
+      {lines.map((l) => <path d={`M${l.path}`} class="debtline" />)}
+      <NowDot x={f.now.x * W} y={y(f.now.y)} />
+    </Chart>
   );
 }
 
@@ -544,10 +555,10 @@ function debtRow(snap: any, ignored: boolean, manual?: number | null, training =
   if (!debt) return [];
   const extras = [catchUp && `${catchUp}m for sleep debt`, training && `${training}m for training`, hrvExtra && `${hrvExtra}m for low HRV`].filter(Boolean);
   return [{
-    id: "sleep-debt", name: "Sleep debt", v: debt.minutes < 60 ? `${debt.minutes}m` : hm(debt.minutes), u: "", t: way?.tone ?? "",
+    id: "sleep-debt", name: "Sleep debt", v: hmShort(debt.minutes), u: "", t: way?.tone ?? "",
     sub: way?.status || `${debt.count} of 7 nights`, ...(way ? trend(byDay(way.days.map((x) => [x.d, x.debt]), snap.date), "debts") : {}),
     parts: [
-      ...(way ? [{ debt: way, baseline }] : []),
+      ...(way ? [...(way.why ? [{ note: way.why }] : []), { debt: way, baseline }] : []),
       { title: `Tonight · ${hm(tonight)}` },
       { note: `${[`${hm(baseline)} you need`, ...extras].join(" + ")}.${debt.count < 7 ? ` ${debt.count} of the last 7 nights recorded.` : ""}` },
     ],
@@ -705,28 +716,9 @@ export const USE_GARMIN = { title: "Use a Garmin?", sub: "Connect it to add Body
 export const offersGarmin = (env: Env, owner: any, athlete: any) => !usesGarmin(owner) && garminOffered(env, owner) && !noNights(athlete);
 export const waitWords = (key: boolean) => ({ text: `Getting today's data from ${key ? "Garmin" : "Intervals.icu"}…`, none: `${key ? "Garmin and Intervals.icu have" : "Intervals.icu has"} no data for today yet, or didn't answer. Try again in a minute.` });
 
-function ComparisonView({history}: {history:Review}) {
-  if (!history) return null;
-  return <Fold name="Morning comparisons" hint={history.outcomes.length+" days"}>
-    {history.notes.map(text=><p class="note">{text}</p>)}
-    {history.charts.map(c=><>
-      <Chart label={"Morning readiness · "+c.name} pts={c.hover.map(p=>({...p,t:dShort(p.t)}))}
-        head={c.name+" · 0–100"} x={<Ends from={c.from} to={c.to}/>}>
-        <path d={`M0 50H${W}`} stroke="var(--line)" stroke-dasharray="3 3" />
-        {c.lines.map(l=>l.pieces.map(piece=><g stroke={`var(--${l.paint})`} fill="none">
-          <polyline points={piece.map(([x,y])=>`${x*W},${100-100*y}`).join(" ")} stroke-width="2" vector-effect="non-scaling-stroke" />
-          {piece.map(([x,y])=><path d={`M${x*W},${100-100*y}h0`} stroke-width="5" stroke-linecap="round" vector-effect="non-scaling-stroke"/>)}
-        </g>))}
-      </Chart>
-      <p class="note">Average {c.lines.map(l=><span><b style={`color:var(--${l.paint})`}> ● </b>{l.name} {l.mean} ({l.count}) </span>)}</p>
-    </>)}
-    {history.outcomes.map(o=><p class="note"><b>{dShort(o.date)}</b><br/>{o.text}</p>)}
-  </Fold>;
-}
 // The Readiness page.
-export function readinessPage({ base, athlete, env, owner }: { base: string; athlete: any; env: Env; owner?: any }, plan: any, snap: any, today: string, { icu = null, loading = false, history = null }: any = {}) {
+export function readinessPage({ base, athlete, env, owner }: { base: string; athlete: any; env: Env; owner?: any }, plan: any, snap: any, today: string, { icu = null, loading = false }: any = {}) {
   const key = usesGarmin(owner), { r, line, title, asks, lead, reasons, bb } = readyTop({ athlete }, plan, snap, today, icu);
-  const detail = !asks && breakdown(r);
   return wattsPage(
     base,
     "Readiness",
@@ -742,8 +734,6 @@ export function readinessPage({ base, athlete, env, owner }: { base: string; ath
           ))}
         </ul>
       ) : null}
-      {detail ? <Fold name={detail.name} hint={detail.hint}>{detail.notes.map(text=><p class="note">{text}</p>)}</Fold> : null}
-      <ComparisonView history={history}/>
       {r && plan ? <NightRow r={r} base={base} back="readiness" /> : null}
       {bb ? (
         <>

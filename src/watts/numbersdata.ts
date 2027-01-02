@@ -1,4 +1,3 @@
-import { breakdown, type Review } from "./readiness-review.js";
 // Readiness, Progress and the athlete profile as data, for the phone app (api.ts). The words, rows and places in the graphs
 // are the pages' own (readypage.tsx, progresspage.tsx, weight.tsx, profilepage.tsx); here they become blocks the app draws
 // one under the other, so a new row or graph reaches every phone without a new version of the app.
@@ -12,10 +11,11 @@ import { FLASH, abilityLines, BUSY_FOCUS, curveFrame, curveOf, headline, howItWo
 import type { Tone } from "./profilebase.js";
 import { fitTop, MAKE_PLAN, numberRows, type Fit, type ProgressParts, type WeekBar } from "./progresspage.js";
 import {
-  BB_LABEL, BB_LATE, BB_NOTE, BB_SPAN, bbFrame, bbKeyEnd, bbKinds, bbStats, dShort, hm, icuAbout, icuRows, lineFrame, linePieces, offersGarmin, readyTop, SCORE_HEAD, snapRows, sparkLines, SRC, sleepWeek, smoothPoints, STAGE_NAMES, STAGES, STRESS_LABEL, stressFrame, USE_GARMIN, waitWords, weekX,
+  BB_LABEL, BB_LATE, BB_NOTE, BB_SPAN, bbFrame, bbKeyEnd, bbKinds, bbStats, debtFrame, dShort, hm, icuAbout, icuRows, lineFrame, linePieces, offersGarmin, readyTop, SCORE_HEAD, snapRows, sparkLines, SRC, sleepWeek, smoothPoints, STAGE_NAMES, STAGES, STRESS_LABEL, stressFrame, USE_GARMIN, waitWords, weekX,
   type LineOpts, type ReadyRow,
 } from "./readypage.js";
 import { STAT_PAINT } from "./todaydata.js";
+import type { DebtTrend } from "./sleep-debt.js";
 import { bodyIn, noBodyRows } from "./wear.js";
 import { dShort as dayMonth, trendPieces, weighHover, weightAxes, weightParts } from "./weight.js";
 import { yearRows } from "./year.js";
@@ -31,6 +31,7 @@ const PAINT: Record<string, Paint> = {
   "pf-strong": "z3", "pf-even": "z2", "pf-weak": "z5", "pf-untested": "muted",
   "s-deep": "deep", "s-light": "light", "s-rem": "rem", "s-awake": "awake",
   ...STAT_PAINT,
+  debts: "z2",
   sleepband: "z2", actband: "z3", stressband: "z5", restband: "z1",
 };
 const paint = (cls: string): Paint | undefined => PAINT[cls] || (/^z[1-7]$/.test(cls) ? (cls as Paint) : undefined);
@@ -102,6 +103,18 @@ function sleepChart(nights: any[], to: string): Block {
     points: points(f.nights.flatMap((n) => n.hover || [])),
   });
 }
+function debtChart(debt: DebtTrend, baseline: number): Block {
+  const f = debtFrame(debt, baseline);
+  return chart({
+    label: f.label, height: 180,
+    rules: f.hours.map((h, i) => ({ y: r4(h.y), dash: i > 0 })),
+    lines: [{ pieces: f.curves.map((c) => smoothPoints(c, f.x, f.y).map(([x, y]): [number, number] => [r4(x), r4(y)])), paint: "z2", width: 2.5, fill: 0.3 }],
+    dots: [{ x: r4(f.now.x), y: r4(f.now.y), paint: "accent", size: 11, ring: true }],
+    scale: f.hours.map((h) => ({ y: r4(h.y), text: h.text })),
+    under: ends(dShort(f.from), dShort(f.to)),
+    points: points(f.hover),
+  });
+}
 function stressChart(days: any[], to: string): Block {
   const f = stressFrame(days, to);
   return chart({
@@ -127,33 +140,14 @@ const readyRow = (r: ReadyRow, to: string): Block => ({
       : "week" in p ? sleepChart(p.week, to)
       : "line" in p ? lineChart(p.line, p.opts)
       : "stress" in p ? stressChart(p.stress, to)
-      : "debt" in p ? small(p.debt.why) // prototype: the app's own graph comes with the real thing
+      : "debt" in p ? debtChart(p.debt, p.baseline)
       : small(p.note)
     ),
   },
 });
 
-function comparisonBlocks(history: Review): Block[] {
-  if (!history) return [];
-  const inside: Block[] = history.notes.map(small);
-  for (const c of history.charts) {
-    inside.push({kind:"label", text:c.name}, chart({
-      label:"Morning readiness · "+c.name, height:140,
-      lines:c.lines.map(l=>({pieces:l.pieces.filter(p=>p.length>1), paint:l.paint, width:2})),
-      dots:c.lines.flatMap(l=>l.pieces.flat().map(([x,y])=>({x,y,paint:l.paint,size:3}))),
-      scale:[0,50,100].map(n=>({y:n/100,text:String(n)})),
-      rules:[{y:0.5,dash:true}],
-      under:[{x:0,text:short(c.from)},{x:1,text:short(c.to)}],
-      legend:c.lines.map(l=>({text:l.name,paint:l.paint})),
-      points:points(c.hover.map(p=>({...p,t:long(p.t)})))
-    }), small("Average · "+c.averages));
-  }
-  if (history.outcomes.length) inside.push({kind:"lines",of:history.outcomes.map(o=>({name:long(o.date),text:o.text}))});
-  return [{kind:"fold",name:"Morning comparisons",hint:history.outcomes.length+" days",inside}];
-}
-export function readinessData(ctx: { env: Env; owner?: any; athlete?: any }, plan: Plan | null, snap: any, icu: any, today: Day, check: boolean, history: Review = null): PageData {
+export function readinessData(ctx: { env: Env; owner?: any; athlete?: any }, plan: Plan | null, snap: any, icu: any, today: Day, check: boolean): PageData {
   const { env, owner, athlete } = ctx, { r, asks, bb, line, title, lead, reasons } = readyTop(ctx, plan, snap, today, icu), key = usesGarmin(owner);
-  const detail = !asks && breakdown(r);
   const night = plan && r ? nightOffer(r) : null, rows = snap ? snapRows(snap, r?.night?.ignored, athlete?.sleepTarget, r?.shadow?.signals?.training ?? icu?.sleepTraining) : icu ? icuRows(icu, r?.night?.ignored, athlete?.sleepTarget, r?.shadow?.signals?.training ?? icu?.sleepTraining) : null, to = (snap || icu)?.date;
   const kinds = bb ? bbKinds(bb).map((k) => k[2]) : [];
   const noBody = (): Block[] => {
@@ -166,8 +160,6 @@ export function readinessData(ctx: { env: Env; owner?: any; athlete?: any }, pla
     head: { line, title, text: lead, ...(snap ? { credit: GARMIN_PART } : {}), ...(r && !asks ? { ring: { score: r.score, tier: readyTier(r.score) } } : {}) },
     blocks: [
       ...(reasons.length ? [{ kind: "reasons", of: reasons.map((x: any) => ({ text: x.text, good: !(x.delta < 0) })) } as Block] : []),
-      ...(detail ? [{kind:"fold",name:detail.name,hint:detail.hint,inside:detail.notes.map(small)} as Block] : []),
-      ...comparisonBlocks(history),
       ...(night ? [{ kind: "row", text: night.text, button: night.button, send: { do: "night", ignore: night.ignore ? 1 : 0, wait: BUSY_NIGHT.join("\n") } } as Block] : []),
       ...(bb ? bodyBattery(bb) : []),
       ...(rows ? [{ kind: "heading", title: "What it's made of" } as Block, ...rows.map((x) => readyRow(x, to))] : []),

@@ -15,7 +15,7 @@ const pad = (n) => String(n).padStart(2, "0");
 
 // The kind of page behind an address (undefined: a link that loads the plain way). A page of which there are many
 // (a day, a workout) is also remembered by its own address.
-const PAGE = /^\/(plan|coach|readiness|progress|profile|settings|about-you|learn|setup|suggest\/setup|plan\/(?:new|week|thisweek|strength|whatif))$/;
+const PAGE = /^\/(plan|calendar|coach|readiness|progress|profile|settings|about-you|learn|setup|suggest\/setup|plan\/(?:new|week|thisweek|strength|whatif))$/;
 const ONE = /^\/workouts\/(?:(session|exercise)\/)?[a-z0-9-]+$/;
 function kindOf(path, search) {
   const p = path.replace(/(.)\/$/, "$1");
