@@ -4,6 +4,7 @@
 import { intervals } from "../intervals/api.js";
 import { DATE_RE, addDays, hm } from "../util.js";
 import type { Day, Env, Plan } from "../types.js";
+import type { CalendarData } from "./apptypes.js";
 import { dayLabel, daysBetween } from "./days.js";
 import { gymOn, slotOf } from "./gym.js";
 import type { Child } from "./jsx.js";
@@ -44,17 +45,18 @@ interface Item {
   date: Day;
   sign: SportSign | null;
   name: string;
-  href?: string;
   /** Not the plan's. */
   own?: boolean;
+  /** Not the plan's, and still to change or delete: its id there. */
+  id?: string;
 }
 
-function planItems(plan: Plan | null, from: Day, to: Day, base: string): Item[] {
+function planItems(plan: Plan | null, from: Day, to: Day): Item[] {
   return (plan?.weeks || [])
     .filter((w) => w.start <= to && addDays(w.start, 6) >= from)
     .flatMap((w) => weekRows(plan, w))
     .filter((r) => r.date >= from && r.date <= to && ["ride", "strength", "mobility"].includes(r.kind))
-    .map((r) => ({ date: r.date, sign: r.sign, name: r.name, href: `${base}/day/${r.date}` }));
+    .map((r) => ({ date: r.date, sign: r.sign, name: r.name }));
 }
 
 const monthAdd = (m: string, n: number) => {
@@ -106,8 +108,8 @@ function Month({ m, items, today, base }: { m: string; items: Item[]; today: Day
                   </>
                 );
                 const label = `${dayLabel(d)}: ${x.name}${x.own ? ", not in your plan" : ""}`;
-                return x.href ? (
-                  <a class={x.own ? "own" : undefined} href={x.href} aria-label={label} title={x.name}>
+                return x.id || !x.own ? (
+                  <a class={x.own ? "own" : undefined} href={x.id ? `#w${x.id}` : `${base}/day/${d}`} aria-label={label} title={x.name}>
                     {inside}
                   </a>
                 ) : (
@@ -127,14 +129,20 @@ function Month({ m, items, today, base }: { m: string; items: Item[]; today: Day
 // Two taps to delete: the first asks.
 const SURE = "return this.dataset.armed?true:(this.dataset.armed=1,this.textContent='Tap again to delete',false)";
 
-function EditRow({ e, base, m, today, ours, open }: { e: any; base: string; m: string; today: Day; ours: string; open: boolean }) {
-  const id = String(e.id), date = dayOf(e), load = e.icu_training_load;
+/** The line under a workout's name. */
+const subOf = (e: any, ours: string) => {
   const from = e.oauth_client_id != null && String(e.oauth_client_id) !== ours && !/^(watts|train)-/.test(String(e.external_id || "")) ? "from another app" : "";
-  const sub = [dayLabel(date), e.moving_time ? hm(e.moving_time) : "", load ? `${Math.round(load)} TSS` : "", from].filter(Boolean).join(" · ");
+  return [dayLabel(dayOf(e)), e.moving_time ? hm(e.moving_time) : "", e.icu_training_load ? `${Math.round(e.icu_training_load)} TSS` : "", from].filter(Boolean).join(" · ");
+};
+const LOCKED = "Your coach put this one on your calendar and keeps it locked.";
+const STEPS = "A line starting with “-” is a step, like “- 10m 65%”. Change the time or the number to change the workout.";
+
+function EditRow({ e, base, m, today, ours, open }: { e: any; base: string; m: string; today: Day; ours: string; open: boolean }) {
+  const id = String(e.id), date = dayOf(e);
   return (
-    <OpenRow id={"w" + id} title={<><SportIcon s={signFor(e)} />{nameOf(e)}</>} sub={sub} button="Edit" open={open}>
+    <OpenRow id={"w" + id} title={<><SportIcon s={signFor(e)} />{nameOf(e)}</>} sub={subOf(e, ours)} button="Edit" open={open}>
       {e.athlete_cannot_edit ? (
-        <p class="note mt-0">Your coach put this one on your calendar and keeps it locked.</p>
+        <p class="note mt-0">{LOCKED}</p>
       ) : (
         <form method="post" action={`${base}/calendar`} class="caledit">
           <input type="hidden" name="id" value={id} />
@@ -154,7 +162,7 @@ function EditRow({ e, base, m, today, ours, open }: { e: any; base: string; m: s
           <textarea id={"t" + id} name="text" rows={Math.min(14, Math.max(4, String(e.description || "").split("\n").length + 1))}>
             {"\n" + String(e.description || "")}
           </textarea>
-          <p class="note">A line starting with “-” is a step, like “- 10m 65%”. Change the time or the number to change the workout.</p>
+          <p class="note">{STEPS}</p>
           <div class="calbtns">
             <button type="submit" name="do" value="save">
               Save
@@ -178,11 +186,17 @@ const ERR: Record<string, string> = {
   send: "Intervals.icu couldn't be reached, so nothing was changed. Try again in a moment.",
 };
 
-export async function calendarPage(ctx: any, today: Day): Promise<Response> {
-  const { base, owner, env, url } = ctx, m = cleanMonth(url.searchParams.get("m"), today);
+const DOWN = "Intervals.icu couldn't be reached, so only your plan shows. Try again in a moment.";
+const headingOf = (plan: unknown) => (plan ? "Not in your plan" : "Scheduled workouts");
+const emptyOf = (plan: unknown) => (plan ? "Nothing else is scheduled. Workouts you add to the calendar without putting them on your plan show here." : "Nothing is scheduled yet.");
+const ADD = { title: "Add a workout", text: "Pick one from the library and send it to your calendar.", button: "Browse", open: "/workouts" };
+
+/** This month and the next 11. got: Intervals.icu answered. ahead: what can be changed here. */
+async function lookAhead({ owner, env }: any, today: Day) {
+  const first = today.slice(0, 7) + "-01", last = addDays(monthAdd(today.slice(0, 7), MONTHS) + "-01", -1);
   const [plan, got] = await Promise.all([
     loadPlan(env),
-    owner ? intervals(owner.cred, `/athlete/0/events?oldest=${today.slice(0, 7)}-01&newest=${addDays(monthAdd(today.slice(0, 7), MONTHS) + "-01", -1)}&category=WORKOUT`).catch(() => null) : [],
+    owner ? intervals(owner.cred, `/athlete/0/events?oldest=${first}&newest=${last}&category=WORKOUT`).catch(() => null) : [],
   ]);
   const others = (Array.isArray(got) ? got : [])
     .filter((e: any) => e?.id != null && e.category === "WORKOUT" && !isPlans(plan, e))
@@ -190,9 +204,33 @@ export async function calendarPage(ctx: any, today: Day): Promise<Response> {
   // Done ones (Intervals.icu paired them with an activity) have nothing left to change.
   const ahead = others.filter((e: any) => dayOf(e) >= today && !e.paired_activity_id), ids = new Set(ahead.map((e: any) => e.id));
   const items: Item[] = [
-    ...planItems(plan, m + "-01", addDays(monthAdd(m, 1) + "-01", -1), base),
-    ...others.map((e: any) => ({ date: dayOf(e), sign: signFor(e), name: nameOf(e), own: true, ...(ids.has(e.id) ? { href: `#w${e.id}` } : {}) })),
+    ...planItems(plan, first, last),
+    ...others.map((e: any) => ({ date: dayOf(e), sign: signFor(e), name: nameOf(e), own: true, ...(ids.has(e.id) ? { id: String(e.id) } : {}) })),
   ];
+  return { plan, got: !!got, ahead, items };
+}
+
+/** The same for the phone app (GET /api/v1/calendar). It turns the months itself. */
+export async function calendarData(ctx: any, today: Day, message = ""): Promise<CalendarData> {
+  const { plan, got, ahead, items } = await lookAhead(ctx, today), ours = String(ctx.env.INTERVALS_CLIENT_ID || "");
+  return {
+    state: "plan",
+    message,
+    today,
+    last: monthAdd(today.slice(0, 7), MONTHS - 1),
+    items,
+    ...(plan ? { legend: { plan: "In your plan", own: "Not in your plan" } } : {}),
+    ...(got ? { heading: headingOf(plan), ...(ahead.length ? {} : { empty: emptyOf(plan) }) } : { trouble: DOWN }),
+    list: ahead.map((e: any) => ({ id: String(e.id), date: dayOf(e), sign: signFor(e), name: nameOf(e), sub: subOf(e, ours), text: String(e.description || ""), ...(e.athlete_cannot_edit ? { locked: LOCKED } : {}) })),
+    steps: STEPS,
+    add: ADD,
+  };
+}
+/** What came of a change, from where the website goes after it. */
+export const calendarSays = (q: URLSearchParams) => (q.has("ok") ? { message: MSG[q.get("ok")!] } : { error: ERR[q.get("err") || "send"] || ERR.send });
+
+export async function calendarPage(ctx: any, today: Day): Promise<Response> {
+  const { base, owner, env, url } = ctx, m = cleanMonth(url.searchParams.get("m"), today), { plan, got, ahead, items } = await lookAhead(ctx, today);
   const ok = MSG[url.searchParams.get("ok")], err = ERR[url.searchParams.get("err")], at = url.searchParams.get("at");
   return wattsPage(
     base,
@@ -201,7 +239,7 @@ export async function calendarPage(ctx: any, today: Day): Promise<Response> {
       <h1>Calendar</h1>
       {owner ? null : <NeedOwner base={base} />}
       {err ? <div class="flash err">{err}</div> : ok ? <div class="flash ok">{ok}</div> : null}
-      {got ? null : <div class="flash err">Intervals.icu couldn't be reached, so only your plan shows. Try again in a moment.</div>}
+      {got ? null : <div class="flash err">{DOWN}</div>}
       <Month m={m} items={items} today={today} base={base} />
       {plan ? (
         <p class="callegend">
@@ -215,14 +253,14 @@ export async function calendarPage(ctx: any, today: Day): Promise<Response> {
       ) : null}
       {got ? (
         <>
-          <h2>{plan ? "Not in your plan" : "Scheduled workouts"}</h2>
-          {ahead.length ? null : <p class="note">{plan ? "Nothing else is scheduled. Workouts you add to the calendar without putting them on your plan show here." : "Nothing is scheduled yet."}</p>}
+          <h2>{headingOf(plan)}</h2>
+          {ahead.length ? null : <p class="note">{emptyOf(plan)}</p>}
           {ahead.map((e: any) => (
             <EditRow e={e} base={base} m={m} today={today} ours={String(env.INTERVALS_CLIENT_ID || "")} open={!!err && at === String(e.id)} />
           ))}
         </>
       ) : null}
-      <ActRow title="Add a workout" sub="Pick one from the library and send it to your calendar." button="Browse" label="Browse workouts" href={`${base}/workouts`} />
+      <ActRow title={ADD.title} sub={ADD.text} button={ADD.button} label="Browse workouts" href={base + ADD.open} />
       <script dangerouslySetInnerHTML={{ __html: OPEN_JS }} />
     </div>,
     { active: "/calendar" }

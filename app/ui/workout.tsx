@@ -1,7 +1,8 @@
 // What Today and any other day have in common: the lines on top, the figures, a workout's rows that open.
 import type { ReactNode } from "react";
 import { Pressable, View } from "react-native";
-import type { Sign, WorkoutData } from "../../src/watts/apptypes";
+import type { Sign, Where, WorkoutData } from "../../src/watts/apptypes";
+import { useGo } from "../lib/go";
 import { useTheme } from "../theme";
 import { Flash, Fold, PAD, T } from "./parts";
 import { SportSign } from "./sign";
@@ -76,7 +77,10 @@ export function Trouble({ text, onClose }: { text: string; onClose: () => void }
 }
 
 /** What a tap just did. */
-export const Said = ({ text }: { text: string }) => (text ? <View style={{ marginBottom: 20 }}><Flash>{text}</Flash></View> : null);
+export function Said({ text, see }: { text: string; /** Where it went. */ see?: Where }) {
+  const go = useGo();
+  return text ? <View style={{ marginBottom: 20 }}><Flash button={see?.button} onPress={see && (() => go(see.open))}>{text}</Flash></View> : null;
+}
 
 /** Nothing to show yet: why, and maybe a button. */
 export const Wait = ({ title, text, children }: { title: string; text: string; children?: ReactNode }) => (
