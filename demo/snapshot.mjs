@@ -997,10 +997,18 @@ globalThis.fetch = async (input, init = {}) => {
   if (/^\/activity\/[^/]+\/streams$/.test(p)) return Response.json(streams(p.split("/")[2]));
   if (p === "/athlete/0/events/bulk") return Response.json(JSON.parse(init.body).map((e) => ({ id: eventId++, ...e })));
   if (/^\/athlete\/0\/events\/\d+$/.test(p)) return new Response("", { status: 200 });
-  // Workouts beside the plan, for the Calendar page: one sent from the library, one by another app.
+  // Workouts beside the plan, for the Calendar page: one missed, one sent from the library, one by another app.
   if (p === "/athlete/0/events")
     return Response.json(
       [
+        {
+          id: 500,
+          category: "WORKOUT",
+          type: "Run",
+          name: "Easy run 30",
+          start_date_local: add(TODAY, -6) + "T00:00:00",
+          moving_time: 1800,
+        },
         {
           id: 501,
           category: "WORKOUT",
@@ -1559,7 +1567,7 @@ if (process.env.DEMO_APP) {
         push: JSON.parse(await ask("push")),
         health: JSON.parse(await ask("health")),
         about: JSON.parse(await ask("about")),
-        calendar: JSON.parse(await ask("calendar")),
+        calendar: { ...JSON.parse(await ask("calendar")), first: TODAY.slice(0, 7) }, // earlier months are asked for
         exercise: { goblet: JSON.parse(await ask("exercise/goblet")) },
       }),
     );

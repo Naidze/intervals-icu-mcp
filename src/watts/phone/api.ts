@@ -14,8 +14,8 @@
 //   GET  /api/v1/form/plan   a form of the website to fill in (formdata.ts): plan (a new one) | week | thisweek | strength | daily
 //   POST /api/v1/form/plan   its values → {state: "sent"}: what was done and where to go; an error names what is missing. Building a
 //                          plan with the AI coach takes up to a minute
-//   GET  /api/v1/calendar  the workouts ahead, the plan's and all others (calendarpage.tsx)
-//   POST /api/v1/calendar  {do: "save", id, date, name, text} | {do: "delete", id}: one that isn't the plan's → the same, as it is then
+//   GET  /api/v1/calendar  the workouts ahead and done, the plan's and all others (calendarpage.tsx); ?m=2026-11: with that month
+//   POST /api/v1/calendar  {do: "save", id, date, name, text} | {do: "delete", id}: one that isn't the plan's; {do: "move", what, date}: any → the same, as it is then
 //   GET  /api/v1/season?do=off&days=7   what a change to the plan would do (seasondata.ts)
 //   POST /api/v1/season    {do: "off" | "skip" | "add" | "hours", ...} | {do: "undo"} | {do: "cancel", from} → the same, as it is then
 //   GET  /api/v1/coach     the coach chat (chatdata.ts)
@@ -795,12 +795,15 @@ export async function apiRoutes(v: Visit): Promise<Response> {
   const asked = ["GET", "POST"].includes(method) && path.match(/^\/api\/v1\/form\/([a-z]+)$/)?.[1];
   if (asked && Object.hasOwn(FORM_PATH, asked))
     return method === "GET" ? json(await form(v, asked)) : sendForm(v, asked);
-  if (path === API + "calendar" && method === "GET") return json(await calendarData(v.ctx, v.today));
+  if (path === API + "calendar" && method === "GET")
+    return json(await calendarData(v.ctx, v.today, v.url.searchParams.get("m")));
   if (path === API + "calendar" && method === "POST") {
-    const { do: what, id, date, name, text } = await body(request);
-    if (what !== "save" && what !== "delete") return json({ error: OLD_APP }, 400);
-    const said = calendarSays((await post(v, "/calendar", { do: what, id, date, name, text })).to.searchParams);
-    return "error" in said ? json({ error: said.error }, 409) : json(await calendarData(v.ctx, v.today, said.message));
+    const { m, ...asked } = await body(request);
+    if (!["save", "delete", "move"].includes(asked.do as string)) return json({ error: OLD_APP }, 400);
+    const said = calendarSays((await post(v, "/calendar", asked)).to.searchParams);
+    return "error" in said
+      ? json({ error: said.error }, 409)
+      : json(await calendarData(v.ctx, v.today, m, said.message));
   }
   if (path === API + "season" && method === "GET") return json(await season(v));
   if (path === API + "season" && method === "POST") return changeSeason(v);

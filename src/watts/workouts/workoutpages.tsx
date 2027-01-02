@@ -728,7 +728,7 @@ export function workoutPage(
           <input type="hidden" name="workout" value={w.id} />
           <div class="actrow">
             <label for="d">Day</label>
-            <input id="d" type="date" name="date" value={plan ? forDay! : today} min={addDays(today, -1)} required />
+            <input id="d" type="date" name="date" value={forDay!} min={addDays(today, -1)} required />
           </div>
           {plan ? (
             <UseRow

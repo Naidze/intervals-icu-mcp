@@ -7,7 +7,8 @@
 - Rep by rep lists every rep on its own line, and workouts like 3×8 are split into their sets, each with its average. A finished ride's graph shows the watts of the day you rode it, also after your FTP changed.
 - Over-unders, surges and race simulations: a ride done as planned now gets all its reps and a fair score.
 - Power bests ("Best 5 minutes since October") get a trophy row after a ride, on extra rides too.
-- Calendar (under More, or as one of your tabs): every scheduled workout by month. The ones that aren't in your plan can be moved, renamed, changed or deleted.
+- Calendar (under More, or as one of your tabs): every scheduled workout by month. The ones that aren't in your plan can be renamed, changed or deleted.
+- Calendar: past days show what you did (✓) and missed (✕), going back a year, and every week has its hours and TSS. Tap a day to add a workout there. Tap a workout, then Move, to put it on another day.
 - Readiness: sleep debt has a graph of the last three weeks, and says whether you're catching up or building it up. Each night counts a little less every day, for two weeks.
 - Settings: pick how much sleep you need from a list, no typing.
 - The 3D athlete switches to another exercise at once, and is there right away on the next page.

@@ -158,14 +158,25 @@ export function useDay(from: string) {
   );
 }
 
-/** Every workout ahead, and changing those that aren't the plan's. */
-export function useCalendar() {
-  const { token } = useSession();
-  return useAsked<CalendarData>(
+/** The workouts ahead and done, moving them and changing those that aren't the plan's. turn: to an earlier month, which the
+ *  server is asked for. */
+export function useCalendar(start = "") {
+  const { token } = useSession(),
+    month = useRef(start);
+  const calendar = useAsked<CalendarData>(
     () => (token === SAMPLE ? more.calendar : null),
-    getCalendar,
-    (t, s) => change<CalendarData>("calendar", t, s),
+    (t) => getCalendar(t, month.current),
+    (t, s) => change<CalendarData>("calendar", t, { ...s, m: month.current }),
   );
+  const { data, load } = calendar;
+  const turn = useCallback(
+    (m: string) => {
+      month.current = m;
+      if (data?.state === "plan" && m < data.today.slice(0, 7) && m !== data.month) load();
+    },
+    [data, load],
+  );
+  return { ...calendar, turn };
 }
 
 /** What a change would do to the season. try: another change, as the server wrote it. */
