@@ -337,7 +337,7 @@ export function sessionPage({ base, url, owner }: Ctx, s: GymSession, kit: Kit[]
     s.n,
     <div class="tday">
       <ListBack base={base} list={`${s.kind}-sessions`} href={`${base}/workouts${query({ s: s.kind, c: s.cat })}`} name={cat[1]} />
-      {msg ? <div class="flash err">{msg}</div> : DATE_RE.test(sent) ? <div class="flash ok">Added to your Intervals.icu calendar on {dayLabel(sent)}.</div> : url.searchParams.get("saved") ? <div class="flash ok">Saved.{url.searchParams.get("late") ? " Intervals.icu couldn't be reached, so your calendar still has the old one: use Sync now on the Plan page." : ""}</div> : null}
+      {msg ? <div class="flash err">{msg}</div> : DATE_RE.test(sent) ? <div class="flash ok">Added to your Intervals.icu calendar on {dayLabel(sent)}. <a href={`${base}/calendar?m=${sent.slice(0, 7)}`}>Open calendar</a></div> : url.searchParams.get("saved") ? <div class="flash ok">Saved.{url.searchParams.get("late") ? " Intervals.icu couldn't be reached, so your calendar still has the old one: use Sync now on the Plan page." : ""}</div> : null}
       <Hero eyebrow={<><SportIcon s={s.kind} quiet />{`${kindText(s)} · ${s.own ? "Yours" : SPORT_TEXT[s.sport]}`}</>} title={s.n}>
         {s.about ? <p class="lead">{s.about}</p> : null}
       </Hero>
