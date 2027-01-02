@@ -162,7 +162,9 @@ export async function athlete(who, file, jointsAt, gear) {
   /** Which muscles light up: the map says which muscle a spot belongs to (red) and how strong it shows (green). */
   const paint = (x) => {
     const id = [0, ...head.muscles.map((m) => (x.m.includes(m) ? 1 : x.s.includes(m) ? 2 : 0))];
-    for (const { n, ids, work } of areas) {
+    for (const area of areas) {
+      const { n, ids, work } = area;
+      if (gear.paint) { work.value = gear.paint(area, id); continue; } // the phone app leaves it to the graphics chip
       const d = new Uint8Array(n * n * 4);
       for (let o = 0; o < d.length; o += 4) {
         const w = id[Math.round(ids[o] / 12)];

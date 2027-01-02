@@ -6,7 +6,7 @@
 import * as THREE from "three";
 import {
   BRDF_Lambert, clamp, diffuseColor, diffuseContribution, dot, Fn, float, frontFacing, materialColor, max, mix, mrt, normalize, normalLocal, normalMap,
-  normalView, pass, positionLocal, sin, smoothstep, sqrt, step, texture, textureSize, uniform, uv, vec2, vec3, vec4, materialReference,
+  ivec2, normalView, pass, screenCoordinate, positionLocal, sin, smoothstep, sqrt, step, texture, textureLoad, textureSize, uniform, uv, vec2, vec3, vec4, materialReference,
 } from "three/tsl";
 import { ao } from "three/addons/tsl/display/GTAONode.js";
 import { denoise } from "three/addons/tsl/display/DenoiseNode.js";
@@ -97,14 +97,47 @@ const drawing = {
 };
 
 /**
+ * Which muscles light up, painted by the graphics chip: dot by dot it takes a phone's JavaScript seconds (the same is done
+ * that way in `paint`, athlete.js). `area`: a part of the body, `kinds`: for each muscle 1 (main), 2 (helping) or 0.
+ */
+function painter(renderer, area, kinds) {
+  const make = () => {
+    const { n, ids } = area, map = new THREE.DataTexture(ids, n, n), list = new THREE.DataTexture(new Uint8Array(32 * 4), 32, 1);
+    map.needsUpdate = true;
+    const out = new THREE.RenderTarget(n, n, { depthBuffer: false, generateMipmaps: true, magFilter: THREE.LinearFilter, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 4 });
+    const m = new THREE.NodeMaterial();
+    Object.assign(m, { depthTest: false, depthWrite: false, blending: THREE.NoBlending });
+    m.fragmentNode = Fn(() => {
+      const at = ivec2(screenCoordinate.xy), spot = (x, y) => {
+        const s = textureLoad(map, clamp(at.add(ivec2(x, y)), ivec2(0), ivec2(n - 1))), on = textureLoad(list, ivec2(s.r.mul(255 / 12).add(0.5).toInt(), 0));
+        return vec4(on.r.mul(s.g), on.g.mul(s.g), s.b, s.g);
+      };
+      const mid = spot(0, 0).toVar(), soft = mid.mul(2).add(spot(-1, 0)).add(spot(1, 0)).add(spot(0, -1)).add(spot(0, 1)).div(6).toVar();
+      return vec4(soft.rg, mid.b, soft.a);
+    })();
+    return { list, out, quad: new THREE.QuadMesh(m) };
+  };
+  const { list, out, quad } = (area.painter ||= make());
+  list.image.data.fill(0);
+  kinds.forEach((k, i) => { if (k) list.image.data[i * 4 + k - 1] = 255; });
+  list.needsUpdate = true;
+  const was = renderer.getRenderTarget();
+  renderer.setRenderTarget(out);
+  quad.render(renderer);
+  renderer.setRenderTarget(was);
+  return out.texture;
+}
+
+/**
  * `files`: how the phone (or a test page) reads files and pictures: { bytes, image, pixels }, see web.js.
  * `context`, `device`: the canvas's own and the graphics chip, when they're there already.
  */
 export const studio = (canvas, who, { files, context, device, ...o }) => {
+  let r = null;
   const renderer = async () => {
-    const r = new THREE.WebGPURenderer({ canvas, antialias: true, alpha: true, ...(context && { context }), ...(device && { device }) });
+    r = new THREE.WebGPURenderer({ canvas, antialias: true, alpha: true, ...(context && { context }), ...(device && { device }) });
     await r.init();
     return r;
   };
-  return open(canvas, who, { ...o, gear: { ...drawing, ...files, renderer } });
+  return open(canvas, who, { ...o, gear: { ...drawing, ...files, renderer, paint: (area, kinds) => painter(r, area, kinds) } });
 };

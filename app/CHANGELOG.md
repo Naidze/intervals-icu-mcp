@@ -3,6 +3,7 @@
 `app/tools/testflight.sh` sends "Next" to TestFlight with the build ("What to Test"). After that, "Next" gets the build's number here.
 
 ## Next
+- The 3D athlete switches to another exercise at once, and is there right away on the next page.
 - Body Battery recharge and drain entries have consistent spacing below the divider.
 - Tap Day on a workout or session to pick a date from a calendar, even more than 120 days ahead.
 - Follow along shows how to do each exercise the whole time: the same points as on its own page, also in the rest before it.

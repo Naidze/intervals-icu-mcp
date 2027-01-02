@@ -113,13 +113,18 @@ export async function studio(canvas, who, { file, jointsAt, moves, gear, shadow 
 
   let rich = true, lines = true, id = "", x = null, kit = null, last = null, wall = "";
   let light = null, lamp = null;
-  const api = { renderer, scene, camera, get scale() { return me.scale; } };
+  const kits = new Map(), api = { renderer, scene, camera, get scale() { return me.scale; } };
   const set = () => {
-    if (kit) { scene.remove(kit.group); kit.dispose(); }
-    kit = props(x, me.scale);
+    // The last few stay: a session's exercises come round again.
+    const name = id + me.scale;
+    if (kit) scene.remove(kit.group);
+    kit = kits.get(name) || props(x, me.scale);
+    kits.delete(name);
+    kits.set(name, kit);
+    if (kits.size > 8) { const [[old, k]] = kits; k.dispose(); kits.delete(old); }
     kit.wall.emissive.copy(kit.wall.color.set(wall));
     scene.add(kit.group);
-    if (light) kit.group.traverse((m) => { if (m.isMesh) m.material = m.material === kit.wall ? light.wall : light.thing; });
+    kit.group.traverse((m) => { if (m.isMesh) { const own = (m.userData.own ||= m.material); m.material = !light ? own : own === kit.wall ? light.wall : light.thing; } });
     me.paint(x);
     path.visible = Boolean(x.walk) && lines;
     passed = x.walk ? passes() : null;

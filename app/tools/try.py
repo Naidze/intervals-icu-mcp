@@ -110,6 +110,11 @@ def drive():
     show("sample?to=session/s-heavy-30", 60)
     show("exercise/goblet?look=glow", 40)
     show("exercise/plank", 40)
+    # He stays ready between pages: these should take a moment ("ready after" below).
+    show("exercise/pullup?look=athlete", 12)
+    adb("shell", "input", "keyevent", "4")
+    after("went back", 8)
+    show("sample?to=session/s-heavy-30", 25)
     show("sample?to=library", 6)
     swipe()
     print("\n".join(["", f"{len(bad)} crashes", *bad]))
