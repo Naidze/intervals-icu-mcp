@@ -995,7 +995,7 @@
    "title": "Ready to train",
    "text": "Go ahead with today's plan.",
    "credit": "Based in part on data from Garmin",
-   "score": 80,
+   "score": 79,
    "tier": 4,
    "stats": [
     {
@@ -2943,7 +2943,7 @@
    "text": "1 h 14 · 40 min at 225 W.",
    "stats": [
     {
-     "value": "80",
+     "value": "79",
      "name": "Ready",
      "tone": "go"
     },

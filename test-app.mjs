@@ -752,7 +752,7 @@ assert(r.state === "plan" && r.steps.length >= 4 && r.progress.of === r.steps.le
     }
     const sunday = chart("hrv").scenes.map(s => s.points[6]);
     assert(sunday.every(p => p.value === "50 ms") && sunday[0].detail !== sunday[1].detail, "same reading, different personal ranges");
-    assert(chart("debt").scenes.map(s => s.points[6].detail).join() === "Debt 7 h 30 min,Debt 2 h 30 min", "sleep debt adds up, and longer nights pay some back");
+    assert(chart("debt").scenes.map(s => s.points[6].detail).join() === "Debt 5 h 45 min,Debt 1 h 4 min", "sleep debt adds up, and longer nights pay some back");
     assert(chart("recovery").scenes.every(s => s.points.every((p, i) => !i || p.y >= s.points[i - 1].y)), "recovery hours only run down");
     for (const s of chart("score").scenes) {
       const sum = s.points.reduce((n, p) => n + +p.value.split(" ")[0], 0);

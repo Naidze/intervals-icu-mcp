@@ -73,14 +73,14 @@ export const wellness: Topic[] = [
   },
   {
     id: "debt", title: "Sleep debt and your sleep need",
-    intro: "Sleep debt is the sleep you’ve missed over the last seven nights, next to what you need. One short night is easy to make up. An hour missing every night adds up quietly.",
+    intro: "Sleep debt is the sleep you’ve missed over the last two weeks, next to what you need. One short night is easy to make up. An hour missing every night adds up quietly.",
     more: [
       "How much you need is personal too. Watts Next starts at 8 hours. Once it has seen enough good nights, with a high sleep score and HRV in your baseline, it learns your own number, between 7 and 9 hours. You can also set it yourself in Settings.",
-      "Longer nights pay debt back, and so do naps your watch records. Nights without data are left out. A short night stops counting after a week, so debt can also ease by itself. After hard training, a few low HRV nights or a build-up of debt, tonight’s suggestion gets longer, by an hour at most."
+      "Longer nights pay debt back, and so do naps your watch records. Nights without data are left out. Every night counts a little less each day: an hour missing adds a full hour the next morning, half an hour a week later and nothing after two weeks. Extra sleep fades the same way. So debt can also ease by itself. After hard training, a few low HRV nights or a build-up of debt, tonight’s suggestion gets longer, by an hour at most."
     ],
     see: own("sleep-debt", "See your own sleep debt"),
     questions: [
-      ask("You need 8 hours and slept 7 for five nights. What’s your debt?", "5 hours", "One hour missing each night, five times.", "1 hour", "That’s one night. The nights add up.", "35 hours", "That’s how long you slept in all.", 1),
+      ask("You missed an hour of sleep a week ago. How much of it still counts?", "About half an hour", "It counts a little less every day, and not at all after two weeks.", "The full hour", "Only the next morning. Then it starts to fade.", "Nothing", "Not yet. It takes two weeks to fade completely.", 1),
       ask("You’re 3 hours short by Friday. What helps?", "A few longer nights", "Extra sleep pays it back bit by bit.", "One more coffee", "It hides the tiredness. The debt stays.", "A hard workout to sleep better", "Hard work on little sleep makes you more tired.", 0),
       ask("A friend feels great on 7 hours. You need 8½. Who’s right?", "Both of you", "Sleep need differs from person to person.", "Your friend, less is tougher", "Needing less isn’t a skill you can train.", "You, everyone needs 8½", "Some need less and some need more.", 2),
     ],

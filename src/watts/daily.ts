@@ -114,7 +114,7 @@ async function readToday(env: Env, owner: any, today: Day, timed: Timed = (p) =>
   else if (gdays?.[today]?.earlyHR) delete days[days.length - 1].restingHR; // from a sync in the middle of the night
   morningForm(days, Array.isArray(acts) ? acts : [], today);
   // Without Garmin's numbers the Readiness page shows these.
-  const icu = snap ? null : icuSnapshot(days, today, null, used, older);
+  const icu = snap ? null : icuSnapshot(days, today, null, used, older, all);
   if (icu) await putIcuSnap(env, today, icu);
   // night: what the card shows (left out or not, why, and whether it was the rider's choice or auto-detect).
   const night = leftOut || autoNight || choice === false ? { ignored: leftOut, auto: autoNight, choice } : undefined;

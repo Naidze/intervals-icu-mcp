@@ -284,6 +284,13 @@ for (const withDb of [true, false]) {
     await s.push({ dailies: [{ ...DAILY, durationInSeconds: 70000, averageStressLevel: 24 }], userMetrics: [{ userId: "g-owner", calendarDate: T, vo2Max: 48 }] });
     const snap = await garminSnapshot(s.all, rider, T);
     assert(snap.sleep.lastNight && snap.sleep.score === 82 && snap.sleep.deep === 83 && snap.sleep.nights.length === 7, "last night is Garmin's, the nights before are Intervals.icu's");
+    {
+      const more = Array.from({ length: 50 }, (_, i) => ({ id: day(i + 1), sleepSecs: 25000 }));
+      globalThis.fetch = async (url, init) => (String(url).includes("/wellness?") ? Response.json(more) : fetchWas(url, init));
+      const m = (await garminSnapshot(s.all, rider, T)).sleep.month;
+      assert(m.length === 34 && m.some((n) => n.d === day(33)) && new Set(m.map((n) => n.d)).size === 34, "the sleep debt graph has the nights before its first morning too, each once");
+      globalThis.fetch = async (url, init) => (String(url).includes("/wellness?") ? Response.json(old) : fetchWas(url, init));
+    }
     assert(snap.hrv.last === 61 && snap.hrv.lo === 57 && snap.hrv.hi === 65 && snap.rhr.now === 48 && snap.rhr.norm === 50 && snap.stress.roll === 24 && snap.vo2.run === 48, "HRV with a usual range, resting heart rate, stress and VO2max");
     {
       // Made-up nights that vary a lot (mean 60, spread about 15), with two weeks without the watch among them.

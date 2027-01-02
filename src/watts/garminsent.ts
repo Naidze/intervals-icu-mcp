@@ -9,7 +9,7 @@
 import { intervals } from "../intervals/api.js";
 import { addDays } from "../util.js";
 import { HRV_DAYS, hrvOf, olderHrv } from "./hrv.js";
-import { learnedTarget } from "./sleep-debt.js";
+import { debtFrom, learnedTarget } from "./sleep-debt.js";
 import { formOf } from "./icuready.js";
 import { nightGap } from "./night.js";
 import { typeOf } from "./activitytype.js";
@@ -159,7 +159,7 @@ export async function sentSnapshot(env: Env, rider: any, today: Day, timed = (p:
     })
     .filter(n => n.secs > 0);
   const nights = history.filter(n => n.d >= addDays(today, -6));
-  if (nights.length) out.sleep = { ...nights.at(-1)!, lastNight: nights.at(-1)!.d === today, nights, month: history.map(({ d, secs, napSecs }) => ({ d, secs, napSecs })) };
+  if (nights.length) out.sleep = { ...nights.at(-1)!, lastNight: nights.at(-1)!.d === today, nights, month: [...all.filter((x) => x.id >= debtFrom(today) && x.id < from && x.sleepSecs > 0).map((x) => ({ d: x.id, secs: x.sleepSecs })), ...history.map(({ d, secs, napSecs }) => ({ d, secs, napSecs }))] };
 
   out.recoveryNights = [3, 2, 1, 0].map(n => nightSignals(recs, addDays(today, -n))).filter(Boolean);
   const bb = battery(recs, today, garmin.get(today)?.sleep);

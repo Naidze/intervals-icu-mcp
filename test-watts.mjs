@@ -2711,6 +2711,10 @@ assert(r.status === 303 && JSON.parse(store.get("watts:checkin:" + tday)).feel =
     assert(one.length === 1 && one[0].length === 31 && thin > 0 && one[0][0].x === 0 && one[0].at(-1).x === 1 && one[0][1].hi > one[0].at(-1).hi, "icu numbers: the HRV band moves day by day");
     assert(frame(gap).length === 2 && frame(wide.hrv.days.map((x) => x.slice(0, 3)))[0].length === 2, "icu numbers: it stops in a gap, and an older page keeps a flat one");
   }
+  {
+    const old = Array.from({ length: 50 }, (_, i) => ({ id: day(i - 49), sleepSecs: 25200 })), m = icuSnapshot(old.slice(-29), tday, null, [], [], old).sleep;
+    assert(m.month.length === 34 && m.month[0].d === day(-33) && m.nights.length === 29, "the sleep debt graph has the nights before its first morning too");
+  }
   s = icuSnapshot([...month.slice(0, -1), { id: tday, ctl: 40, atl: 45 }], tday);
   assert(!s.sleep.lastNight && s.hrv.d === day(-2) && s.form.now === -5, "icu numbers: an old night isn't last night's");
   assert(icuSnapshot([], tday) === null && icuSnapshot([{ id: tday, steps: 400 }], tday) === null && icuSnapshot([{ id: tday, hrv: 60 }], tday).hrv.lo === null, "icu numbers: nothing recorded is nothing, one day has no norm");
