@@ -71,23 +71,21 @@ export function napSeconds(total: unknown, naps: unknown) {
   );
 }
 
+export const DEBT_NIGHTS = 14;
+/** Hours missed over the last 14 nights, less what longer nights and naps gave back. A night counts fully the next
+ *  morning, a fourteenth less every day after that and not at all after two weeks, so none drops out at once. */
 export function sleepDebt(nights: Night[], today: string, omitLast = false, baseline = 480) {
-  const start = addDays(today, -6);
-  const observed = new Map<string, { secs: number; nap: number }>();
+  const counted = new Map<string, number>();
+  for (let age = omitLast ? 1 : 0; age < DEBT_NIGHTS; age++)
+    counted.set(addDays(today, -age), (DEBT_NIGHTS - age) / DEBT_NIGHTS);
+  const short = new Map<string, number>(); // by day, as a night can come twice
   for (const { d, secs, napSecs } of nights) {
-    if (d < start || d > today || (omitLast && d === today)) continue;
-    if (secs != null && secs > 0 && secs <= 86400) observed.set(d, { secs, nap: napSeconds(napSecs, null) ?? 0 });
+    const share = counted.get(d);
+    if (share && secs != null && secs > 0 && secs <= 86400)
+      short.set(d, share * (baseline - (secs + (napSeconds(napSecs, null) ?? 0)) / 60));
   }
-  const count = observed.size;
-  if (count < 2) return null;
-  const total = [...observed.values()].reduce((sum, n) => sum + n.secs, 0);
-  const naps = [...observed.values()].reduce((sum, n) => sum + n.nap, 0);
-  return {
-    count,
-    average: Math.round(total / count / 60),
-    naps: Math.round(naps / 60),
-    minutes: Math.max(0, Math.round((count * baseline * 60 - total - naps) / 60)),
-  };
+  if (short.size < 2) return null;
+  return { count: short.size, minutes: Math.max(0, Math.round([...short.values()].reduce((a, b) => a + b, 0))) };
 }
 
 export type DebtTrend = {
@@ -97,8 +95,10 @@ export type DebtTrend = {
   why: string;
 };
 const TREND_DAYS = 21,
-  TREND_NIGHTS = 5,
+  TREND_NIGHTS = 10,
   TREND_STEP = 30;
+/** The nights the graph needs, from this day on: two weeks before its first morning. */
+export const debtFrom = (today: string) => addDays(today, 2 - TREND_DAYS - DEBT_NIGHTS);
 /** The balance as it stood on each of the last three weeks' mornings, and where it's heading: today's against three days
  *  ago. Mornings with too few nights behind them are left out. Null with too little to draw. */
 export function debtTrend(nights: Night[], today: string, omitLast = false, baseline = 480): DebtTrend | null {
@@ -115,20 +115,25 @@ export function debtTrend(nights: Night[], today: string, omitLast = false, base
     was = days.find((x) => x.d === addDays(today, -3));
   if (!now || now.d !== today || days.length < 4) return null;
   const say = (status: string, tone: string, why: string) => ({ days, status, tone, why });
-  if (now.debt < TREND_STEP) return say("Caught up", "good", "You've had about as much sleep as you need this week.");
+  if (now.debt < TREND_STEP) return say("Caught up", "good", "You've had about as much sleep as you need lately.");
   if (!was) return say("", "", "");
   const change = now.debt - was.debt;
-  if (change >= TREND_STEP) return say("Building up", "bad", "You owe more sleep than three days ago.");
+  // Because of the last nights, or only because older ones count less by now?
+  const last = [0, -1, -2].flatMap((n) => byD.get(addDays(today, n)) ?? []),
+    enough = last.length > 0 && last.reduce((a, b) => a + b, 0) / last.length >= baseline;
+  if (change >= TREND_STEP)
+    return enough
+      ? say("Building up", "", "Older long nights count less each day. Your last nights were long enough.")
+      : say("Building up", "bad", "You owe more sleep than three days ago.");
   if (change > -TREND_STEP) return say("Holding steady", "", "About the same as three days ago.");
-  // Down because of longer nights, or only because an old short night is now more than a week ago?
-  const last = [0, -1, -2].flatMap((n) => byD.get(addDays(today, n)) ?? []);
-  return last.length && last.reduce((a, b) => a + b, 0) / last.length >= baseline
+  return enough
     ? say("Catching up", "good", "Your last nights were longer than you need, which pays sleep back.")
-    : say("Easing", "", "Older short nights are now more than a week ago. Your last nights were still short.");
+    : say("Easing", "", "Older short nights count less each day. Your last nights were still short.");
 }
 
 export type SleepContext = {
   date: string;
+  /** month: the nights behind the sleep debt and its graph, more than are shown by stage. */
   sleep?: { nights: Night[]; month?: Night[]; learned?: number | null };
   hrv?: { nights?: Hrv[]; days?: Hrv[] };
 };
@@ -153,7 +158,8 @@ export function sleepAdvice(snap: SleepContext, manual?: number | null, ignored 
   const { date, sleep, hrv } = snap;
   const baseline = manual ?? sleep?.learned ?? 480;
   const source = manual ? "Your setting" : sleep?.learned ? "Learned" : "Default";
-  const debt = sleepDebt(sleep?.nights ?? [], date, ignored, baseline);
+  const nights = sleep?.month ?? sleep?.nights ?? [],
+    debt = sleepDebt(nights, date, ignored, baseline);
   const rows = hrv?.nights ?? hrv?.days ?? [];
   const suppressed =
     !ignored &&
@@ -164,6 +170,6 @@ export function sleepAdvice(snap: SleepContext, manual?: number | null, ignored 
   const catchUp = Math.min(30, Math.round((debt?.minutes ?? 0) / 30) * 5);
   const hrvExtra = suppressed ? 10 : 0;
   const tonight = Math.min(720, baseline + Math.min(60, catchUp + training + hrvExtra));
-  const trend = debtTrend(sleep?.month ?? sleep?.nights ?? [], date, ignored, baseline);
+  const trend = debtTrend(nights, date, ignored, baseline);
   return { trend, baseline, source, debt, catchUp, training, hrvExtra, tonight };
 }

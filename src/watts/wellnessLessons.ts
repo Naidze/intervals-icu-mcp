@@ -215,21 +215,21 @@ export const wellness: Topic[] = [
     id: "debt",
     title: "Sleep debt and your sleep need",
     intro:
-      "Sleep debt is the sleep you’ve missed over the last seven nights, next to what you need. One short night is easy to make up. An hour missing every night adds up quietly.",
+      "Sleep debt is the sleep you’ve missed over the last two weeks, next to what you need. One short night is easy to make up. An hour missing every night adds up quietly.",
     more: [
       "How much you need is personal too. Watts Next starts at 8 hours. Once it has seen enough good nights, with a high sleep score and HRV in your baseline, it learns your own number, between 7 and 9 hours. You can also set it yourself in Settings.",
-      "Longer nights pay debt back, and so do naps your watch records. Nights without data are left out. A short night stops counting after a week, so debt can also ease by itself. After hard training, a few low HRV nights or a build-up of debt, tonight’s suggestion gets longer, by an hour at most.",
+      "Longer nights pay debt back, and so do naps your watch records. Nights without data are left out. Every night counts a little less each day: an hour missing adds a full hour the next morning, half an hour a week later and nothing after two weeks. Extra sleep fades the same way. So debt can also ease by itself. After hard training, a few low HRV nights or a build-up of debt, tonight’s suggestion gets longer, by an hour at most.",
     ],
     see: own("sleep-debt", "See your own sleep debt"),
     questions: [
       ask(
-        "You need 8 hours and slept 7 for five nights. What’s your debt?",
-        "5 hours",
-        "One hour missing each night, five times.",
-        "1 hour",
-        "That’s one night. The nights add up.",
-        "35 hours",
-        "That’s how long you slept in all.",
+        "You missed an hour of sleep a week ago. How much of it still counts?",
+        "About half an hour",
+        "It counts a little less every day, and not at all after two weeks.",
+        "The full hour",
+        "Only the next morning. Then it starts to fade.",
+        "Nothing",
+        "Not yet. It takes two weeks to fade completely.",
         1,
       ),
       ask(
