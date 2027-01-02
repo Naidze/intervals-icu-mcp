@@ -311,7 +311,7 @@ export function workoutPage({ base, url, owner, ftp, thr = ftp }: PageCtx, w: Wo
     w.name,
     <div class="tday">
       <ListBack base={base} list={sport} href={`${base}/workouts?${sport === "run" ? "s=run&" : ""}c=${w.cat}`} name={cat!.name} />
-      {msg ? <div class="flash err">{msg}</div> : sent && DATE_RE.test(sent) ? <div class="flash ok">Added to your Intervals.icu calendar on {dayLabel(sent)}.</div> : null}
+      {msg ? <div class="flash err">{msg}</div> : sent && DATE_RE.test(sent) ? <div class="flash ok">Added to your Intervals.icu calendar on {dayLabel(sent)}. <a href={`${base}/calendar?m=${sent.slice(0, 7)}`}>Open calendar</a></div> : null}
       <Hero eyebrow={<><SportIcon s={sport} />{`${cat!.name} · Level ${w.level} of 10`}</>} title={w.name}>
         <p class="lead">
           {summaryLine(w, U(w))}. {aboutFor(w, U(w))}

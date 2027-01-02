@@ -23,6 +23,7 @@ export const figureSrc = (base: string) => `${base || "/watts-next"}/figure.js?v
 const ICONS: Record<string, string> = {
   "": '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
   "/plan": '<rect x="3" y="5" width="18" height="16" rx="2.5"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+  "/calendar": '<rect x="3" y="5" width="18" height="16" rx="2.5"/><path d="M8 3v4M16 3v4M8 12h.01M12 12h.01M16 12h.01M8 16.5h.01M12 16.5h.01"/>',
   "/workouts": '<path d="M4 20v-6M9 20V8M14 20v-9M19 20V4"/>',
   "/progress": '<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>',
   "/coach": '<path d="M21 12a8 8 0 0 1-11.8 7L4 20.5l1.5-4.6A8 8 0 1 1 21 12z"/>',
@@ -32,9 +33,9 @@ const ICONS: Record<string, string> = {
   "/learn": '<path d="M12 6.5C10 5 7 4.5 3.5 4.5v13c3.5 0 6.5.5 8.5 2 2-1.5 5-2 8.5-2v-13C17 4.5 14 5 12 6.5z"/><path d="M12 6.5v13"/>',
   "/settings": '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>',
 };
-const NAME: Record<string, string> = { "": "Today", "/plan": "Plan", "/workouts": "Workouts", "/progress": "Progress", "/profile": "Athlete profile", "/coach": "Coach", "/readiness": "Readiness", "/about-you": "About you", "/learn": "Learn", "/settings": "Settings" };
+const NAME: Record<string, string> = { "": "Today", "/plan": "Plan", "/calendar": "Calendar", "/workouts": "Workouts", "/progress": "Progress", "/profile": "Athlete profile", "/coach": "Coach", "/readiness": "Readiness", "/about-you": "About you", "/learn": "Learn", "/settings": "Settings" };
 const SIDE: [string, string[]][] = [
-  ["Training", ["", "/plan", "/workouts"]],
+  ["Training", ["", "/plan", "/calendar", "/workouts"]],
   ["You", ["/readiness", "/progress", "/profile", "/about-you"]],
   ["Help", ["/coach", "/learn"]],
 ];
@@ -135,8 +136,8 @@ var y=h.getBoundingClientRect().top;requestAnimationFrame(function(){var d=h.par
 if(d.open&&!(n&&getComputedStyle(n).position==="absolute"))wnUp(h,y)})})})()`;
 
 /** The same row, opening what's inside it instead of doing something right away. */
-export const OpenRow = ({ title, sub, button, children }: { title: Child; sub?: Child; button: string; children: Child }) => (
-  <details class="actx">
+export const OpenRow = ({ title, sub, button, id, open = false, children }: { title: Child; sub?: Child; button: string; id?: string; open?: boolean; children: Child }) => (
+  <details class="actx" id={id} open={open}>
     <summary class="actrow">
       <span>
         <b>{title}</b>
@@ -307,7 +308,8 @@ function SideNav({ base, active }: { base: string; active: string }) {
 const MORE_ICON = '<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>';
 // Phone tabs: the rider's four (the middle one raised), then More. More lights up on a page that has no tab of its own.
 function Tabs({ base, active, tabs, hasPlan }: { base: string; active: string; tabs: string[]; hasPlan: boolean }) {
-  const rest = moreTabs(tabs, hasPlan);
+  // Calendar has no tab to pick: the phone app doesn't have the page yet.
+  const rest = ["/calendar", ...moreTabs(tabs, hasPlan)];
   const moreOn = !tabs.includes(active);
   return (
     <>

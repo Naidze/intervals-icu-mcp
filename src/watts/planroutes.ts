@@ -12,6 +12,7 @@ import { history, suggestAction } from "./suggestsend.js";
 import { saveWear, wearQuestion } from "./wear.js";
 import { hasCoachAI } from "./ai.js";
 import { setupPage } from "./suggestpage.js";
+import { calendarPage, changeCalendar } from "./calendarpage.js";
 import { readForm } from "../form.js";
 import { rideByOf, setRideBy, wearsOf } from "./owner.js";
 import { howOf } from "./starttest.js";
@@ -68,6 +69,8 @@ export async function planRoutes({ request, env, base, path, exec, url, method, 
     return redirect(base + "/");
   }
   if (path === "/suggest" && method === "POST") return suggestAction(ctx, await readForm(request), today);
+  if (path === "/calendar" && method === "GET") return calendarPage(ctx, today);
+  if (path === "/calendar" && method === "POST") return changeCalendar(ctx, await readForm(request), today);
   if (path === "/plan/week" && method === "GET") {
     const plan = await loadPlan(env);
     return plan ? weekPage(base, plan) : redirect(base + "/plan/new");

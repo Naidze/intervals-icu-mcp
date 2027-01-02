@@ -7219,4 +7219,44 @@ const testEnv = env;
   }
 }
 
+// --- Calendar: every workout ahead; the ones that aren't the plan's can be changed or deleted ---
+{
+  const { calendarPage, changeCalendar, isPlans } = await import("./src/watts/calendarpage.js");
+  const day = "2027-01-06", env = { USERS: { get: async (k, t) => { const v = kv.get(k); return v == null ? null : t === "json" ? JSON.parse(v) : v; }, put: async (k, v) => void kv.set(k, v) } }, kv = new Map();
+  const plan = { id: "p", start: "2027-01-04", goal: { type: "fitness", date: "2027-01-31" }, days: {}, strength: [], gym: {}, pendingDeletes: [77], weeks: [{ n: 1, start: "2027-01-04", phase: "base", sessions: [{ date: "2027-01-07", workoutId: "end-60", status: "planned", eventId: 1 }, { date: "2027-01-08", workoutId: "rec-45", status: "planned" }] }] };
+  const ev = (id, date, more = {}) => ({ id, category: "WORKOUT", type: "Ride", name: "W" + id, start_date_local: date + "T00:00:00", ...more });
+  assert(isPlans(plan, ev(1, "2027-01-07")) && isPlans(plan, ev(5, "2027-01-08", { external_id: "watts-plan-2027-01-08" })) && isPlans(plan, ev(77, "2027-01-09")), "calendar: the plan's workouts are the plan's");
+  assert(!isPlans(plan, ev(6, "2027-01-07", { external_id: "train-plan-2027-01-07" })) && !isPlans(plan, ev(7, "2027-01-07")) && !isPlans(plan, ev(8, "2027-01-20", { external_id: "watts-gym-2027-01-20" })) && !isPlans(null, ev(1, "2027-01-07")), "calendar: leftovers, other apps' and all without a plan aren't");
+  kv.set("watts:plan", JSON.stringify(plan));
+  let evs = [ev(1, "2027-01-07"), ev(20, "2027-01-07", { name: "Easy <spin>", description: "Hi\n\n- 30m 50%", external_id: "watts-2027-01-07-rec-30", moving_time: 1800, end_date_local: "2027-01-08T00:00:00" }), ev(21, "2027-02-10", { type: "Run", start_date_local: "2027-02-10T09:00:00", oauth_client_id: 173 }), ev(22, "2027-01-02"), ev(23, day, { paired_activity_id: "i1" }), ev(24, "2027-01-09", { category: "NOTE" })], sent = [], down = false;
+  const was = globalThis.fetch;
+  globalThis.fetch = async (url, init = {}) => {
+    if (down) return new Response("x", { status: 503 });
+    const id = String(url).match(/events\/(\d+)$/)?.[1];
+    if (!id) return Response.json(evs);
+    if (init.method) sent.push([init.method, id, init.body && JSON.parse(init.body)]);
+    const e = evs.find((x) => String(x.id) === id);
+    return e ? Response.json(e) : new Response("no", { status: 404 });
+  };
+  const ctx = (q = "") => ({ env, base: "", owner: { cred: "k" }, url: new URL("https://x/calendar" + q) });
+  const page = async (q) => (await calendarPage(ctx(q), day)).text(), go = async (f) => (await changeCalendar(ctx(), new Map(Object.entries({ m: "2027-01", ...f })), day)).headers.get("location");
+  try {
+    let html = await page();
+    assert(html.includes('href="/day/2027-01-07"') && html.includes('href="#w20"') && html.includes('id="w20"') && html.includes('id="w21"') && !html.includes('id="w1"'), "calendar: the plan's open their day, the others can be edited, in any month");
+    assert(!html.includes('id="w22"') && !html.includes('id="w23"') && !html.includes("W24") && html.includes("Easy &lt;spin&gt;") && html.includes("from another app"), "calendar: past and done ones aren't listed, nor notes");
+    assert((await page("?m=2027-02")).includes('href="#w21"') && (await page("?m=2020-01")).includes("January 2027"), "calendar: months turn, never before this one");
+    assert((await go({ id: "20", do: "save", date: "2027-02-01", name: "Easy <spin>", text: "Hi\r\n\r\n- 30m 50%" })) === "/calendar?m=2027-02&ok=saved" && JSON.stringify(sent.pop()) === JSON.stringify(["PUT", "20", { category: "WORKOUT", start_date_local: "2027-02-01T00:00:00", end_date_local: "2027-02-02T00:00:00", external_id: "watts-moved-20" }]), "calendar: moving sends only the day, with an address of its own");
+    await go({ id: "21", do: "save", date: "2027-02-11", name: "New", text: "- 20m 50%" });
+    assert(JSON.stringify(sent.pop()[2]) === JSON.stringify({ category: "WORKOUT", name: "New", description: "- 20m 50%", start_date_local: "2027-02-11T09:00:00" }), "calendar: the hour and another app's address stay");
+    assert((await go({ id: "20", do: "save", date: "2027-01-05", name: "x", text: "" })).includes("err=date") && (await go({ id: "1", do: "delete" })).includes("err=plan") && (await go({ id: "24", do: "delete" })).includes("err=gone") && (await go({ id: "99", do: "delete" })).includes("err=gone") && !sent.length, "calendar: no past days, and the plan's, notes and gone ones are left alone");
+    kv.set("watts:suggest", JSON.stringify({ prefs: {}, picks: { [day]: { id: "rec-30", sent: true } } }));
+    evs.push(ev(30, day, { external_id: "watts-daily-" + day }));
+    assert((await go({ id: "30", do: "delete" })) === "/calendar?ok=deleted" && sent.pop()[0] === "DELETE" && JSON.parse(kv.get("watts:suggest")).picks[day].sent === false, "calendar: deleting today's suggestion lets Today send it again");
+    down = true;
+    assert((await go({ id: "20", do: "delete" })).includes("err=send") && (await page()).includes("only your plan shows"), "calendar: says so when Intervals.icu can't be reached");
+  } finally {
+    globalThis.fetch = was;
+  }
+}
+
 console.log(`\nall ${n} Watts Next tests passed`);
