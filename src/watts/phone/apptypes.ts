@@ -922,6 +922,9 @@ export interface CalendarData {
     /** "1h05", and "1h05 · 60 TSS". */
     time: string;
     sub: string;
+    /** The plan's ride or run: which of `workouts`. about: what a strength or mobility session is for. */
+    workout?: string;
+    about?: string;
     mark?: "done" | "missed";
     own?: boolean;
     id?: string;
@@ -930,6 +933,8 @@ export interface CalendarData {
   }[];
   /** Hours and TSS by the week's Monday. */
   weeks: Record<string, string[]>;
+  /** What the plan's rides and runs are, by id. */
+  workouts: Record<string, { text: string; graph: GraphData }>;
   /** On a day without a workout. */
   none: { past: string; ahead: string };
   /** Under a week or a day: how to add one. */

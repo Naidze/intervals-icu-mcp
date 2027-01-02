@@ -406,6 +406,23 @@
 .calbox > .note {
   margin: 0 0 16px;
 }
+.calbox .graph {
+  display: block;
+  width: 100%;
+  margin-bottom: 16px;
+}
+.calabout {
+  margin: 0 0 16px;
+}
+.calto > div {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 20px;
+}
+.calto input[type="date"] {
+  flex: 1;
+  min-width: 0;
+}
 .calx {
   position: absolute;
   top: 12px;

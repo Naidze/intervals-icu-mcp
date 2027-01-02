@@ -2042,6 +2042,8 @@ await settle();
         .map((i) => i.id)
         .join() === "20,21" &&
       r.items.some((i) => !i.own && !i.id && i.open === "/day/" + i.date) &&
+      r.items.every((i) => !i.workout || r.workouts[i.workout].graph.blocks.length) &&
+      r.items.some((i) => i.workout) &&
       page.includes(r.hint) &&
       r.list[0].text === "Hi\n\n- 30m 50%" &&
       !r.list[0].locked &&

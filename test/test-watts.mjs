@@ -19071,6 +19071,22 @@ const testEnv = env;
         !html.includes('data-move="2027-01-04"'),
       "calendar: a day from today on takes a workout, and what's ahead can be dragged",
     );
+    // A tap opens a window: the plan's with what it is, another day for it and a link to its page.
+    const box = html.slice(html.indexOf('id="p2027-01-07-')).split("</dialog>")[0];
+    assert(
+      /href="\/day\/2027-01-07"[^>]*data-box="p2027-01-07-/.test(html) &&
+        box.includes("graph compact") &&
+        box.includes('name="what" value="2027-01-07"') &&
+        box.includes('href="/day/2027-01-07"') &&
+        html.includes('data-box="w20"') &&
+        !html.slice(html.indexOf('id="p2027-01-04-')).split("</dialog>")[0].includes('name="what"'),
+      "calendar: the plan's open a window too, with the way to their page",
+    );
+    const ids = [...html.matchAll(/<dialog class="calbox" id="([^"]+)"/g)].map((x) => x[1]);
+    assert(
+      new Set(ids).size === ids.length && [...html.matchAll(/data-box="([^"]+)"/g)].every((x) => ids.includes(x[1])),
+      "calendar: every workout that opens has a window of its own",
+    );
     // The other views: two weeks, a week, a day.
     asked.length = 0;
     html = await page("?v=two&d=2027-01-07");
