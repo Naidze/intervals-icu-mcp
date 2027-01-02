@@ -14,7 +14,7 @@ import { dayLabel } from "./days.js";
 import { OpenRow } from "./layout.js";
 import { loadPush, sendAll, updatePush, type PushRecord } from "./push.js";
 import { rows } from "./notify.js";
-import type { Child } from "./jsx.js";
+import type { Child } from "../jsx.js";
 import type { Link } from "./devices.js";
 import type { Day, Env } from "../types.js";
 

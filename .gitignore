@@ -8,3 +8,4 @@ src/watts/styles/tailwind.gen.ts
 src/watts/figure/figure.gen.ts
 src/watts/skel/skel.gen.ts
 public/watts-next/athlete/athlete.js
+src/styles/styles.gen.ts

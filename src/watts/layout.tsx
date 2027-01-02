@@ -8,7 +8,7 @@ import { InstallPop } from "./installpop.js";
 import { HeadTags } from "./pwa.js";
 import { PAGES_JS } from "./pagecache.js";
 import { skelSrc } from "./skeleton.js";
-import { html, Raw, render, type Child } from "./jsx.js";
+import { html, Raw, render, type Child } from "../jsx.js";
 import { TssPop } from "./cards.js";
 import { FIGURE_V } from "./figure/figure.gen.js";
 import { TAILWIND_CSS } from "./styles/tailwind.gen.js";
@@ -20,18 +20,18 @@ export const figureSrc = (base: string) => `${base || "/watts-next"}/figure.js?v
 // Main navigation: a side nav on wide screens (grouped, with the next ride under it) and a bottom tab bar on
 // phones. Settings sits at the foot of the side nav. On phones the rider picks four tabs (Settings, Phone tabs);
 // the fifth is More, a sheet with every other page and Settings.
-const ICONS: Record<string, string> = {
-  "": '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
-  "/plan": '<rect x="3" y="5" width="18" height="16" rx="2.5"/><path d="M3 10h18M8 3v4M16 3v4"/>',
-  "/calendar": '<rect x="3" y="5" width="18" height="16" rx="2.5"/><path d="M8 3v4M16 3v4M8 12h.01M12 12h.01M16 12h.01M8 16.5h.01M12 16.5h.01"/>',
-  "/workouts": '<path d="M4 20v-6M9 20V8M14 20v-9M19 20V4"/>',
-  "/progress": '<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>',
-  "/coach": '<path d="M21 12a8 8 0 0 1-11.8 7L4 20.5l1.5-4.6A8 8 0 1 1 21 12z"/>',
-  "/readiness": '<path d="M3 12h4l2.5-6 5 12 2.5-6h4"/>',
-  "/about-you": '<circle cx="12" cy="12" r="3"/><circle cx="4.5" cy="6" r="2"/><circle cx="19.5" cy="6" r="2"/><circle cx="4.5" cy="18" r="2"/><circle cx="19.5" cy="18" r="2"/><path d="M6.3 7l3.2 3.2M17.7 7l-3.2 3.2M6.3 17l3.2-3.2M17.7 17l-3.2-3.2"/>',
-  "/profile": '<path d="M12 3l8.5 6.2-3.2 10H6.7l-3.2-10z"/><path d="M12 8l4 3-1.5 4.5h-4L8.5 11z"/>',
-  "/learn": '<path d="M12 6.5C10 5 7 4.5 3.5 4.5v13c3.5 0 6.5.5 8.5 2 2-1.5 5-2 8.5-2v-13C17 4.5 14 5 12 6.5z"/><path d="M12 6.5v13"/>',
-  "/settings": '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>',
+const ICONS: Record<string, Child> = {
+  "": <><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></>,
+  "/plan": <><rect x="3" y="5" width="18" height="16" rx="2.5"/><path d="M3 10h18M8 3v4M16 3v4"/></>,
+  "/calendar": <><rect x="3" y="5" width="18" height="16" rx="2.5"/><path d="M8 3v4M16 3v4M8 12h.01M12 12h.01M16 12h.01M8 16.5h.01M12 16.5h.01"/></>,
+  "/workouts": <path d="M4 20v-6M9 20V8M14 20v-9M19 20V4"/>,
+  "/progress": <><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></>,
+  "/coach": <path d="M21 12a8 8 0 0 1-11.8 7L4 20.5l1.5-4.6A8 8 0 1 1 21 12z"/>,
+  "/readiness": <path d="M3 12h4l2.5-6 5 12 2.5-6h4"/>,
+  "/about-you": <><circle cx="12" cy="12" r="3"/><circle cx="4.5" cy="6" r="2"/><circle cx="19.5" cy="6" r="2"/><circle cx="4.5" cy="18" r="2"/><circle cx="19.5" cy="18" r="2"/><path d="M6.3 7l3.2 3.2M17.7 7l-3.2 3.2M6.3 17l3.2-3.2M17.7 17l-3.2-3.2"/></>,
+  "/profile": <><path d="M12 3l8.5 6.2-3.2 10H6.7l-3.2-10z"/><path d="M12 8l4 3-1.5 4.5h-4L8.5 11z"/></>,
+  "/learn": <><path d="M12 6.5C10 5 7 4.5 3.5 4.5v13c3.5 0 6.5.5 8.5 2 2-1.5 5-2 8.5-2v-13C17 4.5 14 5 12 6.5z"/><path d="M12 6.5v13"/></>,
+  "/settings": <><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></>,
 };
 const NAME: Record<string, string> = { "": "Today", "/plan": "Plan", "/calendar": "Calendar", "/workouts": "Workouts", "/progress": "Progress", "/profile": "Athlete profile", "/coach": "Coach", "/readiness": "Readiness", "/about-you": "About you", "/learn": "Learn", "/settings": "Settings" };
 const SIDE: [string, string[]][] = [
@@ -265,8 +265,16 @@ interface PageOpts {
   install?: boolean;
 }
 
-const Icon = ({ p }: { p: string }) => (
-  <Raw html={`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[p]}</svg>`} />
+const Drawing = ({ children }: { children: Child }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{children}</svg>
+);
+const Icon = ({ p }: { p: string }) => <Drawing>{ICONS[p]}</Drawing>;
+const MoreIcon = () => (
+  <Drawing>
+    <circle cx="5" cy="12" r="1.6" />
+    <circle cx="12" cy="12" r="1.6" />
+    <circle cx="19" cy="12" r="1.6" />
+  </Drawing>
 );
 function NavLink({ base, p, active, cls = "" }: { base: string; p: string; active: string; cls?: string }) {
   const on = p === active;
@@ -305,7 +313,6 @@ function SideNav({ base, active }: { base: string; active: string }) {
     </aside>
   );
 }
-const MORE_ICON = '<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>';
 // Phone tabs: the rider's four (the middle one raised), then More. More lights up on a page that has no tab of its own.
 function Tabs({ base, active, tabs, hasPlan }: { base: string; active: string; tabs: string[]; hasPlan: boolean }) {
   const rest = moreTabs(tabs, hasPlan);
@@ -317,7 +324,7 @@ function Tabs({ base, active, tabs, hasPlan }: { base: string; active: string; t
           <NavLink base={base} p={p} active={active} cls={i === 2 ? "mid" : ""} />
         ))}
         <button type="button" class={`tab${moreOn ? " on" : ""}`} popovertarget="more-sheet" aria-label="More">
-          <Raw html={`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${MORE_ICON}</svg>`} />
+          <MoreIcon />
           <span>More</span>
         </button>
       </nav>
@@ -353,7 +360,7 @@ export function TabsPreview({ tabs }: { tabs: string[] }) {
         </span>
       ))}
       <span>
-        <Raw html={`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${MORE_ICON}</svg>`} />
+        <MoreIcon />
         <span>More</span>
       </span>
     </div>

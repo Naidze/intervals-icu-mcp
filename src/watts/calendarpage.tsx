@@ -7,7 +7,7 @@ import type { Day, Env, Plan } from "../types.js";
 import type { CalendarData } from "./apptypes.js";
 import { dayLabel, daysBetween } from "./days.js";
 import { gymOn, slotOf } from "./gym.js";
-import type { Child } from "./jsx.js";
+import type { Child } from "../jsx.js";
 import { ActRow, OPEN_JS, OpenRow, wattsPage } from "./layout.js";
 import { weekRows } from "./planrows.js";
 import { allSessions } from "./planweeks.js";

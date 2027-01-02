@@ -10,7 +10,7 @@ import { isTimeOff } from "./season.js";
 import { dayLabel } from "./days.js";
 import { ScoreBadge, FuelNote, TssTip } from "./cards.js";
 import { longDur, StepRows } from "./graph.js";
-import type { Child } from "./jsx.js";
+import type { Child } from "../jsx.js";
 import { PHASES, weekLoad, weekTime } from "./plan.js";
 import { fuelFor } from "./fuel.js";
 import { SLEPT } from "./wear.js";

@@ -1,7 +1,7 @@
 // The small sign of what a day holds: a cyclist, a runner, a dumbbell (strength), a gentle stretch to the side (mobility,
 // physio) or Zzz (rest). Solid figures, like a sports watch draws them: a thick body, thinner arms. One colour, the
 // text's own, because the colours in the app mean zones. It carries its own name for screen readers and as a tooltip; `quiet` where the words beside it already say the sport.
-import { Raw } from "./jsx.js";
+import { Raw } from "../jsx.js";
 import { SIGNS, type SportSign } from "./signs.js";
 
 export type { SportSign };
@@ -9,9 +9,10 @@ const WORD: Record<SportSign, string> = { ride: "Ride", run: "Run", strength: "S
 
 export const SportIcon = ({ s, quiet = false }: { s: SportSign | null | undefined; quiet?: boolean }) =>
   s ? (
-    <Raw
-      html={`<svg class="sport" data-sport="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" ${quiet ? 'aria-hidden="true"' : `role="img" aria-label="${WORD[s]}"`}>${quiet ? "" : `<title>${WORD[s]}</title>`}${SIGNS[s]}</svg>`}
-    />
+    <svg class="sport" data-sport={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" {...(quiet ? { "aria-hidden": "true" } : { role: "img", "aria-label": WORD[s] })}>
+      {quiet ? null : <title>{WORD[s]}</title>}
+      <Raw html={SIGNS[s]} />
+    </svg>
   ) : null;
 
 /** The sign of a finished session: its kind, or for anything else (Garmin sends physio as a plain "Workout") its name. */

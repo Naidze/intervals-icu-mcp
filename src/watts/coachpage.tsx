@@ -9,7 +9,7 @@ import { aiSteps, aiTrouble, hasCoachAI, stepName } from "./ai.js";
 import { chat } from "./chat.js";
 import { HOVER_JS } from "./graph.js";
 import { figureSrc, wattsPage } from "./layout.js";
-import { Raw, render } from "./jsx.js";
+import { Raw, render } from "../jsx.js";
 import { mdHtml } from "./markdown.js";
 import { DraftCard, draftCard, WorkoutChoices } from "./cards.js";
 import { dayName, draftForHistory, draftReply, isNo, isYes, photoFromForm, readPhoto, reviseDraft, saveDraft, thumbFromForm, visionModel, withThr } from "./photo.js";
@@ -125,8 +125,8 @@ if(lost){var ld=lost.parentNode;lost.onclick=function(){ld.remove();queue.unshif
 grow();if(chat.querySelector('.msg'))bottom(false);
 })();`;
 
-const PHOTO_ICON = `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.2l1.3-2h6l1.3 2h1.2A2.5 2.5 0 0 1 20 8.5v8a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16.5z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><circle cx="12" cy="12.5" r="3.4" fill="none" stroke="currentColor" stroke-width="1.9"/></svg>`;
-const SEND_ICON = `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const PhotoIcon = () => (<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.2l1.3-2h6l1.3 2h1.2A2.5 2.5 0 0 1 20 8.5v8a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16.5z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><circle cx="12" cy="12.5" r="3.4" fill="none" stroke="currentColor" stroke-width="1.9"/></svg>);
+const SendIcon = () => (<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>);
 
 export async function coachPage({ env, base, owner }: any, plan: any, today: string) {
   if (!hasCoachAI(env)) {
@@ -207,7 +207,7 @@ export async function coachPage({ env, base, owner }: any, plan: any, today: str
             <>
               <input type="file" id="photo" name="photo" accept="image/*" class="sr" />
               <label for="photo" class="pbtn" title="Send a workout photo">
-                <Raw html={PHOTO_ICON} />
+                <PhotoIcon />
                 <span class="sr">Send a workout photo</span>
               </label>
             </>
@@ -217,7 +217,7 @@ export async function coachPage({ env, base, owner }: any, plan: any, today: str
           </label>
           <textarea id="q" class="ask" name="q" rows={1} maxlength={1000} placeholder="Message your coach" enterkeyhint="send"></textarea>
           <button id="go" class="send" type="submit" aria-label="Send">
-            <Raw html={SEND_ICON} />
+            <SendIcon />
           </button>
         </form>
       </div>

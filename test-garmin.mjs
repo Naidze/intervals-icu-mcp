@@ -20,7 +20,7 @@ import { workoutById } from "./src/watts/workouts.js";
 import { DoneWorkout, liftCards } from "./src/watts/cards.js";
 import { garminName } from "./src/watts/garmincredit.js";
 import { CONSENT_V } from "./src/watts/consent.js";
-import { render } from "./src/watts/jsx.js";
+import { render } from "./src/jsx.js";
 import { shareCard } from "./src/watts/share.js";
 import { countRequests, fakeD1, most } from "./test-d1.mjs";
 

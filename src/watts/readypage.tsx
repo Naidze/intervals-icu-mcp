@@ -16,8 +16,8 @@ import { hrvVerdict } from "./hrv.js";
 import { NightRow, ReadyRing } from "./cards.js";
 import { GARMIN_PART, GarminBy } from "./garmincredit.js";
 import { Fold, Hero, HeroStats } from "./pageparts.js";
-import { Raw, type Child } from "./jsx.js";
-import { garminSkeleton } from "./skeleton.js";
+import { type Child } from "../jsx.js";
+import { GarminSkeleton } from "./skeleton.js";
 import { appleWords } from "./apple.js";
 import { NoBody, asksFirst, bodyIn, noNights } from "./wear.js";
 
@@ -767,7 +767,7 @@ export function readinessPage({ base, athlete, env, owner }: { base: string; ath
       ) : loading ? (
         <div id="snap-wait" role="status" data-none={waitWords(key).none}>
           <p class="note">{waitWords(key).text}</p>
-          <Raw html={garminSkeleton} />
+          <GarminSkeleton />
         </div>
       ) : (
         <NoBody base={base} athlete={athlete} r={r} hasKey={key} />

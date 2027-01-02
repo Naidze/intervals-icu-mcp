@@ -1,6 +1,6 @@
 // Pages for the plan: the plan overview and setting a goal. Today is in todaypage.tsx.
 
-import type { Child } from "./jsx.js";
+import type { Child } from "../jsx.js";
 import { dayLabel, daysBetween } from "./days.js";
 import { SportIcon } from "./sporticon.js";
 import { KnownFields, MeterFields, planNumbers, planRidesBy, targetsOf } from "./ridetargets.js";

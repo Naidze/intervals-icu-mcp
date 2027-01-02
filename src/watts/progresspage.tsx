@@ -7,7 +7,7 @@ import { addDays } from "../util.js";
 import { isRun, notDue } from "./adapt.js";
 import { TssTip } from "./cards.js";
 import { Hover } from "./graph.js";
-import type { Child } from "./jsx.js";
+import type { Child } from "../jsx.js";
 import { ActRow, wattsPage } from "./layout.js";
 import { allSessions, weekOf } from "./planweeks.js";
 import { weekLoad } from "./plan.js";

@@ -3,15 +3,25 @@
 import { readForm } from "../form.js";
 import { APP_NAME } from "../config.js";
 import { callbackUri, intervalsOAuthReady, startIntervalsSignIn } from "../intervals/oauth.js";
-import { chatArt } from "../pages/art.js";
-import { checkGarminForm, garminFields, openGarmin } from "../pages/garmin.js";
-import { BRAND, HERO_CSS, page } from "../pages/layout.js";
+import { ChatArt } from "../pages/art.js";
+import { checkGarminForm, GarminFields, openGarmin } from "../pages/garmin.js";
+import { Brand, page } from "../pages/layout.js";
+import { CHAT_CSS, HERO_CSS, SIGNIN_CSS } from "../styles/styles.gen.js";
 import { garminOff, newMember, setGarminKey, tokenRenewed } from "../users.js";
-import { escapeHtml, randomToken, sha256, timingSafeEqual } from "../util.js";
+import { randomToken, sha256, timingSafeEqual } from "../util.js";
 import { CODE_TTL, clientOf, issuerOf, resourceOf } from "./common.js";
 import type { Env } from "../types.js";
 
-const OAUTH_PARAMS = ["response_type", "client_id", "redirect_uri", "state", "code_challenge", "code_challenge_method", "resource", "scope"];
+const OAUTH_PARAMS = [
+  "response_type",
+  "client_id",
+  "redirect_uri",
+  "state",
+  "code_challenge",
+  "code_challenge_method",
+  "resource",
+  "scope",
+];
 
 function redirectWith(redirectUri: any, params: any) {
   const u = new URL(redirectUri);
@@ -22,60 +32,108 @@ function redirectWith(redirectUri: any, params: any) {
 // Check an authorization request. Returns { fail: Response } or { req, client }.
 // Bad client_id or redirect_uri: shown as a page (never redirect to an unverified URI). Other errors go back to the client.
 async function checkAuthRequest(p: any, request: Request, env: Env, base: any) {
-  const errPage = (msg: any) => ({ fail: page("Can't connect · " + APP_NAME, `<h1>Can't connect</h1><div class="card"><p class="err">${escapeHtml(msg)}</p><p>Go back to the app and add the connector again.</p></div>`) });
+  const errPage = (msg: string) => ({
+    fail: page(
+      "Can't connect · " + APP_NAME,
+      <>
+        <h1>Can't connect</h1>
+        <div class="card">
+          <p class="err">{msg}</p>
+          <p>Go back to the app and add the connector again.</p>
+        </div>
+      </>,
+    ),
+  });
   if (!env.USERS) return { fail: new Response("Not configured", { status: 503 }) };
   const client = await clientOf(env, p.client_id);
   if (!client) return errPage("This app isn't registered with the server (unknown client_id).");
   let redirectUri = p.redirect_uri;
   if (!redirectUri && client.redirect_uris.length === 1) redirectUri = client.redirect_uris[0];
-  if (!redirectUri || !client.redirect_uris.includes(redirectUri)) return errPage("The app's redirect address doesn't match what it registered.");
+  if (!redirectUri || !client.redirect_uris.includes(redirectUri))
+    return errPage("The app's redirect address doesn't match what it registered.");
   const iss = issuerOf(request.url, base);
-  const back = (error: string, description: string) => ({ fail: redirectWith(redirectUri, { error, error_description: description, state: p.state, iss }) });
+  const back = (error: string, description: string) => ({
+    fail: redirectWith(redirectUri, { error, error_description: description, state: p.state, iss }),
+  });
   if (p.response_type !== "code") return back("unsupported_response_type", "Only response_type=code is supported.");
   if (!p.code_challenge || p.code_challenge_method !== "S256" || !/^[A-Za-z0-9_-]{43}$/.test(p.code_challenge)) {
     return back("invalid_request", "PKCE with code_challenge_method=S256 is required.");
   }
-  if (p.resource && p.resource.replace(/\/$/, "") !== resourceOf(request.url, base)) return back("invalid_target", "Unknown resource.");
+  if (p.resource && p.resource.replace(/\/$/, "") !== resourceOf(request.url, base))
+    return back("invalid_target", "Unknown resource.");
   return { client, req: { ...p, redirect_uri: redirectUri } };
 }
 
-const SIGNIN_CSS = `${HERO_CSS}
-body{background:#14513b}main{display:none}.signin{min-height:100dvh}.signin .pitch{padding-bottom:40px}.signin .pitch h1{overflow-wrap:anywhere}.signup .near{margin-top:6px}.signup label.check{margin-top:16px}
-.signup summary span{color:var(--muted);font-weight:500;font-size:14px;margin-left:4px}
-@media (max-width:859px){.signin .chat{display:none}}
-@media (min-width:860px){.signin{display:flex;flex-direction:column}.signin .bar{width:100%}.signin .cols{width:100%;flex:1;grid-template-rows:1fr}.signin .chat{align-self:stretch}}`;
-
 // opts: error; invite: the code to fill in again; garmin: open the Garmin part (its error, or a key to type again).
-async function authorizePage(base: any, client: any, req: any, env: Env, { error = "", invite = "", garmin = false } = {}) {
+async function authorizePage(
+  base: any,
+  client: any,
+  req: any,
+  env: Env,
+  { error = "", invite = "", garmin = false } = {},
+) {
   const off = await garminOff(env, "");
-  const hidden = OAUTH_PARAMS.filter((k) => req[k]).map((k) => `<input type="hidden" name="${k}" value="${escapeHtml(req[k])}">`).join("");
   const app = client.client_name || "An app";
   let host = "";
   try {
     host = new URL(req.redirect_uri).host;
   } catch {}
-  const hero = `<header class="green hero signin"><div class="bar">${BRAND}</div>
-<div class="in cols"><div class="pitch"><h1>Connect <em>${escapeHtml(app)}</em></h1>
-<p><b>${escapeHtml(app)}</b>${host ? ` (returns to ${escapeHtml(host)})` : ""} wants to read your Intervals.icu training and manage your planned workouts. Only continue if you just started this from that app.</p>
-<form class="signup" method="post" action="${base}/authorize">
-${error ? `<p class="err" role="alert">${escapeHtml(error)}</p>` : ""}
-${hidden}
-${
-  intervalsOAuthReady(env)
-    ? `<label for="invite">Invite code</label><input id="invite" name="invite" autocomplete="off" autocapitalize="none" value="${escapeHtml(invite)}">
-<div class="hint near">Already a member? Leave this empty.</div>
-${off ? "" : `<details class="opt"${garmin ? " open" : ""}><summary>Add a Garmin key <span>Optional</span></summary>
-<p class="hint">For stress, Body Battery and detailed sleep. If you've already added one, leave this empty and it stays.</p>
-${garminFields("You can also add one later.")}
-</details>`}
-<button type="submit" name="via" value="intervals">Sign in with Intervals.icu</button>
-<div class="hint">You'll sign in on intervals.icu and allow this app.</div>`
-    : `<p class="err">Sign-in isn't available right now.</p>`
-}
-</form></div>
-${chatArt()}
-</div></header>`;
-  return page("Connect · " + APP_NAME, "", { hero, css: SIGNIN_CSS });
+  const hero = (
+    <header class="green hero signin">
+      <div class="bar">
+        <Brand />
+      </div>
+      <div class="in cols">
+        <div class="pitch">
+          <h1>
+            Connect <em>{app}</em>
+          </h1>
+          <p>
+            <b>{app}</b>
+            {host ? ` (returns to ${host})` : ""} wants to read your Intervals.icu training and manage your planned
+            workouts. Only continue if you just started this from that app.
+          </p>
+          <form class="signup" method="post" action={`${base}/authorize`}>
+            {error ? (
+              <p class="err" role="alert">
+                {error}
+              </p>
+            ) : null}
+            {OAUTH_PARAMS.filter((k) => req[k]).map((k) => (
+              <input type="hidden" name={k} value={req[k]} />
+            ))}
+            {intervalsOAuthReady(env) ? (
+              <>
+                <label for="invite">Invite code</label>
+                <input id="invite" name="invite" autocomplete="off" autocapitalize="none" value={invite} />
+                <div class="hint near">Already a member? Leave this empty.</div>
+                {off ? null : (
+                  <details class="opt" open={garmin}>
+                    <summary>
+                      Add a Garmin key <span>Optional</span>
+                    </summary>
+                    <p class="hint">
+                      For stress, Body Battery and detailed sleep. If you've already added one, leave this empty and it
+                      stays.
+                    </p>
+                    <GarminFields hint="You can also add one later." />
+                  </details>
+                )}
+                <button type="submit" name="via" value="intervals">
+                  Sign in with Intervals.icu
+                </button>
+                <div class="hint">You'll sign in on intervals.icu and allow this app.</div>
+              </>
+            ) : (
+              <p class="err">Sign-in isn't available right now.</p>
+            )}
+          </form>
+        </div>
+        <ChatArt />
+      </div>
+    </header>
+  );
+  return page("Connect · " + APP_NAME, null, { hero, css: CHAT_CSS + HERO_CSS + SIGNIN_CSS });
 }
 
 export async function handleAuthorize(request: Request, env: Env, base: string) {
@@ -91,7 +149,11 @@ export async function handleAuthorize(request: Request, env: Env, base: string) 
   if (intervalsOAuthReady(env)) {
     // Sign in on Intervals.icu first; the code for the app is issued on the way back (finishAuthorize).
     const inviteOk = !!env.INVITE_CODE && !!invite && timingSafeEqual(invite, env.INVITE_CODE);
-    if (invite && !inviteOk) return authorizePage(base, chk.client, chk.req, env, { error: "That invite code isn't right.", garmin: !!form.get("gkey") });
+    if (invite && !inviteOk)
+      return authorizePage(base, chk.client, chk.req, env, {
+        error: "That invite code isn't right.",
+        garmin: !!form.get("gkey"),
+      });
     // Optional: their own Garmin key, saved once they're back (finishAuthorize). Left empty, a saved one stays.
     let garmin;
     if (String(form.get("gkey") || "").trim() && !(await garminOff(env, ""))) {
@@ -99,7 +161,12 @@ export async function handleAuthorize(request: Request, env: Env, base: string) 
       if (error) return authorizePage(base, chk.client, chk.req, env, { error, invite, garmin: true });
       garmin = sealed;
     }
-    return startIntervalsSignIn(env, callbackUri(request, base, env), { purpose: "authorize", req: chk.req, inviteOk, garmin });
+    return startIntervalsSignIn(env, callbackUri(request, base, env), {
+      purpose: "authorize",
+      req: chk.req,
+      inviteOk,
+      garmin,
+    });
   }
   return authorizePage(base, chk.client, chk.req, env);
 }
@@ -113,8 +180,16 @@ export async function finishAuthorize(request: Request, env: Env, base: any, don
   if (done.error) return authorizePage(base, chk.client, chk.req, env, { error: done.error, garmin: !!sent });
   const garmin = sent && !(await garminOff(env, done.athleteId)) ? await openGarmin(env, sent) : null;
   if (!(await tokenRenewed(env, done.athleteId, done.accessToken, done.scope))) {
-    if (!done.payload.inviteOk) return authorizePage(base, chk.client, chk.req, env, { error: `You're not a member yet. Enter the invite code${sent ? " and your Garmin key" : ""}, then sign in again.`, garmin: !!sent });
-    await newMember(env, { athleteId: done.athleteId, name: done.name, accessToken: done.accessToken, scope: done.scope, via: "oauth" }, garmin);
+    if (!done.payload.inviteOk)
+      return authorizePage(base, chk.client, chk.req, env, {
+        error: `You're not a member yet. Enter the invite code${sent ? " and your Garmin key" : ""}, then sign in again.`,
+        garmin: !!sent,
+      });
+    await newMember(
+      env,
+      { athleteId: done.athleteId, name: done.name, accessToken: done.accessToken, scope: done.scope, via: "oauth" },
+      garmin,
+    );
   } else if (garmin) await setGarminKey(env, done.athleteId, garmin.key, garmin.token);
   return issueCode(request, env, base, chk, done.athleteId);
 }
@@ -131,7 +206,7 @@ async function issueCode(request: Request, env: Env, base: any, chk: any, sub: a
       resource: resourceOf(request.url, base),
       exp: Date.now() + CODE_TTL * 1000,
     }),
-    { expirationTtl: CODE_TTL }
+    { expirationTtl: CODE_TTL },
   );
   return redirectWith(chk.req.redirect_uri, { code, state: chk.req.state, iss: issuerOf(request.url, base) });
 }

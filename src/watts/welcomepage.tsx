@@ -8,7 +8,7 @@ import { Film } from "./film.js";
 import { maxRiders } from "./rider.js";
 import { riderMailReady } from "./mail.js";
 import { intervalsOAuthReady } from "../intervals/oauth.js";
-import type { Child } from "./jsx.js";
+import type { Child } from "../jsx.js";
 import type { Env } from "../types.js";
 
 // Browsers keep the pictures for good (public/_headers): raise this when they change.

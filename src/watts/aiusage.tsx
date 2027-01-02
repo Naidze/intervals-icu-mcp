@@ -3,7 +3,7 @@
 // Needs the Cloudflare secret CF_API_TOKEN (a token with Account > Account Analytics > Read) and, optionally,
 // the variable CF_ACCOUNT_ID (else it's looked up with the token, once per Worker instance).
 
-import { render } from "./jsx.js";
+import { render } from "../jsx.js";
 import type { Env } from "../types.js";
 
 const API = "https://api.cloudflare.com/client/v4";

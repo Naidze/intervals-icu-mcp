@@ -4,7 +4,7 @@ import { dayLabel, daysBetween } from "./days.js";
 import { InsteadRow, SportIcon } from "./sporticon.js";
 import { chooseMain, sessionsOn, isStrengthDay, isStrengthSkipped, isWeeklyStrength, logChanges, rematchRide, unmatchRide } from "./adapt.js";
 import { PowerGraph, longDur, summaryLine } from "./graph.js";
-import type { Child } from "./jsx.js";
+import type { Child } from "../jsx.js";
 import { ActRow, OpenRow, wattsPage } from "./layout.js";
 import { alternatives, makeStrength, makeUp, makeUpDay, canSwitchSport, moveSession, moveTargets, sessionAt, sportInstead, setWorkout, skipSession, skipStrength, undoStrength, unskipStrength } from "./manage.js";
 import { placeOn, rideByOn, thrOn } from "./place.js";

@@ -37,7 +37,7 @@ import { handleGarminPush } from "./garminpush.js";
 import { garminFromApp, garminRoutes } from "./garminroutes.js";
 import { useCustom, workoutById } from "./workouts.js";
 import { FIGURE_SLOT, NEXT_SLOT, NextRide, SIDE_END, SIDE_START, TABS_END, TABS_START, cleanTabs, sideHtml, tabsHtml } from "./layout.js";
-import { render } from "./jsx.js";
+import { render } from "../jsx.js";
 import { prefetch, readCache } from "./kvread.js";
 import { KEEP_HEADER } from "./pagecache.js";
 import { accountKey } from "./account.js";

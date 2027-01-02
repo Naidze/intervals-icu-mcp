@@ -15,7 +15,7 @@ import { allSessions } from "./planweeks.js";
 import { workoutById, flatten } from "./workouts.js";
 import { fmtPace, sportOf, unitsFor } from "./sport.js";
 import { dayName, draftThr } from "./photo.js";
-import { render, type Child } from "./jsx.js";
+import { render, type Child } from "../jsx.js";
 import { nightText } from "./night.js";
 import { ZonesFold } from "./zonescard.js";
 import type { Day, Plan, Workout } from "../types.js";

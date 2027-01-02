@@ -1,7 +1,7 @@
 // Practice on the Learn page (learn.tsx): the rider's last workout with questions about it, situations to choose for,
 // a week to build and zones to guess. Everything runs on the page; nothing the rider tries or answers is sent or kept.
 
-import type { Child } from "./jsx.js";
+import type { Child } from "../jsx.js";
 import type { Day, Env, Plan } from "../types.js";
 import { getRideTrace } from "./daily.js";
 import { movingRide } from "./graph.js";

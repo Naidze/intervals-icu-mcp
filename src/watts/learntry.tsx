@@ -3,7 +3,7 @@ import { wellnessChart } from "./wellnessCharts.js";
 // Everything here runs on the page; nothing the rider tries or answers is sent or kept.
 
 import { wellness } from "./wellnessLessons.js";
-import type { Child } from "./jsx.js";
+import type { Child } from "../jsx.js";
 import { bpmRange, fmtPace, paceAt, zonesFor } from "./sport.js";
 import { modelById, modelZones } from "./hrmodels.js";
 import { FIRST_HR_TEST, FIRST_RUN_TEST, RAMP_TEST, workoutById } from "./workouts.js";

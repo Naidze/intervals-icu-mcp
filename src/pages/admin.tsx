@@ -8,23 +8,7 @@ import type { Env } from "../types.js";
 
 // Browser page for admins. The page itself is public and holds no data;
 // it calls /admin/* with the token typed in, which is kept only in memory.
-export function adminPage(base: string) {
-  return page(
-    "Admin · " + APP_NAME,
-    `<h1>Admin</h1>
-<p>See who has joined and remove members. Removing someone applies immediately.</p>
-<div class="card">
-<form id="auth"><label for="tok">Admin token</label><input id="tok" type="password" autocomplete="off" required>
-<button type="submit">Open</button></form>
-<p class="err" id="msg" hidden></p>
-</div>
-<div id="panel" hidden>
-<h2 class="sec">Members</h2>
-<div class="card"><ul class="users" id="list"></ul></div>
-</div>`,
-    {
-      script: `<script>
-(function(){
+const adminJs = (base: string) => `(function(){
 var B=${JSON.stringify(base)},tok='',list=document.getElementById('list'),msg=document.getElementById('msg'),panel=document.getElementById('panel');
 function say(t){msg.textContent=t;msg.hidden=!t;}
 function call(path,method){return fetch(B+path,{method:method||'GET',headers:{Authorization:'Bearer '+tok}});}
@@ -55,11 +39,30 @@ document.getElementById('auth').addEventListener('submit',function(e){
   }).then(function(users){render(users);panel.hidden=false;})
   .catch(function(err){panel.hidden=true;say(err.message);});
 });
-})();
-</script>`,
-    }
+})();`;
+export const adminPage = (base: string) =>
+  page(
+    "Admin · " + APP_NAME,
+    <>
+      <h1>Admin</h1>
+      <p>See who has joined and remove members. Removing someone applies immediately.</p>
+      <div class="card">
+        <form id="auth">
+          <label for="tok">Admin token</label>
+          <input id="tok" type="password" autocomplete="off" required />
+          <button type="submit">Open</button>
+        </form>
+        <p class="err" id="msg" hidden></p>
+      </div>
+      <div id="panel" hidden>
+        <h2 class="sec">Members</h2>
+        <div class="card">
+          <ul class="users" id="list"></ul>
+        </div>
+      </div>
+    </>,
+    { script: adminJs(base) },
   );
-}
 
 export async function handleAdmin(request: Request, env: Env, path: string) {
   const auth = request.headers.get("authorization") || "";
@@ -75,7 +78,14 @@ export async function handleAdmin(request: Request, env: Env, path: string) {
       for (const k of page.keys) {
         const hash = await env.USERS.get(k.name);
         const rec = hash ? await env.USERS.get<any>("user:" + hash, "json") : null;
-        if (rec) users.push({ athleteId: rec.athleteId, name: rec.name, created: rec.created, garmin: !!rec.garminKey, oauth: !!rec.accessToken });
+        if (rec)
+          users.push({
+            athleteId: rec.athleteId,
+            name: rec.name,
+            created: rec.created,
+            garmin: !!rec.garminKey,
+            oauth: !!rec.accessToken,
+          });
       }
       cursor = page.list_complete ? undefined : (page as any).cursor;
     } while (cursor);

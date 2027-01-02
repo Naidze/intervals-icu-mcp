@@ -5,6 +5,8 @@
 // notifications (push.ts), which open their page when tapped.
 
 import { WATTS_HOST } from "../config.js";
+import { render } from "../jsx.js";
+import { OFFLINE_CSS } from "../styles/styles.gen.js";
 import { SW_PAGES } from "./pagecache.js";
 import { FIGURE_JS } from "./figure/figure.gen.js";
 import { SKEL_JS } from "./skel/skel.gen.js";
@@ -92,11 +94,26 @@ if(sent)q("p").textContent+=" Check whether your last change was saved.";
 try{var u=new URL(sent?document.referrer:location.href);if(u.origin===location.origin)from=u.pathname+u.search}catch(e){}
 if(from)q("a").href=from})()`;
 
-const OFFLINE = (base: any) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>Offline · Watts Next</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:${BG};color:#17191a;font:16px/1.5 system-ui,sans-serif;text-align:center;padding:24px}
-@media (prefers-color-scheme:dark){body{background:#121414;color:#eceeec}}a{color:inherit;font-weight:600}</style></head>
-<body><div><h1 style="font-size:22px">You're offline</h1><p>Watts Next needs a connection to load your plan.</p><p><a href="${base}/">Try again</a></p></div>
-<script>${OFFLINE_JS}</script></body></html>`;
+const Offline = ({ base }: { base: string }) => (
+  <html lang="en">
+    <head>
+      <meta charset="utf-8" />
+      <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
+      <title>Offline · Watts Next</title>
+      <style dangerouslySetInnerHTML={{ __html: OFFLINE_CSS }} />
+    </head>
+    <body>
+      <div>
+        <h1>You're offline</h1>
+        <p>Watts Next needs a connection to load your plan.</p>
+        <p>
+          <a href={`${base}/`}>Try again</a>
+        </p>
+      </div>
+      <script dangerouslySetInnerHTML={{ __html: OFFLINE_JS }} />
+    </body>
+  </html>
+);
 
 function png(b64: string) {
   const bin = atob(b64);
@@ -121,7 +138,7 @@ export function pwaResponse(base: string, path: string, method: string) {
     return new Response(FIGURE_JS, { headers: { "content-type": "text/javascript; charset=utf-8", "cache-control": "public, max-age=31536000, immutable" } });
   // The skeletons (skeleton.ts), the same way.
   if (path === "/skel.js") return new Response(SKEL_JS, { headers: { "content-type": "text/javascript; charset=utf-8", "cache-control": "public, max-age=31536000, immutable" } });
-  if (path === "/offline") return new Response(OFFLINE(base), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-cache" } });
+  if (path === "/offline") return new Response("<!doctype html>" + render(<Offline base={base} />), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-cache" } });
   if (path === "/icon-192.png") return png(ICON_192);
   if (path === "/icon-512.png") return png(ICON_512);
   if (path === "/apple-touch-icon.png") return png(ICON_180);

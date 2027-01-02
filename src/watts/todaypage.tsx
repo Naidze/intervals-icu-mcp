@@ -10,9 +10,9 @@ import { fmtPace, paceAt, unitsOf } from "./sport.js";
 import { addDays, plainDates } from "../util.js";
 import { longDur, PowerGraph, summaryLine } from "./graph.js";
 import { wattsPage } from "./layout.js";
-import { type Child, Raw, render } from "./jsx.js";
+import { type Child, render } from "../jsx.js";
 import { usesGarmin } from "./account.js";
-import { leadSkeleton, miniSkeleton, noteSkeleton, ringSkeleton } from "./skeleton.js";
+import { LeadSkeleton, MiniSkeleton, NoteSkeleton, RingSkeleton } from "./skeleton.js";
 import { rideByOn, thrOn } from "./place.js";
 import { allSessions, weekOf } from "./planweeks.js";
 import { goalName } from "./plan.js";
@@ -327,9 +327,9 @@ export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace 
         {w || r.band !== "go" ? BAND[r.band][1] : r.reasons.some((x: any) => x.delta < 0) ? "Good enough to train, but not everything is at its best." : "Nothing is holding you back today."}
         {r.form != null && !snap ? ` Form ${Math.round(r.form)}.` : ""}
       </p>
-    ) : updating ? <Raw html={leadSkeleton} /> : null;
+    ) : updating ? <LeadSkeleton /> : null;
     const by = snap ? <GarminBy text={GARMIN_PART} /> : null;
-    const ring = ask ? null : r ? <ReadyRing score={r.score} href={`${base}/readiness`} /> : updating ? <Raw html={ringSkeleton} /> : null;
+    const ring = ask ? null : r ? <ReadyRing score={r.score} href={`${base}/readiness`} /> : updating ? <RingSkeleton /> : null;
     return (
       <>
         {big ? (
@@ -357,7 +357,7 @@ export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace 
   const ReadyBody = () => (
     <>
       <CheckinForm base={base} c={c} sleep={noBody} busy={plan.aiDaily ? JSON.stringify(BUSY_DAILY) : undefined} />
-      {nums.length && r ? <ReadyMini stats={nums} base={base} /> : updating && usesGarmin(owner) ? <Raw html={miniSkeleton} /> : null}
+      {nums.length && r ? <ReadyMini stats={nums} base={base} /> : updating && usesGarmin(owner) ? <MiniSkeleton /> : null}
       {r?.reasons.length ? (
         <ul class="why">
           {r.reasons.map((x: any) => (
@@ -416,7 +416,7 @@ export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace 
           <a href={`${base}/coach`}>Ask your coach →</a>
         </div>
       </div>
-    ) : updating ? <Raw html={noteSkeleton} /> : null;
+    ) : updating ? <NoteSkeleton /> : null;
   };
   const Lesson = () => (lesson ? <LessonCard base={base} lesson={lesson} run={isRunGoal(plan.goal)} /> : daily ? <DailyCard base={base} daily={daily} /> : null);
   const Tested = () => (tested ? <TestCard base={base} s={tested.s} trace={tested.trace} athlete={athlete} plan={plan} err={q("testerr")} /> : null);

@@ -5,7 +5,7 @@
 // open (details). A form's button becomes `send` {do: "page", path, ...its fields}, which api.ts posts to that page for the
 // rider (PAGES there says which ones).
 
-import type { Child } from "./jsx.js";
+import type { Child } from "../jsx.js";
 import type { AppCard, CardAction, Marked, Send, Setting } from "./apptypes.js";
 
 interface El { tag: string; props: Record<string, any>; kids: Kid[] }

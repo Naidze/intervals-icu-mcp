@@ -2,7 +2,7 @@
 // The functions take `u`: the units from sport.js unitsFor(sport, thresholds), or a plain FTP number for a ride.
 // Blocks are coloured by zone through CSS classes z1..z7 (colours live in the page CSS, so dark mode works).
 
-import { render, type Child } from "./jsx.js";
+import { render, type Child } from "../jsx.js";
 import { asUnits, fmtPace, sportOf, unitsFor } from "./sport.js";
 import { cadenceOf, flatten, joinSteps } from "./workouts.js";
 import { alignRide, type Piece } from "./score.js";

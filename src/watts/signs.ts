@@ -1,4 +1,5 @@
-// The drawings of the sports' signs (sporticon.tsx), also for the phone app.
+// The drawings of the sports' signs (sporticon.tsx), also for the phone app. They stay SVG text:
+// the app draws them with its own renderer (app/ui/sign.tsx).
 
 export type SportSign = "ride" | "run" | "strength" | "mobility" | "rest";
 export const SIGNS: Record<SportSign, string> = {

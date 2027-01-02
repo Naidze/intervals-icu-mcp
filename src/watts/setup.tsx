@@ -2,7 +2,7 @@
 // numbers, Garmin, the optional Anthropic key and the phone. This is the one full list (setupSteps in firststeps.tsx): Today only
 // shows its next step. Reached from there, the "New" card (news.tsx) and Settings. Garmin and the key form are the ones from Settings and come back here (keyPage).
 
-import type { Child } from "./jsx.js";
+import type { Child } from "../jsx.js";
 import { DeviceGuide, DeviceNotes } from "./connectguide.js";
 import { PhoneText, SeenRows, StepsDone, loadTicks, lookAround, markStep, nextStep, setupSteps } from "./firststeps.js";
 import { ActRow, OPEN_JS, wattsPage } from "./layout.js";

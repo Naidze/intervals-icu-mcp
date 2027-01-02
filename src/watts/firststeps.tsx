@@ -17,7 +17,7 @@ import { isRunGoal } from "./methods.js";
 import { isNew, startSession } from "./starttest.js";
 import { loadPush } from "./push.js";
 import { fmtPace, isRideActivity, isRunActivity, paceAt } from "./sport.js";
-import type { Child } from "./jsx.js";
+import type { Child } from "../jsx.js";
 import type { Prefs } from "./suggest.js";
 import { bodyData, noNights } from "./wear.js";
 import { garminRefuses, incoming, offs } from "./devices.js";

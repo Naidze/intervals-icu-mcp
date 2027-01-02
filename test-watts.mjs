@@ -3128,7 +3128,7 @@ assert(html.includes('action="/watts-next/login"'), "session is gone after sign-
     assert(plainDates("The next quality session is the Tempo 3x10 on Wed 2026-12-02.", "2026-12-01") === "The next quality session is the Tempo 3x10 tomorrow." && plainDates("Moved to Fri 2026-12-04.") === "Moved to Fri 4 Dec.", "weekday + ISO date reads as one plain date");
   }
   const { TssPop, RideSummary, ScoreLine } = await import("./src/watts/cards.js");
-  const { render: rnd } = await import("./src/watts/jsx.js");
+  const { render: rnd } = await import("./src/jsx.js");
   const ti = rnd(TssPop()), rs = (s) => rnd(RideSummary({ s })), sl = (s, w) => rnd(ScoreLine({ s, w }));
   const fakeS = { actual: { time: 3180, load: 32, ride: { name: "R" }, score: 9, scored: { power: true, exec: 0.9, dur: 1, load: 1 } } };
   assert(rs(fakeS).includes("32 TSS") && sl(fakeS, { duration: 2700, tss: 31 }).includes("TSS 32 of 31") && ti.includes("What is TSS?") && ti.includes("IF²"), "finished rides show TSS, with how it's worked out");
@@ -4833,7 +4833,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   assert(!/id="(status|recovery|load)"|different FTP|recovery time|acute load/i.test(page), "nothing Garmin doesn't send a connected app");
   assert((page.match(/<details class="mrow"/g) || []).length === 6 && page.includes('id="sleep-debt"'), "each metric opens its details, including sleep debt");
   {
-    const { render: rr } = await import("./src/watts/jsx.js");
+    const { render: rr } = await import("./src/jsx.js");
     const { Numbers } = await import("./src/watts/progresspage.js");
     const ts = rr(Numbers({ snap }));
     assert(ts.includes("VO2max") && ts.includes("44") && !/Training status|Recovery|LTHR/.test(ts), "Progress has Garmin's VO2max");
@@ -4870,7 +4870,7 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
   // Training effect per activity, kept per day while riders used Garmin keys: still shown on those days.
   const { getTE, teFor } = await import("./src/watts/garminready.js");
   const { teLine, DoneWorkout: DW } = await import("./src/watts/cards.js");
-  const { render: rnd2 } = await import("./src/watts/jsx.js");
+  const { render: rnd2 } = await import("./src/jsx.js");
   const rideSummary = (s, te) => rnd2(DW({ s, te, trace: null }));
   const scoped = { ...env, USERS: { ...USERS } };
   store.set("watts:te:2026-12-03", JSON.stringify([{ id: 1, name: "Tempo 3×10", type: "virtual_ride", startLocal: "2026-12-03 18:30:00", load: 150, te: 4, ate: 0, label: "LACTATE_THRESHOLD" }]));
@@ -6636,7 +6636,7 @@ const testEnv = env;
 {
   const { zonesOf, applyZones, backfillZones } = await import("./src/watts/zones.js");
   const { ZonesFold } = await import("./src/watts/zonescard.js");
-  const { render } = await import("./src/watts/jsx.js");
+  const { render } = await import("./src/jsx.js");
   const act = {
     id: "z1", type: "Ride", start_date_local: "2026-12-10T18:00:00", moving_time: 3600, icu_ftp: 221, icu_power_zones: [55, 75, 90, 105, 120, 150, 999],
     icu_zone_times: [["Z1", 2161], ["Z2", 509], ["Z3", 18], ["Z4", 26], ["Z5", 92], ["Z6", 278], ["Z7", 10], ["SS", 26]].map(([id, secs]) => ({ id, secs })),

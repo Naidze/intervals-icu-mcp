@@ -4,7 +4,7 @@
 // Intervals.icu's box names and what each brand takes were checked in December 2026 against its forum, ROUVY's help
 // pages and current guides. A brand changes: fix it here only.
 
-import type { Child } from "./jsx.js";
+import type { Child } from "../jsx.js";
 import { wattsPage } from "./layout.js";
 import { Brand, Foot } from "./welcomepage.js";
 import { marks, type Marked } from "./marked.js";

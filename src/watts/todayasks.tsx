@@ -5,7 +5,7 @@ import type { Asks } from "./apptypes.js";
 import { cardOf } from "./appjsx.js";
 import { firstSteps, heardOfKeys, loadTicks } from "./firststeps.js";
 import { HistoryCard, loadHistory, lookHistory, lookLater, wasHere } from "./history.js";
-import type { Child } from "./jsx.js";
+import type { Child } from "../jsx.js";
 import { dailyQuestion, LessonCard, learnSport, lessonFor, loadLearn, TestCard, waitingTest } from "./learn.js";
 import { quizOf } from "./learndata.js";
 import { isRunGoal } from "./methods.js";

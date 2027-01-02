@@ -1,7 +1,7 @@
 // Settings, Riders: removing someone who trains here asks first, and the owner types that rider's name (pasting is off).
 // The server checks the name again (ridersAction in index.ts). Declining someone who only asked to join doesn't ask.
 
-import type { Child } from "./jsx.js";
+import type { Child } from "../jsx.js";
 
 // Capitals must match (the owner's choice); accents, extra spaces and a phone's curly quotes don't matter.
 const FOLD_JS = String.raw`function(s){return s.replace(/[\u2018\u2019]/g,"'").replace(/[\u201c\u201d]/g,'"').normalize("NFKD").replace(/[\u0300-\u036f]/g,"").replace(/\s+/g," ").trim()}`;

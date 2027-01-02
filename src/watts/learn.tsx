@@ -10,7 +10,7 @@
 
 import { wellness } from "./wellnessLessons.js";
 import { addDays } from "../util.js";
-import type { Child } from "./jsx.js";
+import type { Child } from "../jsx.js";
 import type { Day, Env, Plan, Session } from "../types.js";
 import { refreshAthlete, rideHrZones, runHrZones, setMyPace, setRunBy, thresholds } from "./owner.js";
 import { applyRunThresholds, applyThresholds } from "./thresholds.js";

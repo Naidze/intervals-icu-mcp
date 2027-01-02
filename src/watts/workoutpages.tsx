@@ -4,7 +4,7 @@ import { dayLabel } from "./days.js";
 import { SportIcon } from "./sporticon.js";
 import { DATE_RE, addDays } from "../util.js";
 import { PowerGraph, longDur, summaryLine } from "./graph.js";
-import type { Child } from "./jsx.js";
+import type { Child } from "../jsx.js";
 import { wattsPage } from "./layout.js";
 import { TssTip } from "./cards.js";
 import { fuelFor } from "./fuel.js";
