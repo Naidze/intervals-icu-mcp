@@ -100,6 +100,16 @@ export const HeroStats = ({ items }: { items: ([Child, Child, string?] | null)[]
       ))}
   </dl>
 );
+/** The name under a number of a workout: TSS says what it is when tapped. */
+export const statName = (name: string): Child =>
+  name === "TSS" ? (
+    <>
+      TSS
+      <TssTip />
+    </>
+  ) : (
+    name
+  );
 /** A row that opens: its name left, a short fact right. */
 export const Fold = ({
   name,

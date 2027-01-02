@@ -25,7 +25,6 @@ import {
   ReadyRing,
   RideLegend,
   ShareFoot,
-  TssTip,
   UnmatchButton,
 } from "./cards.js";
 import { sessionsOn } from "./adapt.js";
@@ -44,7 +43,7 @@ import type { Day } from "../types.js";
 import { GARMIN_PART, GARMIN_READY, GarminBy } from "./garmincredit.js";
 import { aiWhy, busyRefresh, hourIn, momentOf, timeIn, todayRules, type TodayOffer, unrated } from "./todayrules.js";
 import { alsoHint } from "./workoutdata.js";
-import { CheckinForm, Fold, Hero, HeroStats, ThisWeek, WorkoutFolds } from "./pageparts.js";
+import { CheckinForm, Fold, Hero, HeroStats, statName, ThisWeek, WorkoutFolds } from "./pageparts.js";
 
 // While a refresh runs in the background: ask every 2.5 s whether it has finished, then reload (up to about 45 s).
 const REFRESH_JS = (base: any, after = "?refreshed=1") => `
@@ -589,20 +588,7 @@ export function homeWithPlan(
           {(isNew(plan) || noNumbers(athlete)) && feelLine(w) ? <p class="feel">{feelLine(w)}</p> : null}
         </Hero>
         <PowerGraph steps={w.steps} units={u} hero="hb" />
-        <HeroStats
-          items={words.stats.map((x) => [
-            x.value,
-            x.name === "TSS" ? (
-              <>
-                TSS
-                <TssTip />
-              </>
-            ) : (
-              x.name
-            ),
-            x.tone && `rt-${x.tone}`,
-          ])}
-        />
+        <HeroStats items={words.stats.map((x) => [x.value, statName(x.name), x.tone && `rt-${x.tone}`])} />
         {snap && r && !ask ? <GarminBy text={GARMIN_READY} /> : null}
         <FuelNote w={w} />
         {done || run || !plan.rideIn ? null : <PlaceRow plan={plan} s={s} base={base} fromToday />}

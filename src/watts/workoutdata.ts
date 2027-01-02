@@ -31,7 +31,7 @@ export const figuresOf = (r: any): { value: string; name: string }[] => [
 ];
 
 /** The score, Garmin's training effect and the rider's rating, in a row that opens. */
-function resultOf(s: any, w: any, te: any): NonNullable<WorkoutData["done"]>["result"] {
+export function resultOf(s: any, w: any, te: any): NonNullable<WorkoutData["done"]>["result"] {
   const r = s.actual?.ride || {},
     score = scoreFacts(s, w);
   const effect = effectData(teFor(te, r.start ? { start: r.start } : { name: r.name, sport: r.run ? "run" : "ride" }));
