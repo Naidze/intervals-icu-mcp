@@ -387,6 +387,7 @@ export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace 
   // ----- shared by every view -----
   const stale = noteStale(plan, today);
   const followNote = `(function(){
+    if(window.wnNote) return; window.wnNote=1;
     var delay=${waiting ? 60000 : 4000}, tries=0;
     async function check(){
       if(!document.hidden) try {

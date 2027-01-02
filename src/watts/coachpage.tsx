@@ -435,7 +435,7 @@ async function answer(ctx: any, { q, cid, photo, plan, msgs, pending, today }: a
       }
       const choices = out.choices?.map((d: any) => withThr(d, thrOn(ctx.thr, plan, d.date)));
       if (choices?.length && pending) pending.draft.status = "replaced";
-      reply({ text: choices?.length ? choiceReply(choices, today) : draft ? [out.changes.length ? out.reply : "", draftReply(draft, today)].filter(Boolean).join(" ") : out.reply, changes: out.changes, ...(out.remembered?.length ? { remembered: out.remembered } : {}), ...(choices?.length ? { choices } : draft ? { draft } : {}), ...((draft || choices?.length) && pending ? { updates: [pending.cid] } : {}), ...(out.via ? { via: out.via } : {}), ...(out.first ? { viaNote: viaNote(out) } : {}), ...(failed ? { error: true } : {}) });
+      reply({ text: choices?.length ? out.said || choiceReply(choices, today) : draft ? [out.changes.length ? out.reply : "", draftReply(draft, today)].filter(Boolean).join(" ") : out.reply, changes: out.changes, ...(out.remembered?.length ? { remembered: out.remembered } : {}), ...(choices?.length ? { choices } : draft ? { draft } : {}), ...((draft || choices?.length) && pending ? { updates: [pending.cid] } : {}), ...(out.via ? { via: out.via } : {}), ...(out.first ? { viaNote: viaNote(out) } : {}), ...(failed ? { error: true } : {}) });
       if (out.changes.length) {
         logChanges(plan, out.changes.map((text: string) => ({ date: today, kind: "coach", text: "Coach: " + text })), today);
         if (owner) await syncPlan(owner.cred, plan, today).catch((e) => calendarFailed(env, e));
@@ -557,7 +557,7 @@ function replyJson(m: any, msgs: any, base: string, today: string) {
   const card = (x: any) => draftCard(base, x.draft, x.cid || "", today, "", x.choices?.length > 1);
   const updates = (m.updates || []).map((id: any) => msgs.find((x: any) => x.role === "model" && x.cid === id && x.draft)).filter(Boolean).map((x: any) => ({ id: x.cid, html: card(x) }));
   const html = m.draft ? card(m) : m.choices?.length ? render(<WorkoutChoices base={base} choices={m.choices} cid={m.cid} />) : "";
-  return { reply: m.text, html: m.text ? mdHtml(m.text) : null, changes: m.changes || [], via: m.via || null, viaNote: noteOf(m) || null, ...(m.error ? { error: true } : {}), ...(html ? { card: html } : {}), ...(updates.length ? { updates } : {}) };
+  return { reply: m.text, html: m.text ? mdHtml(m.text) : null, changes: m.changes || [], via: m.via || null, viaNote: noteOf(m) || null, memNote: memNote(m) || null, ...(m.error ? { error: true } : {}), ...(html ? { card: html } : {}), ...(updates.length ? { updates } : {}) };
 }
 
 // GET /coach/reply?cid=…: the answer to that message once it's saved, else { pending: true }.
