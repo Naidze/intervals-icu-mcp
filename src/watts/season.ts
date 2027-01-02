@@ -5,7 +5,7 @@
 import { daysBetween } from "./days.js";
 import { addDays } from "../util.js";
 import { ease, isHard, strengthNear } from "./adapt.js";
-import { allSessions, daysOfWeek, weekOf } from "./planweeks.js";
+import { allSessions, carryEvents, daysOfWeek, weekOf } from "./planweeks.js";
 import { mondayOf, rebuildWeek, weekLoad, weekTime } from "./plan.js";
 import { isRunGoal } from "./methods.js";
 import { workoutById } from "./workouts.js";
@@ -350,18 +350,6 @@ export function worthApplying(sim: Simulation) {
 // ---- apply and undo ----
 
 export const UNDO_DAYS = 7;
-
-// Calendar workouts of planned days that lost their session leave the calendar on the next sync; a day that still has
-// one keeps its event, which the sync then updates.
-function carryEvents(before: Session[], plan: Plan) {
-  const now = new Map(allSessions(plan).filter((s) => s.status === "planned").map((s) => [s.date, s]));
-  for (const s of before) {
-    if (s.eventId == null || s.status !== "planned") continue;
-    const same = now.get(s.date);
-    if (!same) (plan.pendingDeletes ||= []).push(s.eventId);
-    else if (same.eventId == null) same.eventId = s.eventId;
-  }
-}
 
 /** Apply the change to the real plan, keeping what it replaced for Undo (plan.simUndo). */
 export function commitWhatIf(plan: Plan, wi: WhatIf, today: Day, name: string) {

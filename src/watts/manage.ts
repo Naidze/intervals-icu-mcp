@@ -3,7 +3,7 @@
 
 import { addDays } from "../util.js";
 import { ease, isHard, isStrengthSkipped, isWeeklyStrength, moveLater } from "./adapt.js";
-import { allSessions, daysOfWeek, weekOf, weekday } from "./planweeks.js";
+import { allSessions, carryEvents, daysOfWeek, weekOf, weekday } from "./planweeks.js";
 import { rebuildWeek, weekLoad, weekTime } from "./plan.js";
 import { isRunGoal } from "./methods.js";
 import { sportOf } from "./sport.js";
@@ -200,8 +200,7 @@ export function unskipStrength(plan: Plan, date: Day, today: Day) {
 function refillWeek(plan: Plan, week: Week, today: Day) {
   const before = week.sessions.filter((s) => s.date >= today && s.status === "planned" && s.eventId != null);
   rebuildWeek(plan, week, daysOfWeek(plan, week), today, { keepSkipped: true });
-  const kept = new Set(week.sessions.filter((s) => s.date >= today && s.status === "planned").map((s) => s.date));
-  for (const s of before) if (!kept.has(s.date)) (plan.pendingDeletes = plan.pendingDeletes || []).push(s.eventId);
+  carryEvents(before, plan);
 }
 
 const span = (w: any) => `${w.start} to ${addDays(w.start, 6)}`;

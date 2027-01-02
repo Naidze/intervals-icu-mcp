@@ -1986,6 +1986,33 @@ assert(r.headers.get("location").includes("ai=none") && aip.weeks.every((w) => w
   await post("/watts-next/plan/thisweek", none);
   await post("/watts-next/plan/week", { day1: "60", day2: "60", day3: "60", day4: "60", day6: "120", day7: "90", strength: "4" });
   assert(!JSON.parse(store.get("watts:plan")).weeks.some((w) => w.days), "changing the usual week replaces a this-week change");
+  // Events sent under an older external id (the upsert then makes new ones): no second ride may stay on a day.
+  const deleted = (from) => calls.slice(from).filter((c) => c.init?.method === "DELETE").map((c) => +c.url.split("/").pop());
+  const ahead = (p) => allSessions(p).filter((x) => x.status === "planned" && x.date >= tw && x.eventId != null);
+  for (const [path, body] of [["thisweek", more], ["week", { day1: "75", day2: "75", day3: "75", day4: "75", day5: "75", day6: "75", day7: "75" }]]) {
+    pw = JSON.parse(store.get("watts:plan"));
+    const wkEnd = addDaysT(curW.start, 6), old = ahead(pw).filter((x) => path === "week" || x.date <= wkEnd);
+    old.forEach((x, i) => (x.eventId = 70000 + i));
+    store.set("watts:plan", JSON.stringify(pw));
+    const from = calls.length;
+    await post("/watts-next/plan/" + path, body);
+    const gone = deleted(from), now = ahead(JSON.parse(store.get("watts:plan")));
+    assert(old.length && old.every((x) => gone.includes(x.eventId)) && now.every((x) => !gone.includes(x.eventId)), `plan/${path}: the replaced rides leave the calendar even when their event isn't updated`);
+  }
+  // Sync now also removes our own leftovers, and nothing else.
+  {
+    const s = ahead(JSON.parse(store.get("watts:plan")))[0], at = s.date + "T00:00:00";
+    G.events = [
+      { id: 71001, category: "WORKOUT", start_date_local: at, external_id: "train-plan-" + s.date },
+      { id: s.eventId, category: "WORKOUT", start_date_local: at, external_id: "watts-plan-" + s.date },
+      { id: 71002, category: "WORKOUT", start_date_local: at, name: workoutById(s.workoutId).name },
+      { id: 71003, category: "WORKOUT", start_date_local: at, external_id: "watts-gym-" + s.date },
+    ];
+    const from = calls.length;
+    await post("/watts-next/plan/sync", {});
+    assert(JSON.stringify(deleted(from)) === "[71001]", "Sync now deletes our leftover twin only: " + deleted(from));
+    delete G.events;
+  }
   const nextPath = "/watts-next/plan/nextweek";
   const start = addDaysT(curW.start, 7);
   const fields = Object.fromEntries(Array.from({ length: 7 }, (_, i) => ["day" + (i + 1), "0"]));
