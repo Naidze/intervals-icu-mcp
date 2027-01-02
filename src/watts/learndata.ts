@@ -63,7 +63,7 @@ export function learnData(thr: any, plan: Plan | null, { own, sport }: { own: Sp
       title,
       lessons: ids.map((id) => LESSONS.find((x) => x.id === id)!).map((x) => ({
         id: x.id, title: x.title(run), done: !!l?.read.includes(x.id),
-        parts: [text(x.short(run)), tryOf(x.id, of), ...x.more(run).map((t) => text(t)), { kind: "quiz" as const, ...quizOf(questionsFor(x.id, sport, byOf(sport, thr), zones.length)) }],
+        parts: [text(x.short(run)), tryOf(x.id, of), ...x.more(run).map((t) => text(t)), ...(x.see ? [text(x.see.text, { links: [x.see] })] : []), { kind: "quiz" as const, ...quizOf(questionsFor(x.id, sport, byOf(sport, thr), zones.length)) }],
       })),
     })),
     practice: {
