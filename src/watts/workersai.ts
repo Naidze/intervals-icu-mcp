@@ -12,11 +12,13 @@ function schema(s: any) {
   if (!s || typeof s !== "object") return s;
   const out = { ...s };
   if (out.type) out.type = String(out.type).toLowerCase();
-  if (out.properties) out.properties = Object.fromEntries(Object.entries(out.properties).map(([k, v]) => [k, schema(v)]));
+  if (out.properties)
+    out.properties = Object.fromEntries(Object.entries(out.properties).map(([k, v]) => [k, schema(v)]));
   if (out.items) out.items = schema(out.items);
   return out;
 }
-export const toTools = (decls: any) => decls.map((d: any) => ({ name: d.name, description: d.description, parameters: schema(d.parameters) }));
+export const toTools = (decls: any) =>
+  decls.map((d: any) => ({ name: d.name, description: d.description, parameters: schema(d.parameters) }));
 
 // Tool calls come back as [{ name, arguments }] or, on some models, OpenAI-style
 // [{ function: { name, arguments: "<json>" } }]. Returns [{ name, args }].
@@ -42,7 +44,9 @@ export function toolCalls(res: any) {
 // A reasoning model's thinking, if it shows up in the text, is left out.
 export const replyText = (res: any) => {
   const r = res?.response ?? res?.choices?.[0]?.message?.content ?? "";
-  return (r && typeof r === "object" ? JSON.stringify(r) : String(r)).replace(/<think>[\s\S]*?(<\/think>|$)/g, "").trim();
+  return (r && typeof r === "object" ? JSON.stringify(r) : String(r))
+    .replace(/<think>[\s\S]*?(<\/think>|$)/g, "")
+    .trim();
 };
 
 // Llama sometimes writes its tool calls into the reply text instead of returning them, either Python-style,
@@ -54,7 +58,7 @@ export function textCalls(text: string, names: any) {
   const cut = [];
   // Python-style: name(key=value, ...)
   const re = new RegExp(`\\b(${names.map((n: string) => n.replace(/[^\w]/g, "")).join("|")})\\s*\\(`, "g");
-  for (let m; (m = re.exec(s)); ) {
+  for (let m; (m = re.exec(s));) {
     const parsed = pyArgs(s, m.index + m[0].length);
     if (!parsed) continue;
     calls.push({ name: m[1], args: parsed.args });
@@ -81,14 +85,19 @@ export function textCalls(text: string, names: any) {
   cut.sort((a, b) => b[0] - a[0]);
   for (const [a, b] of cut) s = s.slice(0, a) + s.slice(b);
   // drop the list brackets, commas and code fences that held the calls
-  s = s.replace(/```\w*\s*```/g, "").replace(/\[[\s,;]*\]/g, "").replace(/^[\s,;\[\]]+$/gm, "");
+  s = s
+    .replace(/```\w*\s*```/g, "")
+    .replace(/\[[\s,;]*\]/g, "")
+    .replace(/^[\s,;\[\]]+$/gm, "");
   return { calls, text: s.replace(/\n{3,}/g, "\n\n").trim() };
 }
 
 // key=value, ... up to the closing ")". Values: quoted strings, numbers, True/False/None, or JSON.
 function pyArgs(s: any, i: number) {
   const args: Record<string, any> = {};
-  const ws = () => { while (/\s/.test(s[i] || "")) i++; };
+  const ws = () => {
+    while (/\s/.test(s[i] || "")) i++;
+  };
   for (;;) {
     ws();
     if (s[i] === ")") return { args, end: i + 1 };
@@ -102,7 +111,8 @@ function pyArgs(s: any, i: number) {
     let v;
     if (s[i] === '"' || s[i] === "'") {
       const q = s[i];
-      let j = i + 1, out = "";
+      let j = i + 1,
+        out = "";
       for (; j < s.length && s[j] !== q; j++) out += s[j] === "\\" ? s[++j] : s[j];
       if (j >= s.length) return null;
       v = out;
@@ -117,7 +127,16 @@ function pyArgs(s: any, i: number) {
       const t = /^[^,)\s]+/.exec(s.slice(i));
       if (!t) return null;
       i += t[0].length;
-      v = t[0] === "True" || t[0] === "true" ? true : t[0] === "False" || t[0] === "false" ? false : t[0] === "None" || t[0] === "null" ? null : Number.isFinite(Number(t[0])) ? Number(t[0]) : t[0];
+      v =
+        t[0] === "True" || t[0] === "true"
+          ? true
+          : t[0] === "False" || t[0] === "false"
+            ? false
+            : t[0] === "None" || t[0] === "null"
+              ? null
+              : Number.isFinite(Number(t[0]))
+                ? Number(t[0])
+                : t[0];
     }
     if (v !== null) args[k[0]] = v;
     ws();
@@ -130,30 +149,57 @@ function pyArgs(s: any, i: number) {
 // [{minutes=10, percent=70, label="Warm-up"}, {repeat=3, steps=[...]}] or {'minutes': 10, 'x': True}.
 // Returns the value, or undefined when it can't be read either way.
 export function looseJSON(t: string) {
-  try { return JSON.parse(t); } catch {}
+  try {
+    return JSON.parse(t);
+  } catch {}
   // Rewrite outside strings only: bare keys get quotes, = and ' become JSON, Python literals become JSON ones.
-  let out = "", str: string | null = null;
+  let out = "",
+    str: string | null = null;
   for (let j = 0; j < t.length; j++) {
     const c = t[j];
     if (str) {
-      if (c === "\\") { out += c + (t[++j] ?? ""); continue; }
-      if (c === str) { out += '"'; str = null; continue; }
+      if (c === "\\") {
+        out += c + (t[++j] ?? "");
+        continue;
+      }
+      if (c === str) {
+        out += '"';
+        str = null;
+        continue;
+      }
       out += c === '"' ? '\\"' : c;
       continue;
     }
-    if (c === '"' || c === "'") { str = c; out += '"'; continue; }
+    if (c === '"' || c === "'") {
+      str = c;
+      out += '"';
+      continue;
+    }
     const key = /^([A-Za-z_]\w*)\s*[=:]/.exec(t.slice(j));
-    if (key && /[{,]\s*$/.test(out)) { out += `"${key[1]}":`; j += key[0].length - 1; continue; }
+    if (key && /[{,]\s*$/.test(out)) {
+      out += `"${key[1]}":`;
+      j += key[0].length - 1;
+      continue;
+    }
     const lit = /^(True|False|None)\b/.exec(t.slice(j));
-    if (lit) { out += lit[1] === "True" ? "true" : lit[1] === "False" ? "false" : "null"; j += lit[0].length - 1; continue; }
+    if (lit) {
+      out += lit[1] === "True" ? "true" : lit[1] === "False" ? "false" : "null";
+      j += lit[0].length - 1;
+      continue;
+    }
     out += c;
   }
-  try { return JSON.parse(out.replace(/,\s*([}\]])/g, "$1")); } catch { return undefined; }
+  try {
+    return JSON.parse(out.replace(/,\s*([}\]])/g, "$1"));
+  } catch {
+    return undefined;
+  }
 }
 
 // Index just past the bracketed JSON value starting at i, or -1.
 function jsonEnd(s: any, i: number) {
-  let depth = 0, str = false;
+  let depth = 0,
+    str = false;
   for (let j = i; j < s.length; j++) {
     const c = s[j];
     if (str) {
@@ -185,12 +231,25 @@ export async function runWorkersAI(env: Env, messages: any, { tools = null, maxT
 export function toolTurn(calls: any, results: any) {
   if (calls.every((c: any) => c.id)) {
     return [
-      { role: "assistant", content: "", tool_calls: calls.map((c: any) => ({ id: c.id, type: "function", function: { name: c.name, arguments: JSON.stringify(c.args) } })) },
-      ...calls.map((c: any, i: string|number) => ({ role: "tool", tool_call_id: c.id, name: c.name, content: JSON.stringify(results[i]) })),
+      {
+        role: "assistant",
+        content: "",
+        tool_calls: calls.map((c: any) => ({
+          id: c.id,
+          type: "function",
+          function: { name: c.name, arguments: JSON.stringify(c.args) },
+        })),
+      },
+      ...calls.map((c: any, i: string | number) => ({
+        role: "tool",
+        tool_call_id: c.id,
+        name: c.name,
+        content: JSON.stringify(results[i]),
+      })),
     ];
   }
   return [
     { role: "assistant", content: JSON.stringify(calls.map((c: any) => ({ name: c.name, arguments: c.args }))) },
-    ...calls.map((c: any, i: string|number) => ({ role: "tool", name: c.name, content: JSON.stringify(results[i]) })),
+    ...calls.map((c: any, i: string | number) => ({ role: "tool", name: c.name, content: JSON.stringify(results[i]) })),
   ];
 }

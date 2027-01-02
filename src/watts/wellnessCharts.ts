@@ -10,19 +10,15 @@ type Scene = Chart["scenes"][number];
 const week = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 // Each column has a 44-unit hit area on a 308 × 140 plot.
 const x = (i: number) => 22 + 44 * i;
-const path = (ys: number[]) =>
-  ys.map((v, i) => (i ? "L" : "M") + x(i) + " " + v).join("");
-const rect = (left: number, top: number, w: number, h: number) =>
-  `M${left} ${top}h${w}v${h}h-${w}Z`;
+const path = (ys: number[]) => ys.map((v, i) => (i ? "L" : "M") + x(i) + " " + v).join("");
+const rect = (left: number, top: number, w: number, h: number) => `M${left} ${top}h${w}v${h}h-${w}Z`;
 
 const hm = (m: number) =>
   [m >= 60 && Math.floor(m / 60) + " h", m % 60 && (m % 60) + " min"].filter(Boolean).join(" ") || "0 h";
 
 // Seven gaps between beats, one second on average in both.
 function beats(strained: boolean): Scene {
-  const gaps = strained
-    ? [1000, 1010, 995, 1005, 990, 1010, 990]
-    : [960, 1010, 1050, 1030, 970, 940, 1040];
+  const gaps = strained ? [1000, 1010, 995, 1005, 990, 1010, 990] : [960, 1010, 1050, 1030, 970, 940, 1040];
   const steps = gaps.slice(1).map((g, i) => g - gaps[i]);
   const rmssd = Math.round(Math.sqrt(steps.reduce((t, d) => t + d * d, 0) / steps.length));
   const y = (ms: number) => 70 - (ms - 1000) * 0.6;
@@ -52,7 +48,12 @@ function debt(catchUp: boolean): Scene {
     name: catchUp ? "Catching up" : "Always a bit short",
     legend: "bars: hours slept, line: 8 h needed",
     layers: [
-      { d: hours.map((h, i) => rect(x(i) - 12, y(h), 24, 12 * h)).join(""), color: "accent", fill: true, opacity: 0.55 },
+      {
+        d: hours.map((h, i) => rect(x(i) - 12, y(h), 24, 12 * h)).join(""),
+        color: "accent",
+        fill: true,
+        opacity: 0.55,
+      },
       { d: `M0 ${y(8)}H308`, color: "warm" },
     ],
     points: hours.map((h, i) => {
@@ -81,7 +82,8 @@ const workouts: [name: string, hours: number, load: number, intensity: number][]
   ["Long day", 4, 196, 70],
 ];
 function recovery([name, hours, load, intensity]: (typeof workouts)[number]): Scene {
-  const end = Date.parse("2000-01-01T12:00:00Z"), secs = hours * 3600;
+  const end = Date.parse("2000-01-01T12:00:00Z"),
+    secs = hours * 3600;
   const workout = {
     start_date_local: new Date(end - secs * 1000).toISOString().slice(0, 19),
     moving_time: secs,
@@ -112,29 +114,51 @@ function recovery([name, hours, load, intensity]: (typeof workouts)[number]): Sc
 
 // Three mornings through the real calculation. What each part can add is drawn pale, what it adds in full colour.
 const morning = (short: boolean, tired: boolean) => {
-  const date = "2000-01-10", night = (i: number, h: number, score: number) => ({ d: addDays(date, -i), secs: h * 3600, score });
-  const last = short ? { h: 5.5, score: 55, hrv: 46, wake: 48, recharge: 32, stress: 27 } : { h: 8, score: 88, hrv: 62, wake: 88, recharge: 65, stress: 14 };
+  const date = "2000-01-10",
+    night = (i: number, h: number, score: number) => ({ d: addDays(date, -i), secs: h * 3600, score });
+  const last = short
+    ? { h: 5.5, score: 55, hrv: 46, wake: 48, recharge: 32, stress: 27 }
+    : { h: 8, score: 88, hrv: 62, wake: 88, recharge: 65, stress: 14 };
   const start = (d: number) => addDays(date, -d) + "T17:00:00";
   return readinessV2(
     {
       date,
-      sleep: { lastNight: true, score: last.score, nights: [night(0, last.h, last.score), ...[1, 2, 3, 4, 5, 6].map((i) => night(i, 7.75, 82))] },
+      sleep: {
+        lastNight: true,
+        score: last.score,
+        nights: [night(0, last.h, last.score), ...[1, 2, 3, 4, 5, 6].map((i) => night(i, 7.75, 82))],
+      },
       hrv: { d: date, last: last.hrv, week: 59, lo: 52, hi: 70 },
       recoveryNights: [{ day: date, wake: last.wake, recharge: last.recharge, stress: last.stress }],
       stress: { days: [1, 2, 3].map((i) => [addDays(date, -i), tired ? 36 : 27, 0]) },
     },
     tired ? { ctl: 50, atl: 78 } : { ctl: 50, atl: 54 },
     tired
-      ? [{ start_date_local: start(1), moving_time: 5400, icu_training_load: 120, icu_intensity: 90 }, { start_date_local: start(2), moving_time: 9000, icu_training_load: 150, icu_intensity: 78 }]
+      ? [
+          { start_date_local: start(1), moving_time: 5400, icu_training_load: 120, icu_intensity: 90 },
+          { start_date_local: start(2), moving_time: 9000, icu_training_load: 150, icu_intensity: 78 },
+        ]
       : [{ start_date_local: start(1), moving_time: 3600, icu_training_load: 42, icu_intensity: 65 }],
   );
 };
 const PARTS: [key: keyof typeof weights, label: string, name: string, low: string, good: string][] = [
-  ["sleep", "Night", "Last night", "The night was short and the sleep score low.", "A long night with a good sleep score."],
+  [
+    "sleep",
+    "Night",
+    "Last night",
+    "The night was short and the sleep score low.",
+    "A long night with a good sleep score.",
+  ],
   ["history", "Week", "Recent sleep", "Short nights this week hold it back.", "The nights before were good too."],
   ["hrv", "HRV", "HRV", "Below the baseline, so it adds less.", "Inside the baseline."],
   ["battery", "Body", "Body Battery", "It recharged only part of the way.", "Nearly full on waking."],
-  ["recovery", "Legs", "Workout recovery", "The last hard sessions haven’t worn off yet.", "Yesterday’s workout has nearly worn off."],
+  [
+    "recovery",
+    "Legs",
+    "Workout recovery",
+    "The last hard sessions haven’t worn off yet.",
+    "Yesterday’s workout has nearly worn off.",
+  ],
   ["load", "Load", "Training load", "Much more training than usual lately.", "About as much training as usual."],
   ["stress", "Stress", "Stress", "Several days with more stress.", "Calm days and a calm night."],
 ];
@@ -154,7 +178,9 @@ function parts(name: string, short: boolean, tired: boolean): Scene {
       label,
       value: `${points[i]} of ${weights[key]}`,
       detail,
-      note: (got[key]! < 65 ? low : good) + (points[i] < weights[key] ? " The pale part is what it could still add." : " It adds all it can."),
+      note:
+        (got[key]! < 65 ? low : good) +
+        (points[i] < weights[key] ? " The pale part is what it could still add." : " It adds all it can."),
     })),
   };
 }
@@ -172,16 +198,8 @@ function pulse(hrv: boolean, alternate: boolean): Scene {
   const y = (v: number) => (hrv ? 130 - (v - 40) * 3 : 130 - (v - 50) * 10);
   return {
     ticks: hrv ? [80, 60, 40] : [62, 56, 50],
-    name: hrv
-      ? alternate
-        ? "Alex"
-        : "Sam"
-      : alternate
-        ? "Steady rise"
-        : "One spike",
-    legend: hrv
-      ? `Baseline · ${lo}–${hi} ms`
-      : "Usual resting rate · 52 bpm",
+    name: hrv ? (alternate ? "Alex" : "Sam") : alternate ? "Steady rise" : "One spike",
+    legend: hrv ? `Baseline · ${lo}–${hi} ms` : "Usual resting rate · 52 bpm",
     layers: [
       {
         d: rect(0, y(hi), 308, Math.max(2, y(lo) - y(hi))),
@@ -208,11 +226,7 @@ function pulse(hrv: boolean, alternate: boolean): Scene {
         label: week[i],
         y: y(v),
         value: v + " " + unit,
-        detail: hrv
-          ? delta < 0
-            ? "Below baseline"
-            : "In baseline"
-          : (delta > 0 ? "+" : "") + delta + " vs usual",
+        detail: hrv ? (delta < 0 ? "Below baseline" : "In baseline") : (delta > 0 ? "+" : "") + delta + " vs usual",
         note,
       };
     }),
@@ -220,9 +234,7 @@ function pulse(hrv: boolean, alternate: boolean): Scene {
 }
 
 function sleep(broken: boolean): Scene {
-  const awake = broken
-    ? [10, 20, 5, 45, 0, 35, 5, 0]
-    : [10, 0, 0, 5, 0, 0, 0, 0];
+  const awake = broken ? [10, 20, 5, 45, 0, 35, 5, 0] : [10, 0, 0, 5, 0, 0, 0, 0];
   const left = (i: number) => (308 / 8) * (i + 0.5) - 14;
   const total = 480 - awake.reduce((a, b) => a + b, 0);
   return {
@@ -250,12 +262,8 @@ function sleep(broken: boolean): Scene {
 }
 
 function battery(busy: boolean): Scene {
-  const levels = busy
-    ? [25, 33, 45, 55, 42, 24, 16]
-    : [25, 46, 71, 90, 78, 65, 48];
-  const stress = busy
-    ? [36, 31, 42, 45, 65, 82, 60]
-    : [18, 12, 10, 16, 30, 42, 26];
+  const levels = busy ? [25, 33, 45, 55, 42, 24, 16] : [25, 46, 71, 90, 78, 65, 48];
+  const stress = busy ? [36, 31, 42, 45, 65, 82, 60] : [18, 12, 10, 16, 30, 42, 26];
   const ys = levels.map((v) => 130 - v * 1.2);
   return {
     ticks: [100, 50, 0],
@@ -263,9 +271,7 @@ function battery(busy: boolean): Scene {
     legend: "Battery · line     Stress · bars",
     layers: [
       {
-        d: stress
-          .map((v, i) => rect(x(i) - 12, 130 - 1.2 * v, 24, 1.2 * v))
-          .join(""),
+        d: stress.map((v, i) => rect(x(i) - 12, 130 - 1.2 * v, 24, 1.2 * v)).join(""),
         color: "warm",
         fill: true,
         opacity: 0.65,
@@ -289,9 +295,7 @@ function battery(busy: boolean): Scene {
 
 function form(rest: boolean): Scene {
   const fitness = [46, 47, 48, 50, 50, 50, 50],
-    fatigue = rest
-      ? [52, 60, 68, 75, 61, 49, 40]
-      : [52, 60, 68, 75, 78, 82, 85];
+    fatigue = rest ? [52, 60, 68, 75, 61, 49, 40] : [52, 60, 68, 75, 78, 82, 85];
   const y = (v: number) => 190 - 2 * v;
   return {
     ticks: [90, 60, 30],
@@ -320,11 +324,9 @@ function score(mask: number): Scene {
   const short = !!(mask & 1),
     tired = !!(mask & 2),
     sore = !!(mask & 4);
-  const result = readiness(
-    [{ id: "2000-01-01", sleepSecs: (short ? 5 : 8) * 3600, soreness: sore ? 3 : 1 }],
-    null,
-    { feel: tired ? 2 : 3 },
-  );
+  const result = readiness([{ id: "2000-01-01", sleepSecs: (short ? 5 : 8) * 3600, soreness: sore ? 3 : 1 }], null, {
+    feel: tired ? 2 : 3,
+  });
   const v = result.score;
   return {
     name: "Check-in",
@@ -339,14 +341,10 @@ function score(mask: number): Scene {
       {
         label: "Today",
         value: v + " / 100",
-        detail: { rest: "Rest", ease: "Easier", go: "Ready" }[
-          result.band as "rest" | "ease" | "go"
-        ],
+        detail: { rest: "Rest", ease: "Easier", go: "Ready" }[result.band as "rest" | "ease" | "go"],
         note:
           "Limited data estimate from sleep and check-in. " +
-          (mask
-            ? "Remove a factor to see its effect."
-            : "Add a factor to see how the plan changes."),
+          (mask ? "Remove a factor to see its effect." : "Add a factor to see how the plan changes."),
       },
     ],
   };
@@ -368,19 +366,11 @@ export function wellnessChart(id: string): Chart {
   const defs: Record<string, [string, number, (alt: boolean) => Scene]> = {
     beats: ["Two hearts, both at 60 bpm. Tap the gaps between beats.", 2, beats],
     debt: ["Tap through the week. What does a little less each night add up to?", 6, debt],
-    hrv: [
-      "Tap a night. Who had a low Sunday at 50 ms?",
-      6,
-      (a) => pulse(true, a),
-    ],
+    hrv: ["Tap a night. Who had a low Sunday at 50 ms?", 6, (a) => pulse(true, a)],
     rhr: ["Find the spike. Does it last?", 3, (a) => pulse(false, a)],
     sleep: ["Same bedtime, same alarm. Where did the sleep go?", 3, sleep],
     stress: ["Track stress and energy from bedtime to afternoon.", 3, battery],
-    form: [
-      "Change the last three days. When does fatigue fall below fitness?",
-      6,
-      form,
-    ],
+    form: ["Change the last three days. When does fatigue fall below fitness?", 6, form],
   };
   if (id === "readiness")
     return {

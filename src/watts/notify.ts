@@ -28,8 +28,10 @@ export const HOURLY_CRON = "0 * * * *";
 export const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 export const mins = (secs: number) => (secs >= 5400 ? hm(secs) : `${Math.round(secs / 60)} min`);
 // A workout by name and length, once when the name has the length in it ("Endurance 2h30 with sweet spot finish").
-export const named = (w: { name: string; duration: number }) => (w.name.includes(String(mins(w.duration))) ? w.name : `${w.name}, ${mins(w.duration)}`);
-export const dayName = (d: Day) => new Date(d + "T12:00:00Z").toLocaleDateString("en-GB", { weekday: "long", timeZone: "UTC" });
+export const named = (w: { name: string; duration: number }) =>
+  w.name.includes(String(mins(w.duration))) ? w.name : `${w.name}, ${mins(w.duration)}`;
+export const dayName = (d: Day) =>
+  new Date(d + "T12:00:00Z").toLocaleDateString("en-GB", { weekday: "long", timeZone: "UTC" });
 export { daysApart };
 // Whole sentences up to about what a phone shows of a notification.
 export function short(text: string, max = 170) {
@@ -41,7 +43,11 @@ export function short(text: string, max = 170) {
 
 // The lines of a message: [name, what it says], or a line of its own. Empty ones are left out.
 type Row = [name: string, text: string | null | undefined | false] | string | null | undefined | false;
-export const rows = (...list: Row[]) => list.map((r) => (Array.isArray(r) ? (r[1] ? `${r[0]}: ${r[1].replace(/\.$/, "")}` : "") : r)).filter(Boolean).join("\n");
+export const rows = (...list: Row[]) =>
+  list
+    .map((r) => (Array.isArray(r) ? (r[1] ? `${r[0]}: ${r[1].replace(/\.$/, "")}` : "") : r))
+    .filter(Boolean)
+    .join("\n");
 
 export const localHour = (tz: string, d = new Date()) => {
   try {
@@ -60,10 +66,29 @@ export const localHour = (tz: string, d = new Date()) => {
 //           place of an earlier one on the phone (`instead`). A finished workout ("done") answers something the rider
 //           just did, so it always goes out and doesn't count
 export const PER_DAY = 2;
-export interface Sending { ttl?: number; urgent?: boolean; also?: Partial<Record<Kind, string>>; day?: Day; instead?: boolean; morning?: boolean; sessionId?: string }
-export async function deliver(env: Env, kind: Kind, key: string, msg: Message, { also = {}, day, instead, morning, sessionId, ...opts }: Sending = {}) {
+export interface Sending {
+  ttl?: number;
+  urgent?: boolean;
+  also?: Partial<Record<Kind, string>>;
+  day?: Day;
+  instead?: boolean;
+  morning?: boolean;
+  sessionId?: string;
+}
+export async function deliver(
+  env: Env,
+  kind: Kind,
+  key: string,
+  msg: Message,
+  { also = {}, day, instead, morning, sessionId, ...opts }: Sending = {},
+) {
   const rec = await loadPush(env);
-  if (!wants(rec, kind) || rec.sent?.[kind] === key || (sessionId && rec.day?.date === day && rec.day?.sessions?.includes(sessionId))) return false;
+  if (
+    !wants(rec, kind) ||
+    rec.sent?.[kind] === key ||
+    (sessionId && rec.day?.date === day && rec.day?.sessions?.includes(sessionId))
+  )
+    return false;
   const counts = !instead && kind !== "done";
   if (day && counts && rec.day?.date === day && rec.day.n >= PER_DAY) return false;
   const out = await sendAll(env, rec.subs, msg, opts);
@@ -109,20 +134,46 @@ export function changeMessage(plan: Plan, before: TodayState, today: Day): Messa
 
   // Why: the readiness reasons when the body asked for it, else the coach's own words from the change log.
   const r = plan.readiness?.date === today && plan.readiness.band !== "go" ? plan.readiness : null;
-  const bad: string[] = easier ? (r?.reasons || []).filter((x: any) => x.delta < 0).map((x: any) => String(x.text)) : [];
+  const bad: string[] = easier
+    ? (r?.reasons || []).filter((x: any) => x.delta < 0).map((x: any) => String(x.text))
+    : [];
   const line = (plan.log || []).find((l) => l.at === today && l.date === today)?.text || "";
-  const said = plainDates(line, today).split(/(?<=[.!?])\s+/).filter((x) => x && !/^(Changed .+ from .+ to .+|Back to .+ \(was .+\)|(Eased|Swapped) today's .+|Today is a rest day instead of .+)\.$/.test(x)).join(" ");
-  const why = bad.length ? cap(bad.slice(0, 2).map((t) => t.replace(/^([^,]+), (.+)$/, "$1 ($2)")).join(", ")) : said;
+  const said = plainDates(line, today)
+    .split(/(?<=[.!?])\s+/)
+    .filter(
+      (x) =>
+        x &&
+        !/^(Changed .+ from .+ to .+|Back to .+ \(was .+\)|(Eased|Swapped) today's .+|Today is a rest day instead of .+)\.$/.test(
+          x,
+        ),
+    )
+    .join(" ");
+  const why = bad.length
+    ? cap(
+        bad
+          .slice(0, 2)
+          .map((t) => t.replace(/^([^,]+), (.+)$/, "$1 ($2)"))
+          .join(", "),
+      )
+    : said;
 
-  const title = !now ? "Rest day today"
-    : !old ? `You have a ${word} today`
-    : easier && bad.some((t) => /\d of sleep|sleep score|poor sleep/.test(t)) ? (bad.some((t) => /\d of sleep/.test(t)) ? "Short night, new plan" : "Rough night, new plan")
-    : easier ? `Easier ${word} today`
-    : "New plan for today";
+  const title = !now
+    ? "Rest day today"
+    : !old
+      ? `You have a ${word} today`
+      : easier && bad.some((t) => /\d of sleep|sleep score|poor sleep/.test(t))
+        ? bad.some((t) => /\d of sleep/.test(t))
+          ? "Short night, new plan"
+          : "Rough night, new plan"
+        : easier
+          ? `Easier ${word} today`
+          : "New plan for today";
   let what: string;
   if (now) what = rows(["Now", named(now)], old && ["Was", `${old.name}${easier ? " (tap to keep it)" : ""}`]);
   else {
-    const moved = allSessions(plan).find((s) => s.date > today && s.status === "planned" && s.workoutId === old!.id && s.date <= addDays(today, 7));
+    const moved = allSessions(plan).find(
+      (s) => s.date > today && s.status === "planned" && s.workoutId === old!.id && s.date <= addDays(today, 7),
+    );
     what = moved ? rows(["Moved", `${old!.name}, to ${dayName(moved.date)}`]) : rows(["Off", old!.name]);
   }
   // What changed always fits; the reason is cut to the room left.
@@ -138,7 +189,14 @@ export async function runAndTell(env: Env, owner: any, today: Day, tz: string, o
   if (tell && plan) await tellChange(env, plan, before, today, tz).catch((e) => report(env, "Sending messages", e));
   return plan;
 }
-export async function tellChange(env: Env, plan: Plan, before: TodayState, today: Day, tz: string, hour = localHour(tz)) {
+export async function tellChange(
+  env: Env,
+  plan: Plan,
+  before: TodayState,
+  today: Day,
+  tz: string,
+  hour = localHour(tz),
+) {
   const msg = changeMessage(plan, before, today);
   if (!msg || hour >= 22) return false;
   const workoutId = todayState(plan, today)?.id || null;
@@ -151,20 +209,28 @@ export async function tellChange(env: Env, plan: Plan, before: TodayState, today
 }
 // The morning message (reminders.ts) is still to come: it tells about the change too, so there's only one. From 10
 // on (no sleep data came in) the change goes out by itself.
-export const morningAhead = (rec: PushRecord, today: Day, hour: number) => wants(rec, "ready") && hour < 10 && !(rec.day?.date === today && rec.day.morning);
+export const morningAhead = (rec: PushRecord, today: Day, hour: number) =>
+  wants(rec, "ready") && hour < 10 && !(rec.day?.date === today && rec.day.morning);
 // The message held back overnight, if today still is what it says.
 export async function tellPending(env: Env, today: Day, tz: string, hour = localHour(tz)) {
-  const held = await loadPush(env), p = held.pending;
+  const held = await loadPush(env),
+    p = held.pending;
   if (!p || hour < 6 || (p.date === today && morningAhead(held, today, hour))) return false;
   const now = p.date === today && hour < 22 ? todayState(await loadPlan(env), today) : null;
-  if (now && !now.done && now.id === p.workoutId) return deliver(env, "change", `${today}:${p.workoutId || "rest"}`, p.msg, { urgent: true });
+  if (now && !now.done && now.id === p.workoutId)
+    return deliver(env, "change", `${today}:${p.workoutId || "rest"}`, p.msg, { urgent: true });
   await updatePush(env, (rec) => void delete rec.pending);
   return false;
 }
 
 // ---------- a new best ----------
 
-export function bestMessage(data: any, today: Day, names: Record<string, string> = {}, onDayPage = true): { id: string; highlights: string[]; line: string; msg: Message } | null {
+export function bestMessage(
+  data: any,
+  today: Day,
+  names: Record<string, string> = {},
+  onDayPage = true,
+): { id: string; highlights: string[]; line: string; msg: Message } | null {
   const best = powerBests(data, today);
   if (!best) return null;
   const { ride, found, highlights } = best;
@@ -176,7 +242,12 @@ export function bestMessage(data: any, today: Day, names: Record<string, string>
     line: rows(["New best", `${top.inText}, ${Math.round(top.watts)} W (best ${top.since})`]), // inside the message about the workout
     msg: {
       title: `Best ${top.name} ${top.since}`,
-      body: rows(["Power", `${Math.round(top.watts)} W for ${top.inText}`], ["Workout", name], next && ["Also a best", `${Math.round(next.watts)} W for ${next.inText}`], "Strong work!"),
+      body: rows(
+        ["Power", `${Math.round(top.watts)} W for ${top.inText}`],
+        ["Workout", name],
+        next && ["Also a best", `${Math.round(next.watts)} W for ${next.inText}`],
+        "Strong work!",
+      ),
       path: onDayPage ? `/day/${ride.day}` : "/",
       tag: "best-" + ride.id,
     },
@@ -213,12 +284,19 @@ export function weekMessage(plan: Plan | null, acts: any[], today: Day): Message
 
   // The longest ride (or run) of the week, when nothing in the weeks before was as long.
   let longest = "";
-  for (const [re, word] of [[/Ride/, "ride"], [/Run/, "run"]] as [RegExp, string][]) {
+  for (const [re, word] of [
+    [/Ride/, "ride"],
+    [/Run/, "run"],
+  ] as [RegExp, string][]) {
     const kind = mine.filter((a) => re.test(a.type || ""));
     const top = Math.max(0, ...kind.filter((a) => day(a) >= monday).map((a) => Number(a.moving_time) || 0));
     const before = kind.filter((a) => day(a) < monday);
     if (!top || before.length < 4) continue;
-    const longer = before.filter((a) => (Number(a.moving_time) || 0) >= top).map(day).sort().pop();
+    const longer = before
+      .filter((a) => (Number(a.moving_time) || 0) >= top)
+      .map(day)
+      .sort()
+      .pop();
     const weeks = Math.floor(daysApart(longer || before.map(day).sort()[0], today) / 7);
     if (weeks >= 4) {
       longest = rows([`Longest ${word}`, `${mins(top)}, a ${weeks >= 8 ? "2-month" : `${weeks}-week`} best`]);
@@ -228,7 +306,15 @@ export function weekMessage(plan: Plan | null, acts: any[], today: Day): Message
   const total = done.length ? rows(["Done", `${plural(done.length, "session")}, ${mins(time)}`]) : "";
 
   const week = plan ? weekOf(plan, today) : null;
-  if (!plan || !week) return done.length ? { title: `Your week: ${mins(time)}`, body: rows(["Done", plural(done.length, "session")], longest), path: "/progress", tag: "week" } : null;
+  if (!plan || !week)
+    return done.length
+      ? {
+          title: `Your week: ${mins(time)}`,
+          body: rows(["Done", plural(done.length, "session")], longest),
+          path: "/progress",
+          tag: "week",
+        }
+      : null;
 
   // Due: every session but the rest days the coach gave (as Progress counts them).
   const due = week.sessions.filter((s) => !notDue(s));
@@ -239,13 +325,24 @@ export function weekMessage(plan: Plan | null, acts: any[], today: Day): Message
     const list = next.sessions.filter((s) => s.status === "planned" && workoutById(s.workoutId));
     const key = [...list].sort((a, b) => workoutById(b.workoutId).tss - workoutById(a.workoutId).tss)[0];
     const event = plan.goal?.date && plan.goal.date >= next.start && plan.goal.date <= addDays(next.start, 6);
-    ahead = event ? rows(["Next week", `the big one, ${plan.goal.name || "your event"} on ${dayName(plan.goal.date!)}`])
-      : next.recovery ? rows(["Next week", "easier on purpose, so the work can sink in"])
-      : key ? rows(["Next week", `${plural(list.length, "session")}, ${mins(weekTime(next))}`], ["Key workout", `${workoutById(key.workoutId).name} on ${dayName(key.date)}`])
-      : rows(["Next week", "nothing planned yet"]);
+    ahead = event
+      ? rows(["Next week", `the big one, ${plan.goal.name || "your event"} on ${dayName(plan.goal.date!)}`])
+      : next.recovery
+        ? rows(["Next week", "easier on purpose, so the work can sink in"])
+        : key
+          ? rows(
+              ["Next week", `${plural(list.length, "session")}, ${mins(weekTime(next))}`],
+              ["Key workout", `${workoutById(key.workoutId).name} on ${dayName(key.date)}`],
+            )
+          : rows(["Next week", "nothing planned yet"]);
   }
   return {
-    title: due.length && did ? `Your week: ${did} of ${due.length} done` : done.length ? `Your week: ${mins(time)}` : "A quiet week",
+    title:
+      due.length && did
+        ? `Your week: ${did} of ${due.length} done`
+        : done.length
+          ? `Your week: ${mins(time)}`
+          : "A quiet week",
     body: rows(total, longest, ahead),
     path: "/plan",
     tag: "week",
@@ -253,7 +350,8 @@ export function weekMessage(plan: Plan | null, acts: any[], today: Day): Message
 }
 
 // Sunday from 7 in the evening, the rider's time (the hours after that are for a push service that didn't answer).
-export const weekDue = (today: Day, hour: number) => new Date(today + "T12:00:00Z").getUTCDay() === 0 && hour >= 19 && hour < 22;
+export const weekDue = (today: Day, hour: number) =>
+  new Date(today + "T12:00:00Z").getUTCDay() === 0 && hour >= 19 && hour < 22;
 export async function tellWeek(env: Env, owner: any, today: Day, athlete: any) {
   const rec = await loadPush(env);
   if (!wants(rec, "week") || rec.sent?.week === today) return false;

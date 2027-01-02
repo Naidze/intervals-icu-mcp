@@ -13,7 +13,19 @@ import { SPORTS, sportOf } from "./sport.js";
 import { savedZones } from "./hrmodels.js";
 import { rideHrZones, runHrZones } from "./owner.js";
 import { byFeelOnly, feelLine, isNew, isCheck } from "./starttest.js";
-import { HR_TEST, RAMP_FTP, RAMP_TEST, cadenceOf, aboutFor, exportBy, flatten, joinsSteps, toIntervalsText, useCustom, workoutById } from "./workouts.js";
+import {
+  HR_TEST,
+  RAMP_FTP,
+  RAMP_TEST,
+  cadenceOf,
+  aboutFor,
+  exportBy,
+  flatten,
+  joinsSteps,
+  toIntervalsText,
+  useCustom,
+  workoutById,
+} from "./workouts.js";
 import { mergePlans } from "./merge.js";
 import { swap } from "./record.js";
 import { forget, note, overlay, steady } from "./kvquiet.js";
@@ -30,17 +42,34 @@ export const PLAN_VOLATILE = ["ridesCheckedAt", "readiness.checkedAt", "note.ren
 // Each plan object as loaded or last saved: its steady JSON, so savePlan can tell whether anything changed, and the exact
 // text stored, so it can tell whether someone else changed it meanwhile.
 const stored = new WeakMap<object, { steady: string; raw: string }>();
-const parsed = (env: Env, raw: string | null) => (raw == null ? null : (overlay(env, PLAN_KEY, JSON.parse(raw), PLAN_VOLATILE) as Plan | null));
+const parsed = (env: Env, raw: string | null) =>
+  raw == null ? null : (overlay(env, PLAN_KEY, JSON.parse(raw), PLAN_VOLATILE) as Plan | null);
 export async function loadPlan(env: Env) {
-  const raw = await env.USERS.get(PLAN_KEY), plan = parsed(env, raw);
+  const raw = await env.USERS.get(PLAN_KEY),
+    plan = parsed(env, raw);
   useCustom(plan?.custom);
   if (plan) {
     stored.set(plan, { steady: steady(plan, PLAN_VOLATILE), raw: raw! });
-    const [athlete, mine, by, hr, ride]: any[] = await Promise.all(["watts:athlete", "watts:runpace", "watts:runby", "watts:hrzones", "watts:rideby"].map((k) => (/athlete|hrzones|rideby/.test(k) ? env.USERS.get(k, "json") : env.USERS.get(k)).catch(() => null)));
+    const [athlete, mine, by, hr, ride]: any[] = await Promise.all(
+      ["watts:athlete", "watts:runpace", "watts:runby", "watts:hrzones", "watts:rideby"].map((k) =>
+        (/athlete|hrzones|rideby/.test(k) ? env.USERS.get(k, "json") : env.USERS.get(k)).catch(() => null),
+      ),
+    );
     // Heart rate targets only with an LTHR in Intervals.icu (as in thresholds, owner.js).
     // (A setting saved by heart rate stays so while the athlete info cache refills.)
-    setRunTargets(plan, athlete?.runPace || Number(mine) || null, by === "hr" && (athlete?.runLthr || !athlete) ? "hr" : "pace", runHrZones({ ...(athlete || {}), myHr: savedZones(hr) }));
-    setRideTargets(plan, ride?.by, rideHrZones({ ...(athlete || {}), myHr: savedZones(hr) }), !!ride?.in, athlete?.ftp || null);
+    setRunTargets(
+      plan,
+      athlete?.runPace || Number(mine) || null,
+      by === "hr" && (athlete?.runLthr || !athlete) ? "hr" : "pace",
+      runHrZones({ ...(athlete || {}), myHr: savedZones(hr) }),
+    );
+    setRideTargets(
+      plan,
+      ride?.by,
+      rideHrZones({ ...(athlete || {}), myHr: savedZones(hr) }),
+      !!ride?.in,
+      athlete?.ftp || null,
+    );
   }
   return plan;
 }
@@ -48,12 +77,28 @@ export async function loadPlan(env: Env) {
 // (place.ts). Not saved either.
 export function setRideTargets(plan: Plan, by: any, zones: any, inside = false, ftp: number | null = null) {
   Object.defineProperty(plan, "rideFtp", { value: ftp, enumerable: false, configurable: true, writable: true });
-  Object.defineProperty(plan, "rideBy", { value: by === "hr" ? "hr" : "power", enumerable: false, configurable: true, writable: true });
+  Object.defineProperty(plan, "rideBy", {
+    value: by === "hr" ? "hr" : "power",
+    enumerable: false,
+    configurable: true,
+    writable: true,
+  });
   Object.defineProperty(plan, "rideIn", { value: inside, enumerable: false, configurable: true, writable: true });
-  Object.defineProperty(plan, "rideHr", { value: zones || null, enumerable: false, configurable: true, writable: true });
+  Object.defineProperty(plan, "rideHr", {
+    value: zones || null,
+    enumerable: false,
+    configurable: true,
+    writable: true,
+  });
 }
 // Kept off the saved plan (not enumerable, so JSON leaves it out).
-export const setRunPace = (plan: Plan, speed: any) => Object.defineProperty(plan, "runPace", { value: speed || null, enumerable: false, configurable: true, writable: true });
+export const setRunPace = (plan: Plan, speed: any) =>
+  Object.defineProperty(plan, "runPace", {
+    value: speed || null,
+    enumerable: false,
+    configurable: true,
+    writable: true,
+  });
 export function setRunTargets(plan: Plan, pace: any, by: "pace" | "hr", zones: any) {
   setRunPace(plan, pace);
   Object.defineProperty(plan, "runBy", { value: by, enumerable: false, configurable: true, writable: true });
@@ -78,7 +123,8 @@ const SAVE_TRIES = 5;
 // daily update, scoring, the coach's note). A plan made new replaces what's there.
 export async function savePlan(env: Env, plan: Plan, { background = false } = {}) {
   dropUnusedCustom(plan);
-  const was = stored.get(plan), now = steady(plan, PLAN_VOLATILE);
+  const was = stored.get(plan),
+    now = steady(plan, PLAN_VOLATILE);
   if (was?.steady === now) return note(env, PLAN_KEY, plan, PLAN_VOLATILE, now);
   const keep = (raw: string) => {
     stored.set(plan, { steady: steady(plan, PLAN_VOLATILE), raw });
@@ -94,7 +140,8 @@ export async function savePlan(env: Env, plan: Plan, { background = false } = {}
     const text = JSON.stringify(plan);
     if (await swap(env, PLAN_KEY, text, before)) return keep(text);
     const raw = await env.USERS.get(PLAN_KEY);
-    const theirs: Plan | null = raw == null ? null : JSON.parse(raw), base: Plan = JSON.parse(before);
+    const theirs: Plan | null = raw == null ? null : JSON.parse(raw),
+      base: Plan = JSON.parse(before);
     // Ended meanwhile, or replaced by a new plan: a change to the old one has nowhere to go.
     if (!theirs) return;
     if (theirs.id !== base.id) {
@@ -134,8 +181,22 @@ export function eventFor(s: Session, thr: any = null, plan: any = null) {
   const w = workoutById(s.workoutId);
   const sport = sportOf(w);
   const by = exportBy(sport, thr);
-  const feel = byFeelOnly(plan, s), watts = !feel && s.workoutId === RAMP_TEST && plan && !plan.rideFtp ? RAMP_FTP : null;
-  const note = (s.start ? "Your first test: it finds your numbers, so every workout after it fits you." : isCheck(w.id) ? "Zone check: do your zones feel right?" : isNew(plan) && feelLine(w) ? feelLine(w) : sport === "run" ? (s.role ? RUN_NOTE[s.role] : "") : w.id === HR_TEST ? "Heart rate test: see where your threshold is now." : ROLE_NOTE[s.role!]) || "";
+  const feel = byFeelOnly(plan, s),
+    watts = !feel && s.workoutId === RAMP_TEST && plan && !plan.rideFtp ? RAMP_FTP : null;
+  const note =
+    (s.start
+      ? "Your first test: it finds your numbers, so every workout after it fits you."
+      : isCheck(w.id)
+        ? "Zone check: do your zones feel right?"
+        : isNew(plan) && feelLine(w)
+          ? feelLine(w)
+          : sport === "run"
+            ? s.role
+              ? RUN_NOTE[s.role]
+              : ""
+            : w.id === HR_TEST
+              ? "Heart rate test: see where your threshold is now."
+              : ROLE_NOTE[s.role!]) || "";
   return {
     category: "WORKOUT",
     start_date_local: `${s.date}T00:00:00`,
@@ -156,9 +217,18 @@ const sentAs = (s: Session, plan: any) => {
   const w = workoutById(s.workoutId);
   if (byFeelOnly(plan, s)) return `${s.workoutId}+feel`;
   if (s.workoutId === RAMP_TEST && plan && !plan.rideFtp) return `${s.workoutId}+w`;
-  if (w && sportOf(w) !== "run" && rideByOn(plan, s.date) === "hr") return `${s.workoutId}+hr${joinsSteps(w, { rideBy: "hr", rideHr: plan?.rideHr }) ? "+join" : ""}`;
-  if (w && sportOf(w) === "run" && plan?.runBy === "hr" && joinsSteps(w, { runBy: "hr", hrZones: plan.runHr, lthr: 100 })) return `${s.workoutId}+join`;
-  return w && sportOf(w) !== "run" && flatten(w.steps).some((x: any) => cadenceOf(x.label)) ? `${s.workoutId}+rpm` : s.workoutId;
+  if (w && sportOf(w) !== "run" && rideByOn(plan, s.date) === "hr")
+    return `${s.workoutId}+hr${joinsSteps(w, { rideBy: "hr", rideHr: plan?.rideHr }) ? "+join" : ""}`;
+  if (
+    w &&
+    sportOf(w) === "run" &&
+    plan?.runBy === "hr" &&
+    joinsSteps(w, { runBy: "hr", hrZones: plan.runHr, lthr: 100 })
+  )
+    return `${s.workoutId}+join`;
+  return w && sportOf(w) !== "run" && flatten(w.steps).some((x: any) => cadenceOf(x.label))
+    ? `${s.workoutId}+rpm`
+    : s.workoutId;
 };
 
 /** Calendar workouts for the next sync to delete. */
@@ -184,12 +254,16 @@ async function deleteEvents(cred: any, ids: any[], signal?: AbortSignal): Promis
 // 2026). Only looked for when everything is sent again. Other apps' workouts are never touched.
 async function leftovers(cred: any, sent: Session[], signal?: AbortSignal): Promise<number[]> {
   const dates = sent.map((s) => s.date).sort();
-  const list = await intervals(cred, `/athlete/0/events?oldest=${dates[0]}&newest=${dates.at(-1)}`, { signal }).catch(() => null);
+  const list = await intervals(cred, `/athlete/0/events?oldest=${dates[0]}&newest=${dates.at(-1)}`, { signal }).catch(
+    () => null,
+  );
   return (Array.isArray(list) ? list : [])
     .filter((e: any) => {
       const date = String(e?.external_id || "").match(/^(?:watts|train)-plan-(.+)$/)?.[1];
       const s = date && sent.find((x) => x.date === date);
-      return s && s.eventId != null && String(s.eventId) !== String(e.id) && String(e.start_date_local).startsWith(s.date);
+      return (
+        s && s.eventId != null && String(s.eventId) !== String(e.id) && String(e.start_date_local).startsWith(s.date)
+      );
     })
     .map((e: any) => e.id);
 }
@@ -197,7 +271,12 @@ async function leftovers(cred: any, sent: Session[], signal?: AbortSignal): Prom
 // Push planned sessions in [today, today + SYNC_DAYS) to Intervals.icu. Mutates the plan (eventId, synced); returns how many were sent.
 // Only new or changed sessions are sent, so edits you make in Intervals.icu stay, unless `all` is set (Sync now).
 // ms: how long it may take. After that it stops (and throws) rather than go on changing a plan that's saved by then.
-export async function syncPlan(apiKey: string, plan: any, today: Day, { all = false, ms = 0 }: { all?: boolean; ms?: number } = {}) {
+export async function syncPlan(
+  apiKey: string,
+  plan: any,
+  today: Day,
+  { all = false, ms = 0 }: { all?: boolean; ms?: number } = {},
+) {
   const signal = ms ? AbortSignal.timeout(ms) : undefined;
   hrRidesOnly(plan, today);
   fillGym(plan, today);
@@ -208,11 +287,34 @@ export async function syncPlan(apiKey: string, plan: any, today: Day, { all = fa
   const end = addDays(today, SYNC_DAYS - 1);
   const gym = await sendNewGym(apiKey, plan, today, end, signal);
   const due = allSessions(plan).filter(
-    (s) => s.status === "planned" && s.date >= today && s.date <= end && workoutById(s.workoutId) && (all || s.synced !== syncKey(s, plan))
+    (s) =>
+      s.status === "planned" &&
+      s.date >= today &&
+      s.date <= end &&
+      workoutById(s.workoutId) &&
+      (all || s.synced !== syncKey(s, plan)),
   );
   plan.syncedThrough = end;
   if (!due.length) return gym;
-  const out = await intervals(apiKey, "/athlete/0/events/bulk?upsert=true", { signal, method: "POST", body: JSON.stringify(due.map((s) => eventFor(s, { pace: plan.runPace, runBy: plan.runBy, hrZones: plan.runHr, rideBy: rideByOn(plan, s.date), rideHr: plan.rideHr }, plan))) });
+  const out = await intervals(apiKey, "/athlete/0/events/bulk?upsert=true", {
+    signal,
+    method: "POST",
+    body: JSON.stringify(
+      due.map((s) =>
+        eventFor(
+          s,
+          {
+            pace: plan.runPace,
+            runBy: plan.runBy,
+            hrZones: plan.runHr,
+            rideBy: rideByOn(plan, s.date),
+            rideHr: plan.rideHr,
+          },
+          plan,
+        ),
+      ),
+    ),
+  });
   const list = Array.isArray(out) ? out : [];
   // Intervals.icu matches external_id only among workouts the same app made: one sent with the API key isn't
   // replaced by one sent with the rider's sign-in (or the other way round), it gets a twin. The one it replaced on
@@ -234,8 +336,16 @@ export async function syncPlan(apiKey: string, plan: any, today: Day, { all = fa
 // Remove calendar workouts this plan put there on or after `from` (when a plan is replaced or ended).
 // extra: more events to delete with them (its strength and mobility sessions).
 // Returns the ids of those still there (Intervals.icu didn't answer): the next plan's pendingDeletes takes them.
-export async function removeFutureEvents(apiKey: string, plan: Plan, from: Day, keepDates = new Set(), extra: any[] = []) {
-  const gone = allSessions(plan).filter((s) => s.eventId != null && s.date >= from && !keepDates.has(s.date) && s.status === "planned");
+export async function removeFutureEvents(
+  apiKey: string,
+  plan: Plan,
+  from: Day,
+  keepDates = new Set(),
+  extra: any[] = [],
+) {
+  const gone = allSessions(plan).filter(
+    (s) => s.eventId != null && s.date >= from && !keepDates.has(s.date) && s.status === "planned",
+  );
   const ids = [...gone.map((s) => s.eventId), ...extra];
   return deleteEvents(apiKey, ids);
 }
@@ -248,12 +358,31 @@ export type CalendarItem = { id: number; date: Day; name: string; category: stri
 export async function otherEvents(apiKey: any, plan: Plan, today: Day, days = 10): Promise<CalendarItem[]> {
   const list = await intervals(apiKey, `/athlete/0/events?oldest=${today}&newest=${addDays(today, days)}`);
   // "train-": workouts sent before 27 December 2026.
-  const ours = new Set(allSessions(plan).filter((s) => s.eventId != null).map((s) => String(s.eventId)));
-  const planned = new Set(allSessions(plan).filter((s) => s.status === "planned").map((s) => `${s.date}|${workoutById(s.workoutId)?.name}`));
-  return (Array.isArray(list) ? list : [])
-    .filter((e: any) => e && e.id != null && ["WORKOUT", "NOTE"].includes(e.category))
-    .filter((e: any) => !/^(watts|train)-(plan|gym|mobility|physio)-/.test(String(e.external_id || "")) && !ours.has(String(e.id)))
-    .map((e: any) => ({ id: e.id, date: String(e.start_date_local || "").slice(0, 10), name: String(e.name || (e.category === "NOTE" ? "Note" : "Workout")), category: e.category, minutes: e.moving_time ? Math.round(e.moving_time / 60) : null }))
-    // A twin of the plan's own workout (sent by another app with the same name) is the plan's, not another item.
-    .filter((e) => e.date >= today && !planned.has(`${e.date}|${e.name}`));
+  const ours = new Set(
+    allSessions(plan)
+      .filter((s) => s.eventId != null)
+      .map((s) => String(s.eventId)),
+  );
+  const planned = new Set(
+    allSessions(plan)
+      .filter((s) => s.status === "planned")
+      .map((s) => `${s.date}|${workoutById(s.workoutId)?.name}`),
+  );
+  return (
+    (Array.isArray(list) ? list : [])
+      .filter((e: any) => e && e.id != null && ["WORKOUT", "NOTE"].includes(e.category))
+      .filter(
+        (e: any) =>
+          !/^(watts|train)-(plan|gym|mobility|physio)-/.test(String(e.external_id || "")) && !ours.has(String(e.id)),
+      )
+      .map((e: any) => ({
+        id: e.id,
+        date: String(e.start_date_local || "").slice(0, 10),
+        name: String(e.name || (e.category === "NOTE" ? "Note" : "Workout")),
+        category: e.category,
+        minutes: e.moving_time ? Math.round(e.moving_time / 60) : null,
+      }))
+      // A twin of the plan's own workout (sent by another app with the same name) is the plan's, not another item.
+      .filter((e) => e.date >= today && !planned.has(`${e.date}|${e.name}`))
+  );
 }

@@ -16,8 +16,10 @@ const SID = /^[a-f0-9]{48}$/;
 // never opens with a token, and another website can't use a browser's cookie to ask the API.
 const bearer = (request: Request) => (request.headers.get("authorization") || "").replace(/^Bearer /, "");
 const forApi = (request: Request) => /^(\/[a-z0-9-]+)*\/api\/v\d+\//.test(new URL(request.url).pathname);
-const sidOf = (request: Request) => (forApi(request) ? [bearer(request)].find((sid) => SID.test(sid)) || "" : cookieSid(request));
-const cookieSid = (request: Request) => [COOKIE, OLD_COOKIE].map((name) => cookieOf(request, name)).find((sid) => SID.test(sid)) || "";
+const sidOf = (request: Request) =>
+  forApi(request) ? [bearer(request)].find((sid) => SID.test(sid)) || "" : cookieSid(request);
+const cookieSid = (request: Request) =>
+  [COOKIE, OLD_COOKIE].map((name) => cookieOf(request, name)).find((sid) => SID.test(sid)) || "";
 
 // The hash this session is kept under, or null (a device's notifications remember it, see push.ts).
 export async function sessionHash(request: Request) {
@@ -41,7 +43,8 @@ export async function getSession(request: Request, env: Env) {
   }
 }
 
-export const checkToken = (token: any, env: Env) => !!env.ADMIN_TOKEN && timingSafeEqual(String(token || ""), env.ADMIN_TOKEN);
+export const checkToken = (token: any, env: Env) =>
+  !!env.ADMIN_TOKEN && timingSafeEqual(String(token || ""), env.ADMIN_TOKEN);
 
 // `athleteId`: the rider who signed in with Intervals.icu; leave it out for the admin token.
 export async function newSession(env: Env, athleteId: any = null) {

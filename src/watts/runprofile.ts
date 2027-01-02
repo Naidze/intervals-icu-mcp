@@ -10,7 +10,18 @@
 // race say nothing about 5 km.
 
 import { addDays } from "../util.js";
-import { MIN_TESTED, PROFILE_DAYS, RECENT_DAYS, mean, median, pick, type AbilityBase, type PointBase, type ProfileBase, type Tone } from "./profilebase.js";
+import {
+  MIN_TESTED,
+  PROFILE_DAYS,
+  RECENT_DAYS,
+  mean,
+  median,
+  pick,
+  type AbilityBase,
+  type PointBase,
+  type ProfileBase,
+  type Tone,
+} from "./profilebase.js";
 import type { Day } from "../types.js";
 
 const MIN_RUNS = 5;
@@ -42,10 +53,50 @@ export interface RunAbilityDef extends AbilityBase {
   dist: number[]; // the last one tested is the one its row shows
 }
 export const RUN_ABILITIES: RunAbilityDef[] = [
-  { id: "run-speed", sport: "run", name: "Speed", span: "400 to 800 m", about: "your speed over 400 to 800 m", use: "Finishing kicks, and it makes every slower pace feel easier.", test: "Warm up well, then run 400 m all out on a track.", dist: [400, 800], cat: "speed" },
-  { id: "run-short", sport: "run", name: "Short and hard", span: "1.5 to 3 km", about: "pace over 1.5 to 3 km", use: "Parkruns, 5 km races and hills of a few minutes.", test: "Run 3 km as fast as you can hold evenly.", dist: [1500, 3000], cat: "vo2max" },
-  { id: "run-threshold", sport: "run", name: "Threshold", span: "5 to 10 km", about: "pace over 5 to 10 km", use: "10 km races, and the base for a fast half marathon.", test: "Run a 5 or 10 km race, or go all out over 5 km on your own.", dist: [5000, 10000], cat: "threshold" },
-  { id: "run-long", sport: "run", name: "Endurance", span: "15 to 21 km", about: "your pace past an hour", use: "Half marathons, marathons and the end of any long race.", test: "Race a half marathon, or run 15 km at the best even pace you can hold.", dist: [15000, 21097.5], cat: "steady" },
+  {
+    id: "run-speed",
+    sport: "run",
+    name: "Speed",
+    span: "400 to 800 m",
+    about: "your speed over 400 to 800 m",
+    use: "Finishing kicks, and it makes every slower pace feel easier.",
+    test: "Warm up well, then run 400 m all out on a track.",
+    dist: [400, 800],
+    cat: "speed",
+  },
+  {
+    id: "run-short",
+    sport: "run",
+    name: "Short and hard",
+    span: "1.5 to 3 km",
+    about: "pace over 1.5 to 3 km",
+    use: "Parkruns, 5 km races and hills of a few minutes.",
+    test: "Run 3 km as fast as you can hold evenly.",
+    dist: [1500, 3000],
+    cat: "vo2max",
+  },
+  {
+    id: "run-threshold",
+    sport: "run",
+    name: "Threshold",
+    span: "5 to 10 km",
+    about: "pace over 5 to 10 km",
+    use: "10 km races, and the base for a fast half marathon.",
+    test: "Run a 5 or 10 km race, or go all out over 5 km on your own.",
+    dist: [5000, 10000],
+    cat: "threshold",
+  },
+  {
+    id: "run-long",
+    sport: "run",
+    name: "Endurance",
+    span: "15 to 21 km",
+    about: "your pace past an hour",
+    use: "Half marathons, marathons and the end of any long race.",
+    test: "Race a half marathon, or run 15 km at the best even pace you can hold.",
+    dist: [15000, 21097.5],
+    cat: "steady",
+  },
 ];
 
 // ---- the runner's level ----
@@ -60,7 +111,8 @@ const SHORT: Record<number, number> = { 400: 1.277, 800: 1.089 };
 /** Typical seconds over a distance for a runner of this level. */
 export function typicalTime(meters: number, level: number): number {
   if (SHORT[meters]) return (typicalTime(1500, level) * (meters / 1500)) / SHORT[meters];
-  let fast = meters / 8, slow = meters / 0.8;
+  let fast = meters / 8,
+    slow = meters / 0.8;
   for (let i = 0; i < 40; i++) {
     const t = (fast + slow) / 2;
     if (levelOf(meters, t) > level) fast = t;
@@ -95,7 +147,8 @@ export interface RunProfile extends ProfileBase<RunAbility, RunPoint> {
 export function runnerProfile(data: any, threshold: number | null | undefined, today: Day): RunProfile | null {
   const has: number[] = (data?.distances || []).map(Number);
   const col = DISTANCES.map((d) => has.findIndex((x) => Math.abs(x - d.m) <= d.m * 0.005));
-  const from = addDays(today, -PROFILE_DAYS), late = addDays(today, -RECENT_DAYS);
+  const from = addDays(today, -PROFILE_DAYS),
+    late = addDays(today, -RECENT_DAYS);
   const runs = (Array.isArray(data?.curves) ? data.curves : [])
     .map((c: any) => ({
       day: String(c?.start_date_local || "").slice(0, 10) as Day,
@@ -104,17 +157,23 @@ export function runnerProfile(data: any, threshold: number | null | undefined, t
         return s > typicalTime(d.m, TOP_LEVEL) ? s : 0; // faster than the world record: a GPS jump
       }),
     }))
-    .filter((r: any) => r.day >= from && r.day <= today && r.secs.some((s: number) => s > 0)) as { day: Day; secs: number[] }[];
+    .filter((r: any) => r.day >= from && r.day <= today && r.secs.some((s: number) => s > 0)) as {
+    day: Day;
+    secs: number[];
+  }[];
   if (!runs.length) return null;
 
-  const levels = runs.flatMap((r) => r.secs.map((s, i) => (s && DISTANCES[i].m >= LEVEL_FROM ? levelOf(DISTANCES[i].m, s) : 0)));
+  const levels = runs.flatMap((r) =>
+    r.secs.map((s, i) => (s && DISTANCES[i].m >= LEVEL_FROM ? levelOf(DISTANCES[i].m, s) : 0)),
+  );
   const set = threshold && threshold > 1.5 && threshold < 7 ? levelOf(threshold * 3600, 3600) : 0; // threshold pace: what you can hold for an hour
   const level = Math.max(set, ...levels);
   if (!(level > 0)) return null;
   const typical = DISTANCES.map((d) => typicalTime(d.m, level));
 
   const raw = DISTANCES.flatMap((d, i) => {
-    let top: (typeof runs)[number] | null = null, recent: number | null = null;
+    let top: (typeof runs)[number] | null = null,
+      recent: number | null = null;
     for (const r of runs) {
       const s = r.secs[i];
       if (!s || typical[i] / s > JUMP) continue;
@@ -132,33 +191,66 @@ export function runnerProfile(data: any, threshold: number | null | undefined, t
   });
   const known = scores.filter((x): x is number => x != null);
   const middle = known.length ? median(known) : 1;
-  const points: RunPoint[] = raw.map((r) => ({ m: r.d.m, label: r.d.label, secs: r.secs, day: r.day, recent: r.recent, tested: r.tested, rel: r.ratio / middle }));
+  const points: RunPoint[] = raw.map((r) => ({
+    m: r.d.m,
+    label: r.d.label,
+    secs: r.secs,
+    day: r.day,
+    recent: r.recent,
+    tested: r.tested,
+    rel: r.ratio / middle,
+  }));
   const ready = runs.length >= MIN_RUNS && known.length >= MIN_TESTED;
   const abilities: RunAbility[] = RUN_ABILITIES.map((a, i) => {
     const rel = scores[i] == null ? null : scores[i]! / middle;
-    const tone: Tone = rel == null ? "untested" : !ready ? "even" : rel >= 1 + EDGE ? "strong" : rel <= 1 - EDGE ? "weak" : "even";
+    const tone: Tone =
+      rel == null ? "untested" : !ready ? "even" : rel >= 1 + EDGE ? "strong" : rel <= 1 - EDGE ? "weak" : "even";
     return { ...a, point: points.filter((p) => p.tested && a.dist.includes(p.m)).at(-1) || null, rel, tone };
   });
-  return { edge: EDGE, count: runs.length, points, abilities, ready, weak: pick(abilities, "weak"), strong: pick(abilities, "strong"), races: raceTimes(points, set) };
+  return {
+    edge: EDGE,
+    count: runs.length,
+    points,
+    abilities,
+    ready,
+    weak: pick(abilities, "weak"),
+    strong: pick(abilities, "strong"),
+    races: raceTimes(points, set),
+  };
 }
 
 /** 5 km, 10 km and half marathon: your own best where you raced it, else worked out from the tested bests around it. */
 function raceTimes(points: RunPoint[], set: number): RaceTime[] {
-  const known = points.filter((p) => p.tested && p.m >= LEVEL_FROM).map((p) => ({ p, x: Math.log(p.m), level: levelOf(p.m, p.secs) }));
+  const known = points
+    .filter((p) => p.tested && p.m >= LEVEL_FROM)
+    .map((p) => ({ p, x: Math.log(p.m), level: levelOf(p.m, p.secs) }));
   if (!known.length && !set) return [];
   return RACE_DISTANCES.map((m) => {
-    const d = DISTANCES.find((k) => k.m === m)!, best = points.find((p) => p.m === m);
+    const d = DISTANCES.find((k) => k.m === m)!,
+      best = points.find((p) => p.m === m);
     if (!known.length) {
       const secs = typicalTime(m, set);
-      return best && best.secs <= secs ? { m, name: d.name, secs: best.secs, from: { name: d.name, day: best.day, own: true } } : { m, name: d.name, secs, from: null };
+      return best && best.secs <= secs
+        ? { m, name: d.name, secs: best.secs, from: { name: d.name, day: best.day, own: true } }
+        : { m, name: d.name, secs, from: null };
     }
     const x = Math.log(m);
-    const below = known.filter((k) => k.x <= x + 1e-9).at(-1), above = known.find((k) => k.x >= x - 1e-9);
+    const below = known.filter((k) => k.x <= x + 1e-9).at(-1),
+      above = known.find((k) => k.x >= x - 1e-9);
     const near = !below ? above! : !above ? below : x - below.x <= above.x - x ? below : above;
-    const level = below && above && above !== below ? below.level + ((above.level - below.level) * (x - below.x)) / (above.x - below.x) : near.level;
+    const level =
+      below && above && above !== below
+        ? below.level + ((above.level - below.level) * (x - below.x)) / (above.x - below.x)
+        : near.level;
     const secs = near.p.m === m ? near.p.secs : typicalTime(m, level);
     // Never slower than what you've already run.
-    if (best && best.secs <= secs) return { m, name: d.name, secs: best.secs, from: { name: d.name, day: best.day, own: true } };
-    return { m, name: d.name, secs, from: { name: DISTANCES.find((k) => k.m === near.p.m)!.name, day: near.p.day, own: false } };
+    if (best && best.secs <= secs)
+      return { m, name: d.name, secs: best.secs, from: { name: d.name, day: best.day, own: true } };
+    return {
+      m,
+      name: d.name,
+      secs,
+      from: { name: DISTANCES.find((k) => k.m === near.p.m)!.name, day: near.p.day, own: false },
+    };
   });
 }

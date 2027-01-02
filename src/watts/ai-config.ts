@@ -1,6 +1,6 @@
 // Which AIs the coach uses. Edit and deploy to switch. Without a deploy, Worker variables in Cloudflare override
 // the first models: WORKERS_CHAT_MODEL (chat), WORKERS_FIRST_MODEL (background jobs), WORKERS_VISION_MODEL (photos).
-// The privacy policy (src/pages/privacy.ts) says who gets the riders' data: keep it in step.
+// The privacy policy (src/pages/privacy.tsx) says who gets the riders' data: keep it in step.
 //
 // Claude (paid, the rider's own Anthropic key): first in the coach chat and for workout photos when they have a key;
 // for Today's note, the morning review and plan builds Llama 4 Scout goes first and Claude takes over when it
@@ -63,12 +63,15 @@ export const CHAINS: Record<string, any[]> = {
 };
 
 // Who runs each AI in the chains, as riders are asked to agree to it (consent.tsx). When one is added, or gets data for
-// something new, raise CONSENT_V there so everyone is asked again, and update src/pages/privacy.ts.
+// something new, raise CONSENT_V there so everyone is asked again, and update src/pages/privacy.tsx.
 export const AI_COMPANIES: Record<string, { name: string; note?: string }> = {
   "workers-ai": { name: "Cloudflare" },
   claude: { name: "Anthropic", note: "Anthropic gets it only if you add your own key." },
 };
-export const aiCompanies = () => Object.keys(AI_COMPANIES).filter((ai) => Object.values(CHAINS).some((c) => c.some((x) => x.ai === ai))).map((ai) => AI_COMPANIES[ai]);
+export const aiCompanies = () =>
+  Object.keys(AI_COMPANIES)
+    .filter((ai) => Object.values(CHAINS).some((c) => c.some((x) => x.ai === ai)))
+    .map((ai) => AI_COMPANIES[ai]);
 
 // Names the rider sees ("Answered by Gemma 4").
 export const MODEL_NAMES: Record<string, string> = {

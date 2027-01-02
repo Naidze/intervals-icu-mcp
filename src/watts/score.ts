@@ -39,7 +39,8 @@ export function perSecond(watts: any, time: any) {
 // Power of the window [a, a+len): plain mean for short windows, normalised for 2 min and longer.
 function windowPower(cum: any, cum4: any, roll: any, a: number, len: number) {
   if (len < 120) return (cum[a + len] - cum[a]) / len;
-  const from = a + 29, to = a + len; // rolling 30 s values that lie inside the window
+  const from = a + 29,
+    to = a + len; // rolling 30 s values that lie inside the window
   if (to <= from) return (cum[a + len] - cum[a]) / len;
   return Math.pow((cum4[to] - cum4[from]) / (to - from), 0.25);
 }
@@ -58,13 +59,22 @@ function prep(p: any) {
 // The longest effort at or near the target power in [lo, hi): seconds where the 30 s average (centred) is at
 // least thr, with dips of up to 20 s bridged (a gear change, a drink). The effort must start by `latest`; its
 // length is capped at maxLen. Returns { a, len } or null.
-function effortRun(P: any, lo: number, hi: number, latest: number, thr: number, maxLen: number): { a: number; len: number } | null {
+function effortRun(
+  P: any,
+  lo: number,
+  hi: number,
+  latest: number,
+  thr: number,
+  maxLen: number,
+): { a: number; len: number } | null {
   const c = (t: number) => {
-    const a = Math.max(0, t - 15), b = Math.min(P.n, t + 15);
+    const a = Math.max(0, t - 15),
+      b = Math.min(P.n, t + 15);
     return (P.cum[b] - P.cum[a]) / (b - a);
   };
   let best = null as { a: number; len: number } | null;
-  let start = -1, last = -1;
+  let start = -1,
+    last = -1;
   const close = () => {
     if (start < 0 || start > latest) return;
     const len = Math.min(maxLen, last - start + 1);
@@ -100,7 +110,8 @@ function stepScore(r: number, pct: number) {
 // the easy riding around it: a 30 s rep split down the middle shows as half effort, half easy. So for steps under
 // 4 half minutes on such a trace, anything well clear of easy riding (50% FTP) towards the target counts.
 // Without this the 3rd opener of a 10×30s ride was missed and the next harder rep taken for it (2026-12-19).
-const hitPower = (target: number, len: number, ftp: number, res: number) => (res > 1 && len < 4 * res ? 0.5 * ftp + Math.max(0, target - 0.5 * ftp) * 0.45 : 0.97 * target);
+const hitPower = (target: number, len: number, ftp: number, res: number) =>
+  res > 1 && len < 4 * res ? 0.5 * ftp + Math.max(0, target - 0.5 * ftp) * 0.45 : 0.97 * target;
 
 // Follow the plan through the ride. Returns per-step results { label, pct, target, power, score, work }.
 // res: seconds per reading the power was averaged over (1 for a per-second stream; the graph's trace is 30).
@@ -108,7 +119,10 @@ export function matchSteps(steps: Step[], power: any, ftp: number, res = 1) {
   const segs = flatten(steps).filter((s: any) => s.d > 0);
   const P = prep(power);
   const out = [];
-  let planT = 0, drift = 0, cursor = 0, workEnd = 0;
+  let planT = 0,
+    drift = 0,
+    cursor = 0,
+    workEnd = 0;
   for (const seg of segs) {
     const len = Math.round(seg.d);
     const pct = segTarget(seg);
@@ -136,7 +150,14 @@ export function matchSteps(steps: Step[], power: any, ftp: number, res = 1) {
         const near = (v: number[]) => v[1] * (1 - 0.0003 * Math.abs(v[0] - exp)); // otherwise: strong and near the plan's timing
         // On a coarse trace every effort shows as a short run of hits, its edges only just over the bar: take the
         // strongest window of each run, so the step sits on the effort, not half beside it.
-        const peaks = res > 1 || short ? hit.filter((v, i) => (i === 0 || hit[i - 1][0] !== v[0] - stepBy || hit[i - 1][1] < v[1]) && (i === hit.length - 1 || hit[i + 1][0] !== v[0] + stepBy || hit[i + 1][1] <= v[1])) : hit;
+        const peaks =
+          res > 1 || short
+            ? hit.filter(
+                (v, i) =>
+                  (i === 0 || hit[i - 1][0] !== v[0] - stepBy || hit[i - 1][1] < v[1]) &&
+                  (i === hit.length - 1 || hit[i + 1][0] !== v[0] + stepBy || hit[i + 1][1] <= v[1]),
+              )
+            : hit;
         start = peaks.length
           ? peaks.reduce((m, v) => (Math.abs(v[0] - exp) < Math.abs(m[0] - exp) ? v : m))[0]
           : vals.reduce((m, v) => (near(v) > near(m) ? v : m))[0];
@@ -150,7 +171,8 @@ export function matchSteps(steps: Step[], power: any, ftp: number, res = 1) {
     let done = 0;
     if (work && pct < 150 && len >= 180 && score < 0.95 && target) {
       // Cut short? Find the effort itself near where the plan put it and judge the part that was ridden.
-      const lo = Math.max(workEnd, start - 300), latest = start + 300;
+      const lo = Math.max(workEnd, start - 300),
+        latest = start + 300;
       const run = effortRun(P, lo, Math.min(P.n, latest + len), latest, 0.88 * target, len);
       if (run && run.len >= Math.max(60, len * 0.25) && run.len < len) {
         const pw = windowPower(P.cum, P.cum4, P.roll, run.a, run.len);
@@ -166,7 +188,17 @@ export function matchSteps(steps: Step[], power: any, ftp: number, res = 1) {
       }
     }
     if (work) workEnd = cursor;
-    out.push({ label: seg.label || "", pct, d: len, target: Math.round(target), power: Math.round(got), score, work, start, ...(done ? { done } : {}) });
+    out.push({
+      label: seg.label || "",
+      pct,
+      d: len,
+      target: Math.round(target),
+      power: Math.round(got),
+      score,
+      work,
+      start,
+      ...(done ? { done } : {}),
+    });
   }
   return out;
 }
@@ -201,7 +233,8 @@ export function alignRide(steps: Step[], power: number[], ftp: number, res = 1):
   const out: Piece[] = [];
   const easy = (s: any) => segTarget(s) < 80;
   const put = (i: number, a: number, b: number) => {
-    const d = segs[i].d, rode = b - a;
+    const d = segs[i].d,
+      rode = b - a;
     if (rode > 0) out.push({ seg: i, f0: 0, f1: Math.min(1, rode / d), a, b });
     if (rode < d) out.push({ seg: i, f0: rode / d, f1: 1, skip: d - rode });
   };
@@ -210,7 +243,8 @@ export function alignRide(steps: Step[], power: number[], ftp: number, res = 1):
     const idx = [];
     for (let i = lo; i < hi; i++) idx.push(i);
     const ridable = idx.filter((i) => easy(segs[i]));
-    let tailCd = -1, cdLen = 0;
+    let tailCd = -1,
+      cdLen = 0;
     const lastI = idx[idx.length - 1];
     if (last && lastI != null && easy(segs[lastI]) && segs[lastI].p == null && segs[lastI].from > segs[lastI].to) {
       tailCd = lastI;
@@ -233,7 +267,8 @@ export function alignRide(steps: Step[], power: number[], ftp: number, res = 1):
     if (t < stop && !pool.length) out.push({ seg: -1, f0: 0, f1: 1, a: t, b: stop });
     if (tailCd >= 0) put(tailCd, stop, g1);
   };
-  let prev = -1, g = 0;
+  let prev = -1,
+    g = 0;
   segs.forEach((_: any, i: number) => {
     const an = at[i];
     if (!an) return;
@@ -265,56 +300,89 @@ const loadScore = (actual: any, planned: number) => {
 //    (10% outdoors, for hills and starts), nothing left at 40 points more.
 //  - Too easy: time below the planned zone beyond what the plan has (warm-up, cool-down). Free up to 10 points
 //    (35 outdoors: every second of coasting and soft pedalling counts as Z1 there), nothing left at 50 more.
-export function zoneExec(steps: Step[], z: number[] | null | undefined, indoor = false): { exec: number; worst?: string } | null {
+export function zoneExec(
+  steps: Step[],
+  z: number[] | null | undefined,
+  indoor = false,
+): { exec: number; worst?: string } | null {
   if (!Array.isArray(z) || z.length < 6 || z.length > zonesFor("ride").length) return null;
   const segs = flatten(steps).filter((s: any) => s.d > 0);
   if (!segs.length || segs.some((s: any) => segTarget(s) >= 80)) return null;
   const sum = (l: number[]) => l.reduce((t, v) => t + v, 0);
-  const plan = metrics(steps).zoneSecs, planned = sum(plan), total = sum(z);
+  const plan = metrics(steps).zoneSecs,
+    planned = sum(plan),
+    total = sum(z);
   if (!total) return null;
   // The planned zone: the one with the most time. (Not the highest: low-cadence blocks at 76% sit on the edge of
   // Z3, and a trainer holding 75% there is no mistake.) Steady Z3 rides keep going by their steps.
   const top = plan.indexOf(Math.max(...plan));
   if (top > 1) return null;
-  const above = sum(z.slice(top + 1)), below = sum(z.slice(0, top));
+  const above = sum(z.slice(top + 1)),
+    below = sum(z.slice(0, top));
   const over = (l: number[], all: number) => (sum(l.slice(top + 1)) - l[top + 1] / 2) / all;
   const hard = clamp((over(z, total) - over(plan, planned) - (indoor ? 0.05 : 0.1)) / 0.4);
   const easy = clamp((below / total - sum(plan.slice(0, top)) / planned - (indoor ? 0.1 : 0.35)) / 0.5);
   const exec = clamp(1 - hard - easy);
   if (exec >= 0.9) return { exec };
   const min = (sec: number) => Math.round(sec / 60);
-  return { exec, worst: hard >= easy ? `${min(above)} of ${min(total)} min above Z${top + 1}` : `${min(below)} of ${min(total)} min below Z${top + 1}` };
+  return {
+    exec,
+    worst:
+      hard >= easy
+        ? `${min(above)} of ${min(total)} min above Z${top + 1}`
+        : `${min(below)} of ${min(total)} min below Z${top + 1}`,
+  };
 }
 
 // How much of a ride without power was in its heart rate zones, 0 to 1: each step of 3 minutes or longer against its
 // zone (3 bpm either side is fine), leaving out the first 2 minutes of a hard step, while the heart catches up.
 // hr: bpm per second. tops: the top bpm of the rider's zones.
-export function hrExec(steps: Step[], hr: number[] | null, tops: number[] | null | undefined): { exec: number; worst?: string } | null {
+export function hrExec(
+  steps: Step[],
+  hr: number[] | null,
+  tops: number[] | null | undefined,
+): { exec: number; worst?: string } | null {
   if (!hr?.length || !tops || tops.length < 3) return null;
   steps = joinSteps(steps, unitsFor("ride", { rideBy: "hr", rideHr: { max: tops } })); // as the rider saw them
   // Between hard steps heart rate comes down slowly, so the easy parts of an interval ride aren't judged.
   const hard = flatten(steps).some((x: any) => x.p > 75 && x.d >= 180);
-  let t = 0, tw = 0, ts = 0, low: any = null;
-  const seen = new Map<string, number>(), all: string[] = [];
+  let t = 0,
+    tw = 0,
+    ts = 0,
+    low: any = null;
+  const seen = new Map<string, number>(),
+    all: string[] = [];
   for (const s of flatten(steps).filter((x: any) => x.d > 0)) {
     const from = t;
     t += s.d;
     if (s.p == null || s.d < 180 || (hard && s.p <= 75)) continue;
-    const z = hrZoneNo(zoneIn(s.p), tops.length), work = s.p > 75;
+    const z = hrZoneNo(zoneIn(s.p), tops.length),
+      work = s.p > 75;
     const part = hr.slice(from + (work ? 120 : 0), t).filter((v) => v > 0);
     // The top zone has no top to go over.
-    const lo = !work || z === 1 ? 0 : tops[z - 2] - 2, hi = z >= Math.min(5, tops.length) ? Infinity : tops[z - 1] + 3;
+    const lo = !work || z === 1 ? 0 : tops[z - 2] - 2,
+      hi = z >= Math.min(5, tops.length) ? Infinity : tops[z - 1] + 3;
     const share = part.length ? part.filter((v) => v >= lo && v <= hi).length / (s.d - (work ? 120 : 0)) : 0;
-    const wt = s.d * (work ? 3 : 1), sc = clamp(share / 0.85);
+    const wt = s.d * (work ? 3 : 1),
+      sc = clamp(share / 0.85);
     tw += wt;
     ts += wt * sc;
-    const key = s.label || `Z${z}`, n = (seen.get(key) || 0) + 1;
+    const key = s.label || `Z${z}`,
+      n = (seen.get(key) || 0) + 1;
     seen.set(key, n);
     all.push(key);
-    if (sc < 0.9 && (!low || sc < low.sc)) low = { sc, key, n, z, min: Math.round((share * part.length) / 60), of: Math.round(part.length / 60) };
+    if (sc < 0.9 && (!low || sc < low.sc))
+      low = { sc, key, n, z, min: Math.round((share * part.length) / 60), of: Math.round(part.length / 60) };
   }
   if (!tw) return null;
-  return { exec: ts / tw, ...(low ? { worst: `${low.key}${seen.get(low.key)! > 1 ? ` ${low.n} of ${seen.get(low.key)}` : ""}: ${low.min} of ${low.of} min in Z${low.z}` } : {}) };
+  return {
+    exec: ts / tw,
+    ...(low
+      ? {
+          worst: `${low.key}${seen.get(low.key)! > 1 ? ` ${low.n} of ${seen.get(low.key)}` : ""}: ${low.min} of ${low.of} min in Z${low.z}`,
+        }
+      : {}),
+  };
 }
 
 // Score a ride. w: the planned workout (steps, duration, tss). ride: { time, load, watts?, ftp, zones?, indoor? }.
@@ -326,9 +394,11 @@ export function scoreRide(w: Workout, ride: any) {
   const byHr = ride.hrTops ? hrExec(w.steps, ride.hr, ride.hrTops) : null;
   const zoned = byHr || zoneExec(w.steps, ride.zones, ride.indoor);
   const steps = !zoned && ride.watts && ftp ? matchSteps(w.steps, ride.watts, ftp) : [];
-  let exec = zoned?.exec ?? null, worst = zoned?.worst ?? null;
+  let exec = zoned?.exec ?? null,
+    worst = zoned?.worst ?? null;
   if (steps.length) {
-    let tw = 0, ts = 0;
+    let tw = 0,
+      ts = 0;
     for (const s of steps) {
       const wt = s.d * (s.work ? 3 : 1);
       tw += wt;
@@ -350,9 +420,16 @@ export function scoreRide(w: Workout, ride: any) {
   }
   const total = exec == null ? 0.5 * dur + 0.5 * load : 0.7 * exec + 0.15 * dur + 0.15 * load;
   const r = (x: any) => (x == null ? null : Math.round(x * 100) / 100);
-  return { score: Math.round(total * 100) / 10, exec: r(exec), dur: r(dur), load: r(load), power: exec != null, ...(zoned ? { by: byHr ? "hr" : "zones" } : {}), ...(worst ? { worst } : {}) };
+  return {
+    score: Math.round(total * 100) / 10,
+    exec: r(exec),
+    dur: r(dur),
+    load: r(load),
+    power: exec != null,
+    ...(zoned ? { by: byHr ? "hr" : "zones" } : {}),
+    ...(worst ? { worst } : {}),
+  };
 }
 
 export const scoreClass = (v: number) => (v >= 8 ? "sc-hi" : v >= 6 ? "sc-mid" : "sc-lo");
 export const scoreText = (v: number | null | undefined): string => (v == null ? "" : v.toFixed(1));
-

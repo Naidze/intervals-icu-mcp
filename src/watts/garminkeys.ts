@@ -11,11 +11,14 @@ import type { Env } from "../types.js";
 const OFF_KEY = "watts:garmin-off"; // shared: { at }
 
 /** When the owner switched the connector's Garmin keys off, or null while they're on. */
-export const garminOffSince = (env: Env): Promise<string | null> => env.USERS.get<any>(OFF_KEY, "json").then((x) => x?.at || null);
-export const setGarminOff = (env: Env, off: boolean) => (off ? env.USERS.put(OFF_KEY, JSON.stringify({ at: new Date().toISOString() })) : env.USERS.delete(OFF_KEY));
+export const garminOffSince = (env: Env): Promise<string | null> =>
+  env.USERS.get<any>(OFF_KEY, "json").then((x) => x?.at || null);
+export const setGarminOff = (env: Env, off: boolean) =>
+  off ? env.USERS.put(OFF_KEY, JSON.stringify({ at: new Date().toISOString() })) : env.USERS.delete(OFF_KEY);
 
 /** Whether this athlete's Garmin key must not be used. Never true for the owner. */
-export const garminOffFor = async (env: Env, athleteId: string) => !!(await garminOffSince(env)) && !(await isOwner({ athleteId }, env));
+export const garminOffFor = async (env: Env, athleteId: string) =>
+  !!(await garminOffSince(env)) && !(await isOwner({ athleteId }, env));
 
 /** The 24-hour token that was made with a key. */
 export const forgetGarminToken = (env: Env, athleteId: string) => env.USERS.delete("watts_garmin_token:" + athleteId);
@@ -28,7 +31,9 @@ export async function dropGarminKey(env: Env, athleteId: string, rec: any) {
   try {
     const garminKey = String(await openSecret(env, rec.garminKey));
     await env.MCP?.keepGarminKey(athleteId, { garminKey, garminSavedAt: rec.garminSavedAt });
-    await updateAccount(env, athleteId, (old) => (old.garminKey ? { ...withoutKey(old), hadGarminKey: true } : undefined));
+    await updateAccount(env, athleteId, (old) =>
+      old.garminKey ? { ...withoutKey(old), hadGarminKey: true } : undefined,
+    );
     await forgetGarminToken(env, athleteId);
   } catch (e: any) {
     // Not deleted before the connector has it: tried again the next time this record is read.

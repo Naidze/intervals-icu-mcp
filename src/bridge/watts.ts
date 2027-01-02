@@ -20,5 +20,12 @@ export const wattsLink = (env: Env, exec: any = null): WattsLink => ({
   garminOff: (athleteId) => garminOffFor(env, athleteId),
   finishSignIn: (done) => finishWattsSignIn(env, done, exec),
   report: (what, message) => report(env, what, new Error(message)),
-  open: (sealed) => Promise.all(sealed.map((v) => openSecret(env, v).then((x) => x as string).catch(() => null))),
+  open: (sealed) =>
+    Promise.all(
+      sealed.map((v) =>
+        openSecret(env, v)
+          .then((x) => x as string)
+          .catch(() => null),
+      ),
+    ),
 });

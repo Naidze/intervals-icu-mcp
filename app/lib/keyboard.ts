@@ -9,9 +9,10 @@ export function useKeyboard(view: RefObject<ViewInstance | null>) {
     const subs = [
       Keyboard.addListener(ios ? "keyboardWillChangeFrame" : "keyboardDidShow", (e) =>
         view.current?.measureInWindow((_x, y, _w, h) => {
-          if (ios && e.duration) LayoutAnimation.configureNext({ duration: e.duration, update: { duration: e.duration, type: "keyboard" } });
+          if (ios && e.duration)
+            LayoutAnimation.configureNext({ duration: e.duration, update: { duration: e.duration, type: "keyboard" } });
           setOver(Math.max(0, y + h - e.endCoordinates.screenY));
-        })
+        }),
       ),
       ...(ios ? [] : [Keyboard.addListener("keyboardDidHide", () => setOver(0))]),
     ];

@@ -18,8 +18,13 @@ export const MCP_URL = "https://" + WATTS_HOST + MCP_BASE;
 // instead, as Google's favicon service has it: public/favicon.ico.
 export const LOGO_URL = "https://" + WATTS_HOST + "/icon-192.png";
 export const SERVER_INFO = {
-  name: "intervals-icu", title: APP_NAME, version: "2.3.0",
-  icons: [{ src: LOGO_URL, mimeType: "image/png", sizes: ["192x192"] }, { src: "https://" + WATTS_HOST + "/icon-512.png", mimeType: "image/png", sizes: ["512x512"] }],
+  name: "intervals-icu",
+  title: APP_NAME,
+  version: "2.3.0",
+  icons: [
+    { src: LOGO_URL, mimeType: "image/png", sizes: ["192x192"] },
+    { src: "https://" + WATTS_HOST + "/icon-512.png", mimeType: "image/png", sizes: ["512x512"] },
+  ],
 };
 // The domain both lived on before: Watts Next at /watts-next, the connector at BASE_PATH, which
 // keeps working for everyone who connected there.

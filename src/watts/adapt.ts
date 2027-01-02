@@ -33,13 +33,16 @@ export { readiness } from "./readiness-model.js";
 // illness or too much load. days: as for readiness. The norm is the average of the days before those three.
 const STRAIN_DAYS = 3;
 export function strainOf(days: any[]): { rhr?: number; hrv?: number } | undefined {
-  const last = days.slice(-STRAIN_DAYS), prior = days.slice(0, -STRAIN_DAYS);
+  const last = days.slice(-STRAIN_DAYS),
+    prior = days.slice(0, -STRAIN_DAYS);
   if (last.length < STRAIN_DAYS || addDays(last[0].id, STRAIN_DAYS - 1) !== last[STRAIN_DAYS - 1].id) return undefined;
   const off = (field: string) => {
-    const base = prior.map((d) => num(d[field])).filter((v) => v), now = last.map((d) => num(d[field])).filter((v) => v);
+    const base = prior.map((d) => num(d[field])).filter((v) => v),
+      now = last.map((d) => num(d[field])).filter((v) => v);
     return base.length >= 10 && now.length === STRAIN_DAYS ? { base: avg(base)!, now: now as number[] } : null;
   };
-  const r = off("restingHR"), h = off("hrv");
+  const r = off("restingHR"),
+    h = off("hrv");
   const rhr = r && r.now.every((v) => v >= r.base + 4) ? Math.round(avg(r.now)! - r.base) : 0;
   const hrv = h && h.now.every((v) => v <= h.base * 0.88) ? Math.round((1 - avg(h.now)! / h.base) * 100) : 0;
   return rhr || hrv ? { ...(rhr ? { rhr } : {}), ...(hrv ? { hrv } : {}) } : undefined;
@@ -51,7 +54,9 @@ export const isCommute = (a: any) => !!a?.commute || /commut|to work|from work|�
 
 // The ride that best matches a planned workout: not a commute, closest in time and load.
 export function matchRide(w: any, rides: any) {
-  const fit = (a: any) => Math.abs((num(a.moving_time) || 0) - w.duration) / (w.duration || 1) + (w.tss ? Math.abs((num(a.icu_training_load) || 0) - w.tss) / w.tss : 0);
+  const fit = (a: any) =>
+    Math.abs((num(a.moving_time) || 0) - w.duration) / (w.duration || 1) +
+    (w.tss ? Math.abs((num(a.icu_training_load) || 0) - w.tss) / w.tss : 0);
   return rides.filter((a: any) => !isCommute(a)).reduce((m: any, a: any) => (!m || fit(a) < fit(m) ? a : m), null);
 }
 
@@ -77,7 +82,9 @@ export function markCompletion(plan: Plan, activities: any, today: Day) {
     if (s.date > today || (s.status !== "planned" && s.status !== "missed" && !recheck)) continue;
     const w = workoutById(s.workoutId);
     const off = new Set(plan.unmatched?.[s.date] || []);
-    const acts = ((sportOf(w) === "run" ? runsByDay : byDay)[s.date] || []).filter((a: any) => !(a.id && off.has(a.id)));
+    const acts = ((sportOf(w) === "run" ? runsByDay : byDay)[s.date] || []).filter(
+      (a: any) => !(a.id && off.has(a.id)),
+    );
     // Today: done as soon as the ride is in (the webhook makes that minutes after uploading), never missed yet.
     if (s.date === today && !acts.length && !recheck) continue;
     const pick = plan.picked?.[s.date];
@@ -88,15 +95,31 @@ export function markCompletion(plan: Plan, activities: any, today: Day) {
     // A short ride (a commute, a spin to the shops) never stands in for the workout: it needs half its time too.
     // The rider can still take a ride off the workout (unmatchRide).
     // A test you ride until you can't go on ends early: ten minutes are enough.
-    const fits = !!pm || (m && s.start && time >= 600) || (m && time >= w.duration * MIN_TIME && (load >= w.tss * 0.5 || (!load && time >= 1800)));
+    const fits =
+      !!pm ||
+      (m && s.start && time >= 600) ||
+      (m && time >= w.duration * MIN_TIME && (load >= w.tss * 0.5 || (!load && time >= 1800)));
     if (fits) {
       // The same ride as before, unless it was read before Intervals.icu had worked out its load.
       if (recheck && s.actual!.ids?.[0] === m.id && m.id && (s.actual!.load || !load)) continue;
       const others = acts.filter((a) => a !== m);
       s.status = "done";
       s.actual = {
-        load: Math.round(load), time, rpe: num(m.icu_rpe) ?? s.actual?.rpe ?? null, ids: [m.id].filter(Boolean), ...(acts.some((a: any) => a.sent) ? { sent: true, ...(m.sent && m.device ? { device: m.device } : {}) } : {}), // garminplan.ts
-        ...(others.length ? { also: { n: others.length, commutes: others.filter(isCommute).length, time: others.reduce((t, a) => t + (num(a.moving_time) || 0), 0), load: Math.round(others.reduce((t, a) => t + (num(a.icu_training_load) || 0), 0)) } } : {}),
+        load: Math.round(load),
+        time,
+        rpe: num(m.icu_rpe) ?? s.actual?.rpe ?? null,
+        ids: [m.id].filter(Boolean),
+        ...(acts.some((a: any) => a.sent) ? { sent: true, ...(m.sent && m.device ? { device: m.device } : {}) } : {}), // garminplan.ts
+        ...(others.length
+          ? {
+              also: {
+                n: others.length,
+                commutes: others.filter(isCommute).length,
+                time: others.reduce((t, a) => t + (num(a.moving_time) || 0), 0),
+                load: Math.round(others.reduce((t, a) => t + (num(a.icu_training_load) || 0), 0)),
+              },
+            }
+          : {}),
       };
     } else if (recheck) {
       // Its ride doesn't count any more (a short ride matched before this rule, or the ride was deleted): today's
@@ -105,7 +128,11 @@ export function markCompletion(plan: Plan, activities: any, today: Day) {
       delete s.actual;
       delete s.rpe;
       s.status = s.date < today ? "missed" : "planned";
-      changes.push({ date: s.date, kind: s.status, text: `${w.name} on ${s.date} isn't done: ${was && off.has(was) ? `you took that ${sportOf(w)} off it` : was ? `that ${sportOf(w)} doesn't count as it any more` : `its ${sportOf(w)} is gone`}.` });
+      changes.push({
+        date: s.date,
+        kind: s.status,
+        text: `${w.name} on ${s.date} isn't done: ${was && off.has(was) ? `you took that ${sportOf(w)} off it` : was ? `that ${sportOf(w)} doesn't count as it any more` : `its ${sportOf(w)} is gone`}.`,
+      });
     } else if (s.status === "planned" && s.date < today) {
       s.status = "missed";
       changes.push({ date: s.date, kind: "missed", text: `Missed ${w.name} on ${s.date}.` });
@@ -115,12 +142,19 @@ export function markCompletion(plan: Plan, activities: any, today: Day) {
   for (const [d, acts] of Object.entries(byDay)) {
     if (d >= today || d < addDays(today, -2)) continue;
     const load = acts.filter((a) => !isCommute(a)).reduce((t, a) => t + (num(a.icu_training_load) || 0), 0); // commutes aside
-    const planned = allSessions(plan).filter((s) => s.date === d && sportOf(workoutById(s.workoutId)) === "ride").reduce((t, s) => t + (workoutById(s.workoutId)?.tss || 0), 0);
+    const planned = allSessions(plan)
+      .filter((s) => s.date === d && sportOf(workoutById(s.workoutId)) === "ride")
+      .reduce((t, s) => t + (workoutById(s.workoutId)?.tss || 0), 0);
     if (load >= 60 && load > planned * 1.4 + 20) {
       const next = allSessions(plan).find((s) => s.date > d && s.date >= today && s.status === "planned");
       if (next && next.date <= addDays(d, 2) && isHard(next) && !next.adapted) {
         const easy = ease(next, "rest");
-        if (easy) changes.push({ date: next.date, kind: "eased", text: `Made ${next.date} easy after a big unplanned ride (load ${Math.round(load)}): ${easy}.` });
+        if (easy)
+          changes.push({
+            date: next.date,
+            kind: "eased",
+            text: `Made ${next.date} easy after a big unplanned ride (load ${Math.round(load)}): ${easy}.`,
+          });
       }
     }
   }
@@ -149,7 +183,9 @@ export function unmatchRide(plan: Plan, date: Day, today: Day) {
 // workout, whatever its length; the next ride check (at once) marks it done. If another ride already did the
 // workout, that one becomes an extra ride (it can be swapped back the same way).
 export function rematchRide(plan: Plan, date: Day, id: string, today: Day) {
-  const list0 = allSessions(plan).filter((x) => x.date === date && x.status !== "skipped" && sportOf(workoutById(x.workoutId)) !== "run");
+  const list0 = allSessions(plan).filter(
+    (x) => x.date === date && x.status !== "skipped" && sportOf(workoutById(x.workoutId)) !== "run",
+  );
   const s = list0.find((x) => x.status === "done") || list0[0];
   if (!id || !s) return { error: "There's no ride planned on that day." };
   if (date < addDays(today, -7)) return { error: "That day is too long ago to change." };
@@ -169,7 +205,9 @@ export function rematchRide(plan: Plan, date: Day, id: string, today: Day) {
   }
   (plan.picked ||= {})[date] = id;
   delete plan.ridesCheckedAt;
-  return { text: `That ride now counts as ${workoutById(s.workoutId)?.name || "the workout"}${swapped ? "; the other ride is an extra ride" : ""}.` };
+  return {
+    text: `That ride now counts as ${workoutById(s.workoutId)?.name || "the workout"}${swapped ? "; the other ride is an extra ride" : ""}.`,
+  };
 }
 // Old entries go after 60 days.
 export function pruneUnmatched(plan: Plan, today: Day) {
@@ -199,7 +237,18 @@ const prunePicked = (plan: Plan, today: Day) => {
 // What counts as a strength session: any gym-type activity (WeightTraining, Workout, Crossfit, HIIT, indoor
 // cardio machines, Pilates...) on any day, or anything named like one ("Strength", "Gym", "Weights"...).
 // Rides, runs, swims, walks and hikes never count. (Garmin's strength app often uploads as plain Workout.)
-const GYM_TYPES = new Set(["WeightTraining", "Workout", "Crossfit", "HighIntensityIntervalTraining", "Elliptical", "StairStepper", "Pilates", "Training", "Strength", "Cardio"]);
+const GYM_TYPES = new Set([
+  "WeightTraining",
+  "Workout",
+  "Crossfit",
+  "HighIntensityIntervalTraining",
+  "Elliptical",
+  "StairStepper",
+  "Pilates",
+  "Training",
+  "Strength",
+  "Cardio",
+]);
 const LIFT_NAME = /strength|gym|weight|lift|cardio|jėg|sporto sal/i;
 export function isLift(plan: Plan, a: any) {
   if (!a || /Ride|Run|Swim|Walk|Hike/.test(a.type || "")) return false;
@@ -209,39 +258,67 @@ export function isLift(plan: Plan, a: any) {
 export const isOtherSession = (plan: Plan, a: any) => !!a && !/Ride|Run|Walk/.test(a.type || "") && !isLift(plan, a);
 
 // A day's sessions: kept ones, or (older plans) the main one alone.
-export const sessionsOn = (plan: Plan, date: Day) => plan.extras?.[date] || (plan.lifts?.[date] ? [{ kind: "gym", ...plan.lifts[date] }] : []);
+export const sessionsOn = (plan: Plan, date: Day) =>
+  plan.extras?.[date] || (plan.lifts?.[date] ? [{ kind: "gym", ...plan.lifts[date] }] : []);
 // Runs and rides on a session card: never the main (strength) session.
 const isCardio = (x: any) => x?.kind === "run" || x?.kind === "ride";
 const pickMain = (plan: Plan, list: any, date: Day) => {
   const pick = plan.liftMain?.[date];
-  return (pick && list.find((x: any) => x.id === pick && !isCardio(x))) || list.find((x: any) => x.kind === "gym") || null;
+  return (
+    (pick && list.find((x: any) => x.id === pick && !isCardio(x))) || list.find((x: any) => x.kind === "gym") || null
+  );
 };
 const mainFields = ({ traced, tries, zones, ...rest }: any) => rest;
 // Activities of one day as kept sessions (oldest first).
 function daySessions(plan: Plan, activities: any, date: Day) {
-  const planned = plannedRunIds(plan), matched = plannedRideIds(plan);
+  const planned = plannedRunIds(plan),
+    matched = plannedRideIds(plan);
   const ranFree = (a: any) => isRun(a) && !(a.id && planned.has(a.id));
   const rodeFree = (a: any) => isRide(a) && !(a.id && matched.has(a.id));
   return (activities || [])
-    .filter((a: any) => String(a.start_date_local || "").startsWith(date) && (isLift(plan, a) || isOtherSession(plan, a) || ranFree(a) || rodeFree(a)))
+    .filter(
+      (a: any) =>
+        String(a.start_date_local || "").startsWith(date) &&
+        (isLift(plan, a) || isOtherSession(plan, a) || ranFree(a) || rodeFree(a)),
+    )
     .sort((a: any, b: any) => String(a.start_date_local).localeCompare(String(b.start_date_local)))
     .map((a: any) => ({
-      id: a.id || null, name: a.name || null, type: a.type || null, kind: isRun(a) ? "run" : isRide(a) ? "ride" : isLift(plan, a) ? "gym" : "other", start: a.start_date_local || null,
-      ...(isRun(a) ? { dist: num(a.distance) ? Math.round(a.distance) : null, indoor: a.type === "VirtualRun" || !!a.trainer } : {}),
-      ...(isRide(a) ? { dist: num(a.distance) ? Math.round(a.distance) : null, indoor: a.type === "VirtualRide" || !!a.trainer, ...(isCommute(a) ? { commute: true } : {}) } : {}),
-      time: num(a.moving_time) || num(a.elapsed_time) || 0, load: Math.round(num(a.icu_training_load) || 0),
-      hr: num(a.average_heartrate) ? Math.round(a.average_heartrate) : null, maxHr: num(a.max_heartrate) ? Math.round(a.max_heartrate) : null,
+      id: a.id || null,
+      name: a.name || null,
+      type: a.type || null,
+      kind: isRun(a) ? "run" : isRide(a) ? "ride" : isLift(plan, a) ? "gym" : "other",
+      start: a.start_date_local || null,
+      ...(isRun(a)
+        ? { dist: num(a.distance) ? Math.round(a.distance) : null, indoor: a.type === "VirtualRun" || !!a.trainer }
+        : {}),
+      ...(isRide(a)
+        ? {
+            dist: num(a.distance) ? Math.round(a.distance) : null,
+            indoor: a.type === "VirtualRide" || !!a.trainer,
+            ...(isCommute(a) ? { commute: true } : {}),
+          }
+        : {}),
+      time: num(a.moving_time) || num(a.elapsed_time) || 0,
+      load: Math.round(num(a.icu_training_load) || 0),
+      hr: num(a.average_heartrate) ? Math.round(a.average_heartrate) : null,
+      maxHr: num(a.max_heartrate) ? Math.round(a.max_heartrate) : null,
       ...(zonesOf(a) ? { zones: zonesOf(a) } : {}),
       ...(a.sent ? { sent: true, ...(a.device ? { device: a.device } : {}) } : {}), // garminplan.ts
     }));
 }
 // Whether the day had a main (strength) session, straight from the activities (readiness reads this before
 // applyLifts runs).
-export const liftedOn = (plan: Plan, activities: any, date: Day) => !!pickMain(plan, daySessions(plan, activities, date), date);
+export const liftedOn = (plan: Plan, activities: any, date: Day) =>
+  !!pickMain(plan, daySessions(plan, activities, date), date);
 
 export function applyLifts(plan: Plan, activities: any, today: Day) {
-  const days = new Set<string>((activities || []).map((a: any) => String(a.start_date_local || "").slice(0, 10)).filter((d: Day) => d && d <= today && d >= addDays(today, -7)));
-  const extras: Record<string, any[]> = {}, lifts: Record<string, any> = {};
+  const days = new Set<string>(
+    (activities || [])
+      .map((a: any) => String(a.start_date_local || "").slice(0, 10))
+      .filter((d: Day) => d && d <= today && d >= addDays(today, -7)),
+  );
+  const extras: Record<string, any[]> = {},
+    lifts: Record<string, any> = {};
   for (const d of days) {
     const old = sessionsOn(plan, d);
     const list = daySessions(plan, activities, d).map((x: any) => {
@@ -253,11 +330,15 @@ export function applyLifts(plan: Plan, activities: any, today: Day) {
     const main = pickMain(plan, list, d);
     if (main) lifts[d] = mainFields(main);
   }
-  const keep = (obj: any) => Object.entries(obj || {}).filter(([d]) => d >= addDays(today, -60) && !(d >= addDays(today, -7)));
-  const sorted = (entries: any) => Object.fromEntries(entries.sort(([a]: string[], [b]: string[]) => a.localeCompare(b)));
+  const keep = (obj: any) =>
+    Object.entries(obj || {}).filter(([d]) => d >= addDays(today, -60) && !(d >= addDays(today, -7)));
+  const sorted = (entries: any) =>
+    Object.fromEntries(entries.sort(([a]: string[], [b]: string[]) => a.localeCompare(b)));
   plan.lifts = sorted([...keep(plan.lifts), ...Object.entries(lifts)]);
   plan.extras = sorted([...keep(plan.extras), ...Object.entries(extras)]);
-  const picks = keep(plan.liftMain).concat(Object.entries(plan.liftMain || {}).filter(([d]) => d >= addDays(today, -7)));
+  const picks = keep(plan.liftMain).concat(
+    Object.entries(plan.liftMain || {}).filter(([d]) => d >= addDays(today, -7)),
+  );
   if (picks.length) plan.liftMain = sorted(picks);
   else delete plan.liftMain;
 }
@@ -274,7 +355,9 @@ export function chooseMain(plan: Plan, date: Day, id: string) {
   if (main) plan.lifts[date] = mainFields(main);
   else delete plan.lifts[date];
   const label = (x: any) => x.name || (x.kind === "gym" ? "Strength training" : "That session");
-  return { text: main ? `${label(main)} is now the main session for ${date}.` : `No strength session counts for ${date} now.` };
+  return {
+    text: main ? `${label(main)} is now the main session for ${date}.` : `No strength session counts for ${date} now.`,
+  };
 }
 
 // Runs (Run, TrailRun, VirtualRun) that weren't planned still tire the legs. Each one in the last 14 days is kept
@@ -283,9 +366,19 @@ export function chooseMain(plan: Plan, date: Day, id: string) {
 // plan, see markCompletion) is that session, so it isn't counted again here. Returns changes.
 export const isRun = (a: any) => /Run/.test(a?.type || "");
 // Activity ids of runs that were planned sessions (shown on their session's card, not as a run of their own).
-const plannedRunIds = (plan: Plan) => new Set(allSessions(plan).filter((s) => s.status === "done" && sportOf(workoutById(s.workoutId)) === "run").flatMap((s) => s.actual?.ids || []));
+const plannedRunIds = (plan: Plan) =>
+  new Set(
+    allSessions(plan)
+      .filter((s) => s.status === "done" && sportOf(workoutById(s.workoutId)) === "run")
+      .flatMap((s) => s.actual?.ids || []),
+  );
 // Activity ids of rides matched to a planned session (shown on its card); the day's other rides get their own.
-const plannedRideIds = (plan: Plan) => new Set(allSessions(plan).filter((s) => s.status === "done" && sportOf(workoutById(s.workoutId)) !== "run").flatMap((s) => s.actual?.ids || []));
+const plannedRideIds = (plan: Plan) =>
+  new Set(
+    allSessions(plan)
+      .filter((s) => s.status === "done" && sportOf(workoutById(s.workoutId)) !== "run")
+      .flatMap((s) => s.actual?.ids || []),
+  );
 const isRide = activityIs("ride");
 export function applyRuns(plan: Plan, activities: any, today: Day) {
   const byDay: Record<string, { time: number; load: number; sent?: true }> = {};
@@ -310,7 +403,11 @@ export function applyRuns(plan: Plan, activities: any, today: Day) {
     const easy = ease(next, r.load >= 90 ? "rest" : "ease");
     if (!easy) continue;
     next.adapted = "run"; // not undone by a good readiness score: the run is still in the legs
-    changes.push({ date: next.date, kind: "eased", text: `Eased ${next.date} after your run (${Math.round(r.time / 60)} min, load ${r.load}): ${easy}.` });
+    changes.push({
+      date: next.date,
+      kind: "eased",
+      text: `Eased ${next.date} after your run (${Math.round(r.time / 60)} min, load ${r.load}): ${easy}.`,
+    });
   }
   return changes;
 }
@@ -324,7 +421,10 @@ export function ease(s: Session, band: string) {
   const sport = sportOf(w);
   if (band === "ease" && isHard(s)) alt = pickWorkout(w.cat, mins, Math.max(1, w.level - 4), [w.id], [], [], sport);
   if (!alt || alt.level >= w.level) {
-    alt = band === "rest" ? pickWorkout("recovery", Math.min(mins, 45), 10, [], [], [], sport) : pickWorkout(sport === "run" ? "easy" : "endurance", Math.min(mins, 75), 1, [], [], [], sport);
+    alt =
+      band === "rest"
+        ? pickWorkout("recovery", Math.min(mins, 45), 10, [], [], [], sport)
+        : pickWorkout(sport === "run" ? "easy" : "endurance", Math.min(mins, 75), 1, [], [], [], sport);
   }
   if (!alt || alt.id === w.id) return null;
   s.original = s.original || s.workoutId;
@@ -351,7 +451,14 @@ export function greatRestore(plan: Plan, today: Day, ready: any, problems: ((p: 
     off.status = "planned";
     off.adapted = "great";
     delete off.synced;
-    const moved = allSessions(plan).find((x) => x.date > today && x.adapted === "moved" && x.workoutId === off.workoutId && x.status === "planned" && x.original);
+    const moved = allSessions(plan).find(
+      (x) =>
+        x.date > today &&
+        x.adapted === "moved" &&
+        x.workoutId === off.workoutId &&
+        x.status === "planned" &&
+        x.original,
+    );
     if (moved) {
       moved.workoutId = moved.original!;
       moved.role = isHard(moved) ? "quality" : "endurance";
@@ -363,7 +470,11 @@ export function greatRestore(plan: Plan, today: Day, ready: any, problems: ((p: 
       plan.weeks = JSON.parse(snap);
       return changes;
     }
-    changes.push({ date: today, kind: "restored", text: `${workoutById(off.workoutId).name} is back on today: you feel great.` });
+    changes.push({
+      date: today,
+      kind: "restored",
+      text: `${workoutById(off.workoutId).name} is back on today: you feel great.`,
+    });
     return changes;
   }
   const s = allSessions(plan).find((x) => x.date === today && x.status === "planned");
@@ -379,7 +490,11 @@ export function greatRestore(plan: Plan, today: Day, ready: any, problems: ((p: 
     plan.weeks = JSON.parse(snap);
     return changes;
   }
-  changes.push({ date: today, kind: "restored", text: `Back to ${workoutById(s.workoutId).name} today (was eased to ${was.name}): you feel great.` });
+  changes.push({
+    date: today,
+    kind: "restored",
+    text: `Back to ${workoutById(s.workoutId).name} today (was eased to ${was.name}): you feel great.`,
+  });
   return changes;
 }
 
@@ -390,32 +505,69 @@ export function longerOption(plan: Plan, s: Session | null | undefined) {
   const w = workoutById(s.workoutId);
   if (!w || w.custom || w.cat === "test") return null;
   const mins = minutesOn(plan, s.date);
-  const cap = (isStrengthDay(plan, s.date) ? Math.min(mins || LIMITS.strengthRideMax, LIMITS.strengthRideMax) : mins || Infinity) * 60;
+  const cap =
+    (isStrengthDay(plan, s.date)
+      ? Math.min(mins || LIMITS.strengthRideMax, LIMITS.strengthRideMax)
+      : mins || Infinity) * 60;
   const family = (id: string) => id.replace(/-[^-]*$/, "");
   const lib = libraryFor(sportOf(w), !!plan.goal?.hr).filter(
-    (x: any) => x.cat === w.cat && x.id !== w.id && x.duration >= w.duration + 8 * 60 && x.duration <= w.duration + 25 * 60 && x.duration <= cap && x.level >= w.level && x.level <= w.level + 2
+    (x: any) =>
+      x.cat === w.cat &&
+      x.id !== w.id &&
+      x.duration >= w.duration + 8 * 60 &&
+      x.duration <= w.duration + 25 * 60 &&
+      x.duration <= cap &&
+      x.level >= w.level &&
+      x.level <= w.level + 2,
   );
   if (!lib.length) return null;
-  const score = (x: any) => Math.abs(x.duration - w.duration - 15 * 60) / 60 + (family(x.id) === family(w.id) ? 0 : 6) + (x.level - w.level) * 2;
+  const score = (x: any) =>
+    Math.abs(x.duration - w.duration - 15 * 60) / 60 +
+    (family(x.id) === family(w.id) ? 0 : 6) +
+    (x.level - w.level) * 2;
   return lib.reduce((a: any, b: any) => (score(b) < score(a) ? b : a));
 }
 
 // An easier ride the rider picked on an earlier day while tired stays (nothing undoes their own pick), but when they
 // wake up fresher Today offers the planned one back. Returns { workout, why } or null. Only when it's the harder of
 // the two, and never a hard ride next to another hard day or a strength day.
-export function freshOffer(plan: Plan, s: Session | null | undefined, today: Day): { workout: any; why: string } | null {
-  const r = plan.readiness?.date === today ? plan.readiness : null, was = s?.picked;
-  if (!s || !r || !was || s.date !== today || s.status !== "planned" || s.adapted !== "manual" || !s.original || was.on >= today) return null;
+export function freshOffer(
+  plan: Plan,
+  s: Session | null | undefined,
+  today: Day,
+): { workout: any; why: string } | null {
+  const r = plan.readiness?.date === today ? plan.readiness : null,
+    was = s?.picked;
+  if (
+    !s ||
+    !r ||
+    !was ||
+    s.date !== today ||
+    s.status !== "planned" ||
+    s.adapted !== "manual" ||
+    !s.original ||
+    was.on >= today
+  )
+    return null;
   const tiredThen = (was.band && was.band !== "go") || (was.feel && was.feel <= 2);
   const feel = Number(r.checkin?.feel) || 0;
   if (!tiredThen || r.checkin?.sick || r.band === "rest" || (feel && feel <= 2)) return null;
   const fresher = r.band === "go" && was.score != null && r.score > was.score;
   if (feel < 4 && !fresher) return null;
-  const now = workoutById(s.workoutId), workout = workoutById(s.original);
+  const now = workoutById(s.workoutId),
+    workout = workoutById(s.original);
   if (!now || !workout || workout.tss <= now.tss) return null;
-  const hardOn = (d: Day) => allSessions(plan).some((x) => x.date === d && (x.status === "planned" || x.status === "done") && isHard(x));
-  if (isHard({ ...s, workoutId: s.original }) && (hardOn(addDays(today, -1)) || hardOn(addDays(today, 1)) || strengthNear(plan, today))) return null;
-  const why = feel >= 4 ? `You feel ${FEELINGS[feel].toLowerCase()} today.` : `You're fresher than ${was.on === addDays(today, -1) ? "yesterday" : "when you picked this"}.`;
+  const hardOn = (d: Day) =>
+    allSessions(plan).some((x) => x.date === d && (x.status === "planned" || x.status === "done") && isHard(x));
+  if (
+    isHard({ ...s, workoutId: s.original }) &&
+    (hardOn(addDays(today, -1)) || hardOn(addDays(today, 1)) || strengthNear(plan, today))
+  )
+    return null;
+  const why =
+    feel >= 4
+      ? `You feel ${FEELINGS[feel].toLowerCase()} today.`
+      : `You're fresher than ${was.on === addDays(today, -1) ? "yesterday" : "when you picked this"}.`;
   return { workout, why };
 }
 
@@ -429,7 +581,14 @@ export function adaptToday(plan: Plan, today: Day, ready: any) {
     off.status = "planned";
     delete off.adapted;
     // Its key session was moved later: put that day back as it was.
-    const moved = allSessions(plan).find((x) => x.date > today && x.adapted === "moved" && x.workoutId === off.workoutId && x.status === "planned" && x.original);
+    const moved = allSessions(plan).find(
+      (x) =>
+        x.date > today &&
+        x.adapted === "moved" &&
+        x.workoutId === off.workoutId &&
+        x.status === "planned" &&
+        x.original,
+    );
     if (moved) {
       moved.workoutId = moved.original!;
       moved.role = isHard(moved) ? "quality" : "endurance";
@@ -437,7 +596,11 @@ export function adaptToday(plan: Plan, today: Day, ready: any) {
       delete moved.adapted;
       delete moved.synced;
     }
-    changes.push({ date: today, kind: "restored", text: `${workoutById(off.workoutId).name} is back on today: readiness is good again.` });
+    changes.push({
+      date: today,
+      kind: "restored",
+      text: `${workoutById(off.workoutId).name} is back on today: readiness is good again.`,
+    });
     return changes;
   }
   const s = allSessions(plan).find((x) => x.date === today && x.status === "planned");
@@ -448,15 +611,24 @@ export function adaptToday(plan: Plan, today: Day, ready: any) {
     s.workoutId = s.original;
     delete s.adapted;
     delete s.original;
-    changes.push({ date: today, kind: "restored", text: `Back to ${workoutById(s.workoutId).name} today (was eased to ${was.name}): readiness is good again.` });
+    changes.push({
+      date: today,
+      kind: "restored",
+      text: `Back to ${workoutById(s.workoutId).name} today (was eased to ${was.name}): readiness is good again.`,
+    });
     return changes;
   }
-  const why = ready.reasons.filter((r: any) => r.delta < 0).map((r: any) => r.text).slice(0, 3).join(", ");
+  const why = ready.reasons
+    .filter((r: any) => r.delta < 0)
+    .map((r: any) => r.text)
+    .slice(0, 3)
+    .join(", ");
   // Already eased today and still not ready: keep the ride as it is, but let the note give today's latest reasons
   // (an early-morning reading can change once the watch has synced; Refresh and check-ins run this again).
   if (s.adapted === "ease" && s.original && ready.band !== "go") {
     const entry = (plan.log || []).find((l) => l.date === today && l.kind === "eased");
-    if (entry && why) entry.text = `Eased today's ${sportOf(workoutById(s.workoutId))} (${workoutById(s.original).name} → ${workoutById(s.workoutId).name}) because of ${why}.`;
+    if (entry && why)
+      entry.text = `Eased today's ${sportOf(workoutById(s.workoutId))} (${workoutById(s.original).name} → ${workoutById(s.workoutId).name}) because of ${why}.`;
     return changes;
   }
   // Put back after a Great check-in: stays while the check-in is Great.
@@ -468,7 +640,12 @@ export function adaptToday(plan: Plan, today: Day, ready: any) {
     return changes;
   }
   const swap = ease(s, ready.band);
-  if (swap) changes.unshift({ date: today, kind: "eased", text: `${ready.band === "rest" ? "Swapped" : "Eased"} today's ${sportOf(before)} (${swap}) because of ${why || "low readiness"}.` });
+  if (swap)
+    changes.unshift({
+      date: today,
+      kind: "eased",
+      text: `${ready.band === "rest" ? "Swapped" : "Eased"} today's ${sportOf(before)} (${swap}) because of ${why || "low readiness"}.`,
+    });
   return changes;
 }
 
@@ -489,7 +666,9 @@ export function restToday(plan: Plan, s: Session, today: Day, changes: any, why:
 export const notDue = (s: Session) => s.status === "skipped" && (s.adapted === "rest-day" || !!s.instead);
 
 export function moveLater(plan: Plan, s: Session, today: Day, changes: any, w: any) {
-  const week = plan.weeks.find((wk) => wk.sessions.includes(s)) || plan.weeks.find((wk) => s.date >= wk.start && s.date <= addDays(wk.start, 6));
+  const week =
+    plan.weeks.find((wk) => wk.sessions.includes(s)) ||
+    plan.weeks.find((wk) => s.date >= wk.start && s.date <= addDays(wk.start, 6));
   if (!week) return;
   const sessions = allSessions(plan);
   const hardOn = (d: string) => sessions.some((x) => x.date === d && x !== s && x.status !== "missed" && isHard(x));
@@ -503,7 +682,7 @@ export function moveLater(plan: Plan, s: Session, today: Day, changes: any, w: a
       minutesOn(plan, x.date) * 60 >= w.duration &&
       !hardOn(addDays(x.date, -1)) &&
       !hardOn(addDays(x.date, 1)) &&
-      !strengthNear(plan, x.date)
+      !strengthNear(plan, x.date),
   );
   if (!target) return;
   const was = workoutById(target.workoutId);
@@ -524,15 +703,30 @@ export function applyRpe(plan: Plan, date: Day, rpe: number, today: Day) {
   const delta = rpe >= expected + 2 ? -2 : rpe <= expected - 3 && isHard(s) ? 1 : 0;
   if (!delta) return [];
   const changes = [];
-  const next = allSessions(plan).filter((x) => x.date > date && x.date >= today && x.status === "planned" && isHard(x) && !x.adapted).slice(0, 2);
+  const next = allSessions(plan)
+    .filter((x) => x.date > date && x.date >= today && x.status === "planned" && isHard(x) && !x.adapted)
+    .slice(0, 2);
   for (const n of next) {
     const cur = workoutById(n.workoutId);
-    const alt = pickWorkout(cur.cat, Math.round(cur.duration / 60) + (delta > 0 ? 10 : 0), Math.max(1, Math.min(10, cur.level + delta * 2)), [cur.id], [], [], sportOf(cur), !!plan.goal?.hr);
+    const alt = pickWorkout(
+      cur.cat,
+      Math.round(cur.duration / 60) + (delta > 0 ? 10 : 0),
+      Math.max(1, Math.min(10, cur.level + delta * 2)),
+      [cur.id],
+      [],
+      [],
+      sportOf(cur),
+      !!plan.goal?.hr,
+    );
     if (!alt || Math.sign(alt.level - cur.level) !== Math.sign(delta)) continue;
     n.original = n.original || n.workoutId;
     n.workoutId = alt.id;
     n.adapted = delta < 0 ? "rpe-easier" : "rpe-harder";
-    changes.push({ date: n.date, kind: "rpe", text: `${w.name} felt ${delta < 0 ? "harder" : "easier"} than expected (RPE ${rpe}), so ${n.date} is now ${alt.name} (was ${cur.name}).` });
+    changes.push({
+      date: n.date,
+      kind: "rpe",
+      text: `${w.name} felt ${delta < 0 ? "harder" : "easier"} than expected (RPE ${rpe}), so ${n.date} is now ${alt.name} (was ${cur.name}).`,
+    });
   }
   return changes;
 }
@@ -548,10 +742,14 @@ export function logChanges(plan: Plan, changes: any, at: string) {
 // plan.strengthOff ({ "YYYY-MM-DD": true }) skips one weekly strength day: that date is a normal day.
 const isoDow = (day: Day) => ((new Date(day + "T12:00:00Z").getUTCDay() + 6) % 7) + 1;
 // One that Watts Next plans (plan.gymAuto) is off on a day to rest, and from two days before the event.
-const isAutoOff = (plan: Plan, day: Day) => !!plan.gymAuto?.days?.includes(isoDow(day)) && (plan.gymRest === day || (plan.goal.type === "event" && day >= addDays(plan.goal.date!, -2)));
-export const isWeeklyStrength = (plan: Plan, day: Day) => (plan.strength || []).includes(isoDow(day)) && !plan.strengthOff?.[day] && !isAutoOff(plan, day);
+const isAutoOff = (plan: Plan, day: Day) =>
+  !!plan.gymAuto?.days?.includes(isoDow(day)) &&
+  (plan.gymRest === day || (plan.goal.type === "event" && day >= addDays(plan.goal.date!, -2)));
+export const isWeeklyStrength = (plan: Plan, day: Day) =>
+  (plan.strength || []).includes(isoDow(day)) && !plan.strengthOff?.[day] && !isAutoOff(plan, day);
 // A weekly strength weekday the rider skipped this once.
-export const isStrengthSkipped = (plan: Plan, day: Day) => !!plan.strengthOff?.[day] && (plan.strength || []).includes(isoDow(day));
+export const isStrengthSkipped = (plan: Plan, day: Day) =>
+  !!plan.strengthOff?.[day] && (plan.strength || []).includes(isoDow(day));
 export const isStrengthDay = (plan: Plan, day: Day) => isWeeklyStrength(plan, day) || !!plan.strengthDates?.[day];
 // A strength day, or the day after one.
 export const strengthNear = (plan: Plan, day: Day) => isStrengthDay(plan, day) || isStrengthDay(plan, addDays(day, -1));

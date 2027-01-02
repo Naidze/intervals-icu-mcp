@@ -37,7 +37,10 @@ export function wearNews({ base, athlete, owner }: any, icu: any) {
     <section class="fsteps news" aria-labelledby="news-h">
       <p class="eyebrow">New</p>
       <h2 id="news-h">Do you wear a watch or ring?</h2>
-      <p>No sleep or resting heart rate comes in for you. Without a watch that's fine: a quick morning check-in takes its place.</p>
+      <p>
+        No sleep or resting heart rate comes in for you. Without a watch that's fine: a quick morning check-in takes its
+        place.
+      </p>
       <form method="post" action={`${base}/settings/wear`}>
         <input type="hidden" name="back" value="today" />
         <button class="ghost small" type="submit" name="wear" value="night">
@@ -61,7 +64,10 @@ export function sleepNews({ base, athlete, owner }: any, icu: any) {
     <section class="fsteps news" aria-labelledby="news-h">
       <p class="eyebrow">New</p>
       <h2 id="news-h">Your watch data is coming in</h2>
-      <p>Your sleep now counts towards how ready you are, with nothing to turn on. Do you wear a watch or ring at night now?</p>
+      <p>
+        Your sleep now counts towards how ready you are, with nothing to turn on. Do you wear a watch or ring at night
+        now?
+      </p>
       <form method="post" action={`${base}/settings/wear`}>
         <input type="hidden" name="back" value="today" />
         <button class="small" type="submit" name="wear" value="night">
@@ -97,7 +103,11 @@ export function learnNews({ base, athlete }: any, l: unknown) {
 
 const TOLD = "watts:garmin-seen"; // a rider's own: when they answered the card below
 /** Whether this rider has seen that Garmin can be connected. A read that fails counts as yes: better no card than twice. */
-export const garminAsked = (env: Env) => env.USERS.get(TOLD).then((x) => x?.startsWith(ASK) || false, () => true);
+export const garminAsked = (env: Env) =>
+  env.USERS.get(TOLD).then(
+    (x) => x?.startsWith(ASK) || false,
+    () => true,
+  );
 const ASK = "connect:"; // (the record used to hold when the riders' keys were switched off)
 export const toldOfGarmin = (env: Env) => env.USERS.put(TOLD, ASK + new Date().toISOString());
 
@@ -112,7 +122,10 @@ export function garminNews({ env, base, athlete, owner }: any, start: { done: st
       <p class="eyebrow">New</p>
       <h2 id="news-h">Garmin Connect is here</h2>
       <p>
-        {had ? "Signing in at Garmin replaces your Garmin key, which Watts Next no longer uses. Connect once and your" : "Got a Garmin? Sign in at Garmin once and your"} sleep, HRV, Body Battery and stress come in by themselves, for a readiness score that knows your nights.
+        {had
+          ? "Signing in at Garmin replaces your Garmin key, which Watts Next no longer uses. Connect once and your"
+          : "Got a Garmin? Sign in at Garmin once and your"}{" "}
+        sleep, HRV, Body Battery and stress come in by themselves, for a readiness score that knows your nights.
       </p>
       <form method="post" action={`${base}/news`}>
         <button class="small" type="submit" name="garmin" value="open">
@@ -133,7 +146,10 @@ export function setupNews({ base, athlete, claudeKey }: any) {
     <section class="fsteps news" aria-labelledby="news-h">
       <p class="eyebrow">New</p>
       <h2 id="news-h">Get more out of Watts Next</h2>
-      <p>An Anthropic key makes your coach quicker, usually for under $1 a month. It's optional, and the setup guide shows how.</p>
+      <p>
+        An Anthropic key makes your coach quicker, usually for under $1 a month. It's optional, and the setup guide
+        shows how.
+      </p>
       <form method="post" action={`${base}/news`}>
         <button class="small" type="submit" name="setup" value="open">
           Show me how

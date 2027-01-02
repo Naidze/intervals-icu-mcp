@@ -25,11 +25,16 @@ export async function answerConnector(request: Request, env: Env): Promise<Respo
   const { base, path } = connectorRoute(url)!;
   if (/^\/mcp\/[^/]+\/?$/.test(path)) return retiredUrl(url.hostname === OLD_HOST ? MCP_URL : resourceOf(url, base));
   if (path === "/mcp" || path === "/mcp/") return handleOAuthMcp(request, env, base);
-  if (path.startsWith("/.well-known/")) return handleWellKnown(request, path, base) || new Response("Not found", { status: 404 });
+  if (path.startsWith("/.well-known/"))
+    return handleWellKnown(request, path, base) || new Response("Not found", { status: 404 });
   // The pages with a form: another site mustn't be able to send one for the person (the rest is for apps, from anywhere).
-  if (request.method === "POST" && ["/authorize", "/join", "/garmin"].includes(path) && !sameOrigin(request)) return new Response("Forbidden", { status: 403 });
+  if (request.method === "POST" && ["/authorize", "/join", "/garmin"].includes(path) && !sameOrigin(request))
+    return new Response("Forbidden", { status: 403 });
   const what = LIMITED.find((p) => path === p || path.startsWith(p + "/"));
-  const wait = what && (what === "/admin" ? path !== "/admin" : request.method === "POST") ? await tooMany(request, env, what) : null;
+  const wait =
+    what && (what === "/admin" ? path !== "/admin" : request.method === "POST")
+      ? await tooMany(request, env, what)
+      : null;
   if (wait) return what === "/register" ? withCors(wait) : wait;
   if (path === "/authorize") return handleAuthorize(request, env, base);
   if (path === "/token") return handleToken(request, env, base);

@@ -4,7 +4,16 @@
 import { clockDuration, parseTarget, SLEEP_KEY } from "./sleep-debt.js";
 import { readForm } from "../form.js";
 import { applyThresholds } from "./thresholds.js";
-import { athleteInfo, refreshAthlete, rideByOf, rideHrZones, runHrZones, setMyPace, setOwner, setRunBy } from "./owner.js";
+import {
+  athleteInfo,
+  refreshAthlete,
+  rideByOf,
+  rideHrZones,
+  runHrZones,
+  setMyPace,
+  setOwner,
+  setRunBy,
+} from "./owner.js";
 import { pushZones, restoreZones, withMax } from "./hrsync.js";
 import { loadPlan, removeFutureEvents, savePlan, syncPlan } from "./sync.js";
 import { refreshReadiness } from "./daily.js";
@@ -33,7 +42,18 @@ import { keyPage } from "./setup.js";
 import { checkClaudeKey, setOwnerClaudeKey } from "./claude.js";
 import { redirect, type Visit } from "./visit.js";
 
-export async function settingsRoutes({ request, env, base, path, url, method, owner, athlete, ctx, today }: Visit): Promise<Response | null> {
+export async function settingsRoutes({
+  request,
+  env,
+  base,
+  path,
+  url,
+  method,
+  owner,
+  athlete,
+  ctx,
+  today,
+}: Visit): Promise<Response | null> {
   // A new FTP or threshold heart rate, written to Intervals.icu.
   if (path === "/thresholds" && method === "POST" && owner) {
     const form = await readForm(request);
@@ -42,14 +62,17 @@ export async function settingsRoutes({ request, env, base, path, url, method, ow
       return Number.isFinite(n) && n >= lo && n <= hi ? n : null;
     };
     const vals = { ftp: val("ftp", 50, 600), lthr: val("lthr", 100, 230) };
-    const back = base + "/settings", hash = "#ftp";
+    const back = base + "/settings",
+      hash = "#ftp";
     if (!vals.ftp && !vals.lthr) return redirect(back);
     try {
       const done = await applyThresholds(owner.cred, vals);
       await env.USERS.delete("watts:athlete").catch(() => null);
       // A zone model picked in Settings follows the LTHR, in Intervals.icu too.
       if (vals.lthr && athlete?.myHr?.model && !athlete.myHr.max)
-        await athleteInfo(env, owner).then((a) => pushZones(env, owner.cred, a, { model: a.myHr.model })).catch((e) => console.log("zones not updated:", String(e?.message || e)));
+        await athleteInfo(env, owner)
+          .then((a) => pushZones(env, owner.cred, a, { model: a.myHr.model }))
+          .catch((e) => console.log("zones not updated:", String(e?.message || e)));
       return redirect(`${back}?thr=${done}${hash}`);
     } catch (e: any) {
       console.log("threshold update failed:", String(e?.message || e));
@@ -57,7 +80,9 @@ export async function settingsRoutes({ request, env, base, path, url, method, ow
     }
   }
   if (path === "/settings/sleep" && method === "POST") {
-    const value = String((await readForm(request)).get("target") ?? "").trim().toLowerCase();
+    const value = String((await readForm(request)).get("target") ?? "")
+      .trim()
+      .toLowerCase();
     const target = parseTarget(value);
     if (target) await env.USERS.put(SLEEP_KEY, clockDuration(target));
     else if (value === "auto") await env.USERS.delete(SLEEP_KEY);
@@ -78,7 +103,8 @@ export async function settingsRoutes({ request, env, base, path, url, method, ow
   if (path === "/settings/ride" && method === "POST") return saveRideTargets(ctx, await readForm(request), today);
   if (path === "/settings/wear" && method === "POST") {
     const [form, icu] = await Promise.all([readForm(request), getIcuSnap(env, today)]);
-    const seen = sleepIn(icu), to = await saveWear(env, form, seen);
+    const seen = sleepIn(icu),
+      to = await saveWear(env, form, seen);
     if (form.get("back") !== "today") return redirect(`${base}/settings?wear=1#wear`);
     // They wear one, but nothing comes in: how to connect it.
     return redirect(base + (to === "night" && !seen ? "/setup#connect" : "/"));
@@ -109,7 +135,8 @@ export async function settingsRoutes({ request, env, base, path, url, method, ow
   }
   if (path === "/settings/backups" && method === "GET") return backupsPage(ctx);
   if (path === "/settings/backups" && method === "POST") return restoreAction(ctx, await readForm(request));
-  if (path === "/settings/connect" && method === "GET" && webhookReady(env)) return connectStart(env, url.origin + base + "/settings/connected");
+  if (path === "/settings/connect" && method === "GET" && webhookReady(env))
+    return connectStart(env, url.origin + base + "/settings/connected");
   if (path === "/settings/connected" && method === "GET" && webhookReady(env)) {
     const res = await connectCallback(env, request);
     return redirect(`${base}/settings?${res.error ? "hookerr=" + encodeURIComponent(res.error) : "hooked=1"}#icu`);
@@ -158,7 +185,12 @@ async function saveRideTargets({ env, base, athlete, owner }: any, form: any, to
     }
     // The coming rides were sent as zones; with the bpm known they are sent again.
     const plan = await loadPlan(env);
-    const ok = !plan || (await syncPlan(owner.cred, plan, today, { all: true }).then(() => savePlan(env, plan), () => false)) !== false;
+    const ok =
+      !plan ||
+      (await syncPlan(owner.cred, plan, today, { all: true }).then(
+        () => savePlan(env, plan),
+        () => false,
+      )) !== false;
     return back(ok ? "ride=saved" : "ride=nosync");
   }
   const to = rideByOf(form);
@@ -202,8 +234,10 @@ async function saveHrZones({ env, base, athlete, owner }: any, form: any) {
     }
   };
   if (form.get("reset") || form.get("model") === "icu") return save(restoreZones(env, owner.cred), "hr=reset");
-  const my = athlete.myHr, m = modelById(my?.model);
-  if (form.get("sync") && my) return save(pushZones(env, owner.cred, athlete, my.max ? my : { model: my.model }), "hr=saved");
+  const my = athlete.myHr,
+    m = modelById(my?.model);
+  if (form.get("sync") && my)
+    return save(pushZones(env, owner.cred, athlete, my.max ? my : { model: my.model }), "hr=saved");
   if (form.get("model")) {
     const pick = modelById(form.get("model"));
     if (!pick || !modelZones(pick, athlete, "run") || !modelZones(pick, athlete, "ride")) return back("hr=need");
@@ -211,10 +245,12 @@ async function saveHrZones({ env, base, athlete, owner }: any, form: any) {
   }
   const n = runHrZones(athlete)?.max.length || 7;
   const read = (k: string) => Array.from({ length: n }, (_, i) => Number(form.get(k + (i + 1))));
-  const max = read("z"), sentRide = form.get("b1") != null;
+  const max = read("z"),
+    sentRide = form.get("b1") != null;
   let ride: any = sentRide ? read("b") : ownZones(athlete, "ride")?.max || null;
   if (!validZones(max) || (sentRide && !validZones(ride))) return back("hr=bad");
-  const std = (sport: "run" | "ride") => (m ? modelZones(m, athlete, sport) : (sport === "run" ? athlete.runHr : athlete.rideHr)?.max);
+  const std = (sport: "run" | "ride") =>
+    m ? modelZones(m, athlete, sport) : (sport === "run" ? athlete.runHr : athlete.rideHr)?.max;
   const stdRide = !ride || same(ride, std("ride"));
   if (same(max, std("run")) && stdRide) {
     // Nothing changed by hand: the model as it is, or Intervals.icu's zones.
@@ -222,29 +258,62 @@ async function saveHrZones({ env, base, athlete, owner }: any, form: any) {
     if (!my) return back("hr=saved");
   }
   // Zones copied from Garmin and saved as they are stay Garmin's.
-  if (my?.model === GARMIN_MODEL && same(max, my.max) && same(ride, my.ride)) return save(pushZones(env, owner.cred, athlete, my), "hr=saved");
+  if (my?.model === GARMIN_MODEL && same(max, my.max) && same(ride, my.ride))
+    return save(pushZones(env, owner.cred, athlete, my), "hr=saved");
   // Without a model, rides left at Intervals.icu's zones keep following them.
   if (!m && stdRide && !my?.ride) ride = null;
-  return save(pushZones(env, owner.cred, athlete, { ...(m ? { model: m.id } : {}), max, ...(ride ? { ride } : {}) }), "hr=saved");
+  return save(
+    pushZones(env, owner.cred, athlete, { ...(m ? { model: m.id } : {}), max, ...(ride ? { ride } : {}) }),
+    "hr=saved",
+  );
 }
 
 export async function deleteMyData(request: any, { env, sharedEnv, base, owner, riderId, athlete }: any) {
   const plan = await loadPlan(env).catch(() => null);
   const today = localDay(athlete?.timezone);
-  const left = plan && owner ? await removeFutureEvents(owner.cred, plan, today, new Set(), gymAhead(plan, today).map((x) => x.e.ev).filter((id) => id != null)) : [];
-  if (left.length) await report(sharedEnv, "Taking a deleted rider's workouts off their calendar", `Intervals.icu didn't delete ${left.length} of them.`);
+  const left =
+    plan && owner
+      ? await removeFutureEvents(
+          owner.cred,
+          plan,
+          today,
+          new Set(),
+          gymAhead(plan, today)
+            .map((x) => x.e.ev)
+            .filter((id) => id != null),
+        )
+      : [];
+  if (left.length)
+    await report(
+      sharedEnv,
+      "Taking a deleted rider's workouts off their calendar",
+      `Intervals.icu didn't delete ${left.length} of them.`,
+    );
   await deleteRiderData(sharedEnv, riderId);
   await removeRider(sharedEnv, riderId);
   return redirect(base + "/", { "set-cookie": await endSession(request, sharedEnv, base) });
 }
 
 /** Ends every other sign-in of this rider and its notifications; the one asking stays. False: it isn't a session. */
-export async function endOthers(env: Env, request: Request, rider: { isOwner: boolean; riderId: string }): Promise<boolean> {
+export async function endOthers(
+  env: Env,
+  request: Request,
+  rider: { isOwner: boolean; riderId: string },
+): Promise<boolean> {
   const [session, sid] = await Promise.all([getSession(request, env), sessionHash(request)]);
   if (!session || !sid) return false;
   // The owner may have signed in with the admin token as well.
-  await Promise.all([...new Set([session.athleteId ? String(session.athleteId) : null, ...(rider.isOwner ? [null, env.OWNER_ATHLETE_ID ? String(env.OWNER_ATHLETE_ID) : null] : [])])].map((id) => endAllSessions(env, id, sid)));
-  await dropDevices(riderEnv(env, rider.riderId), (s) => s.sid !== sid).catch((e) => report(env, "Ending notifications on other devices", e));
+  await Promise.all(
+    [
+      ...new Set([
+        session.athleteId ? String(session.athleteId) : null,
+        ...(rider.isOwner ? [null, env.OWNER_ATHLETE_ID ? String(env.OWNER_ATHLETE_ID) : null] : []),
+      ]),
+    ].map((id) => endAllSessions(env, id, sid)),
+  );
+  await dropDevices(riderEnv(env, rider.riderId), (s) => s.sid !== sid).catch((e) =>
+    report(env, "Ending notifications on other devices", e),
+  );
   return true;
 }
 
@@ -258,15 +327,20 @@ async function ridersAction({ sharedEnv, base }: any, form: any) {
   }
   if (action === "garminmail") {
     const { sent, none, failed } = await tellOfGarmin(sharedEnv);
-    return redirect(`${base}/settings?${new URLSearchParams({ mail: "garmin", sent: String(sent), none: String(none), failed: String(failed) })}#riders`);
+    return redirect(
+      `${base}/settings?${new URLSearchParams({ mail: "garmin", sent: String(sent), none: String(none), failed: String(failed) })}#riders`,
+    );
   }
   if (action === "testmail") {
     const t = await testMails(sharedEnv);
-    return redirect(`${base}/settings?${new URLSearchParams({ mail: "test", ...(t.owner ? { mailowner: t.owner } : {}), ...(t.rider ? { mailrider: t.rider } : {}), ...(t.garmin === undefined ? {} : { mailgarmin: t.garmin || "sent" }) })}#riders`);
+    return redirect(
+      `${base}/settings?${new URLSearchParams({ mail: "test", ...(t.owner ? { mailowner: t.owner } : {}), ...(t.rider ? { mailrider: t.rider } : {}), ...(t.garmin === undefined ? {} : { mailgarmin: t.garmin || "sent" }) })}#riders`,
+    );
   }
   if (action === "remove" && id) {
     const rider = (await listRiders(sharedEnv))[id];
-    if (rider?.approved && !typedRight(form.get("typed"), id, rider.name)) return redirect(`${base}/settings?remove=name#riders`);
+    if (rider?.approved && !typedRight(form.get("typed"), id, rider.name))
+      return redirect(`${base}/settings?remove=name#riders`);
     await removeRider(sharedEnv, id);
     await deleteRiderData(sharedEnv, id);
   }
@@ -299,7 +373,9 @@ async function pushAction(request: Request, env: Env, path: string, base: string
 async function savePushKinds({ env, base }: any, request: Request) {
   const form: any = await readForm(request);
   const rec = await saveKinds(env, (k) => form.get(k) === "1", Number(form.get("hour")));
-  return form.get("js") ? Response.json({ ok: true, on: kindsOn(rec!) }) : redirect(`${base}/settings?push=saved#notifications`);
+  return form.get("js")
+    ? Response.json({ ok: true, on: kindsOn(rec!) })
+    : redirect(`${base}/settings?push=saved#notifications`);
 }
 
 // Your own Anthropic key for your coach chat: checked with Anthropic, then saved encrypted; or removed. A rider's
@@ -320,6 +396,7 @@ async function claudeKeyAction({ env, sharedEnv, base, riderId, isOwner }: any, 
     await setOwnerClaudeKey(env, key);
     return back("claude=saved");
   }
-  if (!(await setRiderClaudeKey(sharedEnv, riderId, key))) return err("Couldn't find your account record. Sign out and sign in with Intervals.icu again.");
+  if (!(await setRiderClaudeKey(sharedEnv, riderId, key)))
+    return err("Couldn't find your account record. Sign out and sign in with Intervals.icu again.");
   return back("claude=saved");
 }

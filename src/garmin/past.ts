@@ -9,7 +9,8 @@ const list = (x: any, key = ""): any[] => (Array.isArray(x) ? x : Array.isArray(
 /** In the shape Watts Next keeps a day in (src/watts/garminpush.ts), as far as the key can read it. */
 export async function garminPast(env: Env, garmin: any, oldest: Day, newest: Day): Promise<Record<Day, any>> {
   // Nothing there (404) is an answer; anything else that fails is tried again another time.
-  const get = (path: string) => garminGet(env, garmin, path).catch((e) => (/\(404\)/.test(String(e?.message)) ? null : Promise.reject(e)));
+  const get = (path: string) =>
+    garminGet(env, garmin, path).catch((e) => (/\(404\)/.test(String(e?.message)) ? null : Promise.reject(e)));
   const [sleeps, hrvs, stress, sums] = await Promise.all([
     get(`/sleep-service/sleep/dailySleepSummariesByDate?startDate=${oldest}&endDate=${newest}`),
     get(`/hrv-service/hrv/daily/${oldest}/${newest}`),
@@ -19,12 +20,21 @@ export async function garminPast(env: Env, garmin: any, oldest: Day, newest: Day
   const out: Record<Day, any> = {};
   const put = (x: any, part: string, value: any) => {
     const d = String(x?.calendarDate || "").slice(0, 10);
-    if (d >= oldest && d <= newest && Object.values(value).some((v) => v)) (out[d] ||= {})[part] = { ...out[d][part], ...value };
+    if (d >= oldest && d <= newest && Object.values(value).some((v) => v))
+      (out[d] ||= {})[part] = { ...out[d][part], ...value };
   };
   for (const s of list(sleeps)) {
     if (!num(s.sleepTimeSeconds)) continue;
     const start = num(s.sleepStartTimestampGMT);
-    put(s, "sleep", { start: start && Math.round(start / 1000), secs: s.sleepTimeSeconds, deep: num(s.deepSleepSeconds), light: num(s.lightSleepSeconds), rem: num(s.remSleepSeconds), awake: num(s.awakeSleepSeconds), score: num(s.sleepScores?.overall?.value) });
+    put(s, "sleep", {
+      start: start && Math.round(start / 1000),
+      secs: s.sleepTimeSeconds,
+      deep: num(s.deepSleepSeconds),
+      light: num(s.lightSleepSeconds),
+      rem: num(s.remSleepSeconds),
+      awake: num(s.awakeSleepSeconds),
+      score: num(s.sleepScores?.overall?.value),
+    });
   }
   for (const h of list(hrvs, "hrvSummaries")) put(h, "hrv", { avg: num(h.lastNightAvg) || undefined });
   for (const s of list(stress)) put(s, "daily", { stressAvg: num(s.values?.overallStressLevel) });

@@ -152,26 +152,12 @@ input.feelrange {
 input.feelrange::-webkit-slider-runnable-track {
   height: 8px;
   border-radius: 999px;
-  background: linear-gradient(
-    90deg,
-    var(--z6),
-    var(--z5),
-    var(--z4),
-    var(--z3),
-    var(--accent)
-  );
+  background: linear-gradient(90deg, var(--z6), var(--z5), var(--z4), var(--z3), var(--accent));
 }
 input.feelrange::-moz-range-track {
   height: 8px;
   border-radius: 999px;
-  background: linear-gradient(
-    90deg,
-    var(--z6),
-    var(--z5),
-    var(--z4),
-    var(--z3),
-    var(--accent)
-  );
+  background: linear-gradient(90deg, var(--z6), var(--z5), var(--z4), var(--z3), var(--accent));
 }
 form.unset input.feelrange::-webkit-slider-runnable-track {
   background: var(--soft);

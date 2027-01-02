@@ -19,7 +19,14 @@ export async function findMember(env: Env, athleteId: any): Promise<{ key: strin
 async function handover(env: Env, key: string, rec: any) {
   if (!env.WATTS || !env.CREDENTIALS_KEY || env.MCP_LIVE !== "1") return rec;
   const fields = SECRET_FIELDS.filter((f) => typeof rec[f] === "string" && rec[f].startsWith("enc:"));
-  const opened = await Promise.all(fields.map((f) => openSecret(env, rec[f]).then(() => true, () => false)));
+  const opened = await Promise.all(
+    fields.map((f) =>
+      openSecret(env, rec[f]).then(
+        () => true,
+        () => false,
+      ),
+    ),
+  );
   const shut = fields.filter((_, i) => !opened[i]);
   if (!shut.length) return rec;
   try {
@@ -46,7 +53,15 @@ export async function userForSub(sub: string, env: Env) {
 export async function saveMemberToken(env: Env, athleteId: any, accessToken: any, scope = "") {
   const m = await findMember(env, athleteId);
   if (!m) return false;
-  await env.USERS.put(m.key, JSON.stringify({ ...(await sealRecord(env, m.rec)), accessToken: await sealSecret(env, accessToken), scope, tokenSavedAt: new Date().toISOString() }));
+  await env.USERS.put(
+    m.key,
+    JSON.stringify({
+      ...(await sealRecord(env, m.rec)),
+      accessToken: await sealSecret(env, accessToken),
+      scope,
+      tokenSavedAt: new Date().toISOString(),
+    }),
+  );
   return true;
 }
 
@@ -55,16 +70,32 @@ export async function saveMemberToken(env: Env, athleteId: any, accessToken: any
 export async function tokenRenewed(env: Env, athleteId: any, accessToken: any, scope = "") {
   const [member] = await Promise.all([
     saveMemberToken(env, athleteId, accessToken, scope),
-    env.WATTS?.signedIn(String(athleteId), accessToken, scope).catch((e: any) => console.log("Watts Next didn't get the new token:", String(e?.message || e))),
+    env.WATTS?.signedIn(String(athleteId), accessToken, scope).catch((e: any) =>
+      console.log("Watts Next didn't get the new token:", String(e?.message || e)),
+    ),
   ]);
   return member;
 }
 
 // Someone new, let in with the invite code. One record per Intervals.icu athlete, under user:<random hash> (from when
 // each member had a URL token). garmin: a key they gave along, already checked. Returns the record.
-export async function newMember(env: Env, { athleteId, name, accessToken, scope = "", via }: any, garmin: { key: any; token: any } | null = null) {
-  const key = await sha256(randomToken()), now = new Date().toISOString();
-  const rec: any = { name, athleteId, accessToken: await sealSecret(env, accessToken), scope, tokenSavedAt: now, created: now, via, garminOwn: true };
+export async function newMember(
+  env: Env,
+  { athleteId, name, accessToken, scope = "", via }: any,
+  garmin: { key: any; token: any } | null = null,
+) {
+  const key = await sha256(randomToken()),
+    now = new Date().toISOString();
+  const rec: any = {
+    name,
+    athleteId,
+    accessToken: await sealSecret(env, accessToken),
+    scope,
+    tokenSavedAt: now,
+    created: now,
+    via,
+    garminOwn: true,
+  };
   if (garmin) await saveWithGarminKey(env, "user:" + key, rec, athleteId, garmin.key, garmin.token);
   else await env.USERS.put("user:" + key, JSON.stringify(rec));
   await env.USERS.put("athlete:" + athleteId, key);
@@ -87,19 +118,32 @@ export async function withWattsGarmin(env: Env, user: any) {
 
 /** Keep the key a member saved in Watts Next, when it's newer than theirs here, and note that this was done. Returns the
  *  key's fields (none when it's older), or null for someone who isn't a member. */
-export async function takeGarminKey(env: Env, id: string, theirs: { garminKey: string; garminSavedAt?: string } | null) {
+export async function takeGarminKey(
+  env: Env,
+  id: string,
+  theirs: { garminKey: string; garminSavedAt?: string } | null,
+) {
   const m = await findMember(env, id);
   if (!m) return null;
   if (m.rec.garminOwn) return {};
   const newer = theirs && (!m.rec.garminKey || String(theirs.garminSavedAt || "") > String(m.rec.garminSavedAt || ""));
-  const garmin = newer ? { garminKey: await sealSecret(env, theirs.garminKey), garminSavedAt: theirs.garminSavedAt } : {};
+  const garmin = newer
+    ? { garminKey: await sealSecret(env, theirs.garminKey), garminSavedAt: theirs.garminSavedAt }
+    : {};
   await env.USERS.put(m.key, JSON.stringify(await sealRecord(env, { ...m.rec, ...garmin, garminOwn: true })));
   return garmin;
 }
 
 // The Garmin key a member's Garmin tools use: only ever the member's own, never anyone else's (Garmin's terms say a
 // Personal API key is for its owner's own use).
-export const garminFor = (user: any) => (user?.garminKey ? { apiKey: user.garminKey, athleteId: user.athleteId ? String(user.athleteId) : "owner", savedAt: user.garminSavedAt } : null);
+export const garminFor = (user: any) =>
+  user?.garminKey
+    ? {
+        apiKey: user.garminKey,
+        athleteId: user.athleteId ? String(user.athleteId) : "owner",
+        savedAt: user.garminSavedAt,
+      }
+    : null;
 
 // Whether the owner has switched members' Garmin keys off (in Watts Next's Settings) and this isn't the owner. athleteId
 // "": for people we don't know yet. When Watts Next doesn't answer, nobody's key is used.
@@ -110,11 +154,13 @@ export async function garminOff(env: Env, athleteId: any) {
     return true;
   });
 }
-export const GARMIN_OFF = "Garmin keys are turned off here for now. Your rides, sleep and HRV still come through Intervals.icu.";
+export const GARMIN_OFF =
+  "Garmin keys are turned off here for now. Your rides, sleep and HRV still come through Intervals.icu.";
 
 // The key a request may use: the member's own, and none while the switch is off.
 export async function garminNow(env: Env, user: any) {
-  if (user?.athleteId && (user.garminKey || !user.garminOwn) && (await garminOff(env, user.athleteId))) return { garmin: null, off: true };
+  if (user?.athleteId && (user.garminKey || !user.garminOwn) && (await garminOff(env, user.athleteId)))
+    return { garmin: null, off: true };
   return { garmin: garminFor(await withWattsGarmin(env, user)), off: false };
 }
 

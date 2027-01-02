@@ -41,7 +41,8 @@ import { withHeaders } from "./headers.js";
 import type { Env } from "./types.js";
 
 // With the Watts Next database, its records are read and saved there; the rest of env.USERS is KV as before.
-const withDb = (env: Env): Env => (env.USERS && env.WATTS_DB ? { ...env, USERS: wattsStore(env.USERS, env.WATTS_DB) as any } : env);
+const withDb = (env: Env): Env =>
+  env.USERS && env.WATTS_DB ? { ...env, USERS: wattsStore(env.USERS, env.WATTS_DB) as any } : env;
 
 // Both sides with a way to the other (src/bridge/links.ts). The connector is its own Worker where wrangler.toml binds one
 // as MCP; everywhere else (previews, tests, and until it has moved) it runs in here.
@@ -55,7 +56,8 @@ export function joined(env: Env, ctx?: ExecutionContext): Env {
 // Where Watts Next's data is and whether the timed jobs run. Public, and says nothing about anyone's data.
 async function storageStatus(env: Env) {
   // jobs: whether the timed jobs run (UptimeRobot looks for "jobs":"ok" here, see README.md).
-  const say = (storage: string, more = {}) => Response.json({ storage, ...more }, { headers: { "cache-control": "no-store" } });
+  const say = (storage: string, more = {}) =>
+    Response.json({ storage, ...more }, { headers: { "cache-control": "no-store" } });
   if (!env.WATTS_DB) return say("kv");
   try {
     const [v] = await readRows(env.WATTS_DB, [{ table: "app_state", id: ["schema"] }]);
@@ -73,9 +75,11 @@ export default {
     // Afterwards, at 03:00 UTC: old rows out of the database.
     const watching = event.cron === WATCH_CRON;
     const early = new Date(event.scheduledTime || Date.now()).toISOString().slice(11, 13) === "03";
-    const upkeep = () => (db && early ? tidy(db).catch((e) => report(env, "The database's nightly tidy-up", e)) : undefined);
+    const upkeep = () =>
+      db && early ? tidy(db).catch((e) => report(env, "The database's nightly tidy-up", e)) : undefined;
     const work = async () => {
-      const e2 = joined(env, ctx), job = watching ? "watch" : event.cron === HOURLY_CRON ? "hourly" : "morning";
+      const e2 = joined(env, ctx),
+        job = watching ? "watch" : event.cron === HOURLY_CRON ? "hourly" : "morning";
       try {
         if (watching) {
           await watch(e2);
@@ -85,7 +89,15 @@ export default {
         // Each of the two hourly jobs looks whether the other still runs.
         if (db && job === "hourly") await checkJobs(e2);
       } catch (e) {
-        await report(e2, job === "morning" ? "The morning update" : job === "hourly" ? "The hourly check for messages" : "The hourly check for errors and backups", e);
+        await report(
+          e2,
+          job === "morning"
+            ? "The morning update"
+            : job === "hourly"
+              ? "The hourly check for messages"
+              : "The hourly check for errors and backups",
+          e,
+        );
       }
     };
     ctx.waitUntil(watching ? work() : work().finally(upkeep));
@@ -101,14 +113,21 @@ async function handle(request: Request, env: Env, ctx: ExecutionContext): Promis
   const failed = async (e: any) => {
     const no = refused(request, e);
     if (no) return no;
-    const told = report(env, connectorRoute(new URL(request.url)) && !wattsRoute(request, env) ? "Answering a connector request" : "Opening a page or saving a change", e);
+    const told = report(
+      env,
+      connectorRoute(new URL(request.url)) && !wattsRoute(request, env)
+        ? "Answering a connector request"
+        : "Opening a page or saving a change",
+      e,
+    );
     if (ctx?.waitUntil) ctx.waitUntil(told);
     else await told;
     return sorry(request);
   };
   // A Watts Next form sent from its loading screen hears how it goes while it waits (live.ts).
   const coach = wantsLive(request) ? wattsRoute(request, env) : null;
-  if (coach && !(coach instanceof Response)) return liveAnswer(env, coach.base + "/", (e) => answer(request, e, ctx), failed, ctx);
+  if (coach && !(coach instanceof Response))
+    return liveAnswer(env, coach.base + "/", (e) => answer(request, e, ctx), failed, ctx);
   return answer(request, env, ctx).catch(failed);
 }
 
@@ -121,16 +140,22 @@ async function answer(request: Request, env: Env, ctx: ExecutionContext): Promis
   const coach = wattsRoute(request, env);
   if (coach instanceof Response) return coach;
   if (coach) {
-    if (env.WATTS_DB && !upToDate(env.WATTS_DB)) ctx?.waitUntil?.(migrate(env.WATTS_DB).catch((e) => report(env, "Updating the database's tables", e)));
+    if (env.WATTS_DB && !upToDate(env.WATTS_DB))
+      ctx?.waitUntil?.(migrate(env.WATTS_DB).catch((e) => report(env, "Updating the database's tables", e)));
     if (coach.path === "/storage") return storageStatus(env);
     env = joined(env, ctx);
     // Public, linked from the Intervals.icu app.
-    if (coach.path === "/privacy" && request.method === "GET") return privacyPage(coach.base ? BASE_PATH : MCP_BASE, coach.base);
+    if (coach.path === "/privacy" && request.method === "GET")
+      return privacyPage(coach.base ? BASE_PATH : MCP_BASE, coach.base);
     if (coach.path === "/terms" && request.method === "GET") return termsPage(coach.base);
     // On its own domain, Intervals.icu sends riders back here and not to the connector.
     if (coach.path === "/intervals/callback" && onWattsHost(url) && request.method === "GET") {
       const done = await finishIntervalsSignIn(env, request);
-      return finishWattsSignIn(env, done.payload?.purpose === "watts" ? done : { error: "That sign-in wasn't started here." }, ctx);
+      return finishWattsSignIn(
+        env,
+        done.payload?.purpose === "watts" ? done : { error: "That sign-in wasn't started here." },
+        ctx,
+      );
     }
     return handleWatts(request, env, coach.base, coach.path, ctx);
   }

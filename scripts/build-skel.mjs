@@ -8,8 +8,18 @@ import { build } from "esbuild";
 
 const DIR = join(dirname(fileURLToPath(import.meta.url)), "../src/watts");
 const cache = readFileSync(join(DIR, "pagecache.ts"), "utf8");
-const names = Object.fromEntries(["PAGES_CACHE", "AT_HEADER"].map((n) => [n, cache.match(new RegExp(`export const ${n} = ("[^"]+")`))[1]]));
-const out = await build({ entryPoints: [join(DIR, "skel/client.js")], bundle: true, minify: true, format: "iife", target: "es2021", define: names, write: false });
+const names = Object.fromEntries(
+  ["PAGES_CACHE", "AT_HEADER"].map((n) => [n, cache.match(new RegExp(`export const ${n} = ("[^"]+")`))[1]]),
+);
+const out = await build({
+  entryPoints: [join(DIR, "skel/client.js")],
+  bundle: true,
+  minify: true,
+  format: "iife",
+  target: "es2021",
+  define: names,
+  write: false,
+});
 const js = out.outputFiles[0].text;
 writeFileSync(
   join(DIR, "skel/skel.gen.ts"),

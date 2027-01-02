@@ -30,7 +30,18 @@ export interface PushSub {
 }
 // The first three are on unless turned off; the others (reminders.ts) are off until the rider turns them on.
 export const FIRST_KINDS = ["change", "best", "week"] as const;
-export const MORE_KINDS = ["done", "tonight", "big", "missed", "ready", "warn", "event", "phase", "mile", "mob"] as const;
+export const MORE_KINDS = [
+  "done",
+  "tonight",
+  "big",
+  "missed",
+  "ready",
+  "warn",
+  "event",
+  "phase",
+  "mile",
+  "mob",
+] as const;
 export type Kind = (typeof FIRST_KINDS)[number] | (typeof MORE_KINDS)[number];
 export interface PushRecord {
   subs: PushSub[];
@@ -77,15 +88,21 @@ export const updatePush = (env: Env, change: (rec: PushRecord) => void | false) 
 
 /** The rider has a device signed up and wants this kind. */
 export const wants = (rec: PushRecord, kind: Kind) => rec.subs.length > 0 && isOn(rec, kind);
-export const isOn = (rec: PushRecord, kind: Kind) => ((FIRST_KINDS as readonly string[]).includes(kind) ? !rec.off?.includes(kind) : !!rec.on?.includes(kind));
+export const isOn = (rec: PushRecord, kind: Kind) =>
+  (FIRST_KINDS as readonly string[]).includes(kind) ? !rec.off?.includes(kind) : !!rec.on?.includes(kind);
 export const REMIND_AT = 17;
 export const REMIND_HOURS = [6, 21]; // the first and last hour to pick from
 
 // ---------- bytes ----------
 
 const utf8 = (s: string) => new TextEncoder().encode(s);
-export const b64url = (b: Uint8Array) => btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-export const unb64url = (s: string) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+export const b64url = (b: Uint8Array) =>
+  btoa(String.fromCharCode(...b))
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "");
+export const unb64url = (s: string) =>
+  Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
 function join(...parts: Uint8Array[]) {
   const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
   let at = 0;
@@ -113,7 +130,10 @@ export async function vapid(env: Env, create = false): Promise<Vapid | null> {
     if (key) return { pub: saved.pub, key: JSON.parse(String(key)) };
   }
   if (!create) return null;
-  const pair = (await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"])) as CryptoKeyPair;
+  const pair = (await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, [
+    "sign",
+    "verify",
+  ])) as CryptoKeyPair;
   const key = (await crypto.subtle.exportKey("jwk", pair.privateKey)) as JsonWebKey;
   const pub = b64url(new Uint8Array((await crypto.subtle.exportKey("raw", pair.publicKey)) as ArrayBuffer));
   await env.USERS.put(VAPID_KEY, JSON.stringify({ pub, key: await sealSecret(env, JSON.stringify(key)) }));
@@ -124,7 +144,13 @@ async function authorization(v: Vapid, endpoint: string, now = Date.now()) {
   const part = (o: unknown) => b64url(utf8(JSON.stringify(o)));
   const text = `${part({ typ: "JWT", alg: "ES256" })}.${part({ aud: new URL(endpoint).origin, exp: Math.floor(now / 1000) + 12 * 3600, sub: SUBJECT })}`;
   const { kty, crv, x, y, d } = v.key;
-  const key = await crypto.subtle.importKey("jwk", { kty, crv, x, y, d }, { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
+  const key = await crypto.subtle.importKey(
+    "jwk",
+    { kty, crv, x, y, d },
+    { name: "ECDSA", namedCurve: "P-256" },
+    false,
+    ["sign"],
+  );
   const sig = new Uint8Array(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, utf8(text)));
   return `vapid t=${text}.${b64url(sig)}, k=${v.pub}`;
 }
@@ -137,30 +163,46 @@ async function hkdf(salt: Uint8Array, ikm: Uint8Array, info: Uint8Array, bytes: 
 }
 
 // `fixed` (tests): the sender's one-off key pair and salt, random otherwise.
-export async function encrypt(text: string, sub: { p256dh: string; auth: string }, fixed: { pair: CryptoKeyPair; salt: Uint8Array } | null = null) {
+export async function encrypt(
+  text: string,
+  sub: { p256dh: string; auth: string },
+  fixed: { pair: CryptoKeyPair; salt: Uint8Array } | null = null,
+) {
   const theirs = unb64url(sub.p256dh);
-  const pair = fixed?.pair || ((await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"])) as CryptoKeyPair);
+  const pair =
+    fixed?.pair ||
+    ((await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"])) as CryptoKeyPair);
   const salt = fixed?.salt || crypto.getRandomValues(new Uint8Array(16));
   const ours = new Uint8Array((await crypto.subtle.exportKey("raw", pair.publicKey)) as ArrayBuffer);
   const their = await crypto.subtle.importKey("raw", theirs, { name: "ECDH", namedCurve: "P-256" }, false, []);
-  const shared = new Uint8Array(await crypto.subtle.deriveBits({ name: "ECDH", public: their } as any, pair.privateKey, 256));
+  const shared = new Uint8Array(
+    await crypto.subtle.deriveBits({ name: "ECDH", public: their } as any, pair.privateKey, 256),
+  );
   const ikm = await hkdf(unb64url(sub.auth), shared, join(utf8("WebPush: info\0"), theirs, ours), 32);
   const cek = await hkdf(salt, ikm, utf8("Content-Encoding: aes128gcm\0"), 16);
   const nonce = await hkdf(salt, ikm, utf8("Content-Encoding: nonce\0"), 12);
   const aes = await crypto.subtle.importKey("raw", cek, "AES-GCM", false, ["encrypt"]);
   // One record: the text and a 2 that marks it as the last.
-  const body = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv: nonce }, aes, join(utf8(text), Uint8Array.of(2))));
+  const body = new Uint8Array(
+    await crypto.subtle.encrypt({ name: "AES-GCM", iv: nonce }, aes, join(utf8(text), Uint8Array.of(2))),
+  );
   return join(salt, Uint8Array.of(0, 0, 16, 0, ours.length), ours, body);
 }
 
 // ---------- devices ----------
 
 // Only the browsers' own push services: the Worker posts to this address, so it can't be just any URL.
-const HOSTS = [/^fcm\.googleapis\.com$/, /(^|\.)push\.apple\.com$/, /(^|\.)push\.services\.mozilla\.com$/, /(^|\.)notify\.windows\.com$/];
+const HOSTS = [
+  /^fcm\.googleapis\.com$/,
+  /(^|\.)push\.apple\.com$/,
+  /(^|\.)push\.services\.mozilla\.com$/,
+  /(^|\.)notify\.windows\.com$/,
+];
 export function validSub(x: any): x is { endpoint: string; keys: { p256dh: string; auth: string } } {
   try {
     const u = new URL(String(x?.endpoint));
-    if (u.protocol !== "https:" || u.port || u.href.length > 1000 || !HOSTS.some((h) => h.test(u.hostname))) return false;
+    if (u.protocol !== "https:" || u.port || u.href.length > 1000 || !HOSTS.some((h) => h.test(u.hostname)))
+      return false;
     const key = unb64url(String(x.keys?.p256dh));
     return key.length === 65 && key[0] === 4 && unb64url(String(x.keys?.auth)).length === 16;
   } catch {
@@ -168,22 +210,45 @@ export function validSub(x: any): x is { endpoint: string; keys: { p256dh: strin
   }
 }
 
-export async function addDevice(env: Env, x: { endpoint: string; keys: { p256dh: string; auth: string } }, sid: string | null, home = false) {
+export async function addDevice(
+  env: Env,
+  x: { endpoint: string; keys: { p256dh: string; auth: string } },
+  sid: string | null,
+  home = false,
+) {
   // The same phone at the old address is another device to the browser and would show everything twice. There's no
   // telling which one it was, so the oldest from the same push service (Apple, Google...) goes.
   const host = (s: { endpoint: string }) => new URL(s.endpoint).hostname;
-  const sub: PushSub = { endpoint: x.endpoint, p256dh: x.keys.p256dh, auth: x.keys.auth, ...(sid ? { sid } : {}), ...(home ? { home } : {}), at: new Date().toISOString() };
+  const sub: PushSub = {
+    endpoint: x.endpoint,
+    p256dh: x.keys.p256dh,
+    auth: x.keys.auth,
+    ...(sid ? { sid } : {}),
+    ...(home ? { home } : {}),
+    at: new Date().toISOString(),
+  };
   await updatePush(env, (rec) => {
-    const twin = home && !rec.subs.some((s) => s.endpoint === x.endpoint) ? rec.subs.find((s) => !s.home && host(s) === host(x)) : null;
+    const twin =
+      home && !rec.subs.some((s) => s.endpoint === x.endpoint)
+        ? rec.subs.find((s) => !s.home && host(s) === host(x))
+        : null;
     rec.subs = [...rec.subs.filter((s) => s.endpoint !== sub.endpoint && s !== twin), sub].slice(-MAX_DEVICES);
   });
 }
 /** The phone app with this sign-in. Its address changes now and then; the one from before goes. */
 export async function addApp(env: Env, app: Phone, token: string, sid: string) {
-  const sub: PushSub = { endpoint: app === "ios" ? "apns:" + token.toLowerCase() : "fcm:" + token, app, sid, home: true, at: new Date().toISOString() };
+  const sub: PushSub = {
+    endpoint: app === "ios" ? "apns:" + token.toLowerCase() : "fcm:" + token,
+    app,
+    sid,
+    home: true,
+    at: new Date().toISOString(),
+  };
   await updatePush(env, (rec) => {
     if (rec.subs.some((s) => s.endpoint === sub.endpoint && s.sid === sid)) return false;
-    rec.subs = [...rec.subs.filter((s) => s.endpoint !== sub.endpoint && !(s.app && s.sid === sid)), sub].slice(-MAX_DEVICES);
+    rec.subs = [...rec.subs.filter((s) => s.endpoint !== sub.endpoint && !(s.app && s.sid === sid)), sub].slice(
+      -MAX_DEVICES,
+    );
   });
 }
 // Forget the devices that match (one turned off here, or the one signing out). Writes only when there is one.
@@ -196,19 +261,43 @@ export async function dropDevices(env: Env, match: (s: PushSub) => boolean) {
 }
 
 type Outcome = "ok" | "gone" | "failed";
-interface SendOptions { ttl?: number; urgent?: boolean }
+interface SendOptions {
+  ttl?: number;
+  urgent?: boolean;
+}
 /** Send to these devices, browsers and phone apps; what became of each, in their order. */
 export async function sendAll(env: Env, subs: PushSub[], msg: Message, opts: SendOptions = {}): Promise<Outcome[]> {
   const v = subs.some((s) => !s.app) ? await vapid(env) : null;
-  return Promise.all(subs.map((s) => (s.app === "android" ? sendFcm(env, s.endpoint.slice("fcm:".length), msg, opts) : s.app ? sendApns(env, s.endpoint.slice("apns:".length), msg, opts) : v ? sendTo(v, s, msg, opts) : "failed")));
+  return Promise.all(
+    subs.map((s) =>
+      s.app === "android"
+        ? sendFcm(env, s.endpoint.slice("fcm:".length), msg, opts)
+        : s.app
+          ? sendApns(env, s.endpoint.slice("apns:".length), msg, opts)
+          : v
+            ? sendTo(v, s, msg, opts)
+            : "failed",
+    ),
+  );
 }
 
 // Send to one browser: "ok", "gone" (the browser dropped it, or it signed up with an older key pair) or "failed".
-async function sendTo(v: Vapid, sub: PushSub, msg: Message, { ttl = 12 * 3600, urgent = false }: SendOptions): Promise<Outcome> {
+async function sendTo(
+  v: Vapid,
+  sub: PushSub,
+  msg: Message,
+  { ttl = 12 * 3600, urgent = false }: SendOptions,
+): Promise<Outcome> {
   try {
     const res = await fetch(sub.endpoint, {
       method: "POST",
-      headers: { Authorization: await authorization(v, sub.endpoint), "Content-Encoding": "aes128gcm", "Content-Type": "application/octet-stream", TTL: String(ttl), Urgency: urgent ? "high" : "normal" },
+      headers: {
+        Authorization: await authorization(v, sub.endpoint),
+        "Content-Encoding": "aes128gcm",
+        "Content-Type": "application/octet-stream",
+        TTL: String(ttl),
+        Urgency: urgent ? "high" : "normal",
+      },
       body: await encrypt(JSON.stringify(msg), { p256dh: sub.p256dh || "", auth: sub.auth || "" }),
       signal: AbortSignal.timeout(8000),
     });

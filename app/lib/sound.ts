@@ -2,7 +2,13 @@
 import { type AudioPlayer, createAudioPlayer, setAudioModeAsync } from "expo-audio";
 import { Vibration } from "react-native";
 
-const FILES = { tick: require("../assets/sounds/tick.wav"), on: require("../assets/sounds/on.wav"), rest: require("../assets/sounds/rest.wav"), go: require("../assets/sounds/go.wav"), done: require("../assets/sounds/done.wav") };
+const FILES = {
+  tick: require("../assets/sounds/tick.wav"),
+  on: require("../assets/sounds/on.wav"),
+  rest: require("../assets/sounds/rest.wav"),
+  go: require("../assets/sounds/go.wav"),
+  done: require("../assets/sounds/done.wav"),
+};
 export type Beep = keyof typeof FILES;
 let players: Record<Beep, AudioPlayer> | null = null;
 /** Ready before the first one is needed. */
@@ -10,7 +16,9 @@ export function openSound() {
   if (players) return;
   try {
     setAudioModeAsync({ playsInSilentMode: true, interruptionMode: "mixWithOthers" }).catch(() => null);
-    players = Object.fromEntries(Object.entries(FILES).map(([name, file]) => [name, createAudioPlayer(file)])) as Record<Beep, AudioPlayer>;
+    players = Object.fromEntries(
+      Object.entries(FILES).map(([name, file]) => [name, createAudioPlayer(file)]),
+    ) as Record<Beep, AudioPlayer>;
   } catch (e) {
     console.warn("no sound:", e);
   }

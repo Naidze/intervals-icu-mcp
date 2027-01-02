@@ -3,7 +3,8 @@
 // numbers, and the AI coach gets the same rules as text from rulesPrompt(). Pure data and functions, no I/O.
 import type { Goal, Plan, Week } from "../types.js";
 
-export const isHardCat = (cat: string) => !["endurance", "recovery", "easy", "long", "walkrun", "openers"].includes(cat);
+export const isHardCat = (cat: string) =>
+  !["endurance", "recovery", "easy", "long", "walkrun", "openers"].includes(cat);
 
 // Shared limits.
 export const LIMITS = {
@@ -45,7 +46,12 @@ export const PROFILES: Record<string, any> = {
   fitness: P({
     label: "Get fitter and ride more",
     hint: "A balanced 12 weeks: endurance, sweet spot, then some threshold and VO2max. Ends with an FTP test.",
-    quality: { base: ["sweetspot", "tempo"], build: ["sweetspot", "threshold", "vo2max"], peak: ["threshold", "vo2max", "sweetspot"], taper: ["vo2max"] },
+    quality: {
+      base: ["sweetspot", "tempo"],
+      build: ["sweetspot", "threshold", "vo2max"],
+      peak: ["threshold", "vo2max", "sweetspot"],
+      taper: ["vo2max"],
+    },
     long: { build: "tempo" },
     focus: "general fitness: steady aerobic gains with a mix of sweet spot, threshold and VO2max",
   }),
@@ -59,27 +65,40 @@ export const PROFILES: Record<string, any> = {
     easy: { base: "cadence", build: "cadence" },
     longMax: { beginner: 150, intermediate: 210, advanced: 240 },
     hardShare: 0.5,
-    intensity: "polarised (Seiler 80/20): about 80% of sessions pure Z1-Z2, the hard ones long VO2max or threshold efforts, little in between",
+    intensity:
+      "polarised (Seiler 80/20): about 80% of sessions pure Z1-Z2, the hard ones long VO2max or threshold efforts, little in between",
     focus: "aerobic base: more easy volume, a long ride that grows, few hard sessions",
   }),
   weight: P({
     label: "Lose weight",
     hint: "More regular, mostly steady riding with one or two interval days that lift your fitness.",
     split: [0.5, 0.5, 0],
-    quality: { base: ["tempo", "sweetspot"], build: ["sweetspot", "vo2max", "tempo"], peak: ["sweetspot"], taper: ["sweetspot"] },
+    quality: {
+      base: ["tempo", "sweetspot"],
+      build: ["sweetspot", "vo2max", "tempo"],
+      peak: ["sweetspot"],
+      taper: ["sweetspot"],
+    },
     hard: { base: 1, build: 2, peak: 2 },
     easy: { base: "upper", build: "upper", peak: "upper" },
     long: { build: "tempo" },
     longMax: { beginner: 150, intermediate: 180, advanced: 210 },
     hardShare: 0.5,
-    intensity: "mostly upper Z2 for lots of steady time, one or two interval days (sweet spot, short VO2max) to raise fitness",
-    focus: "weight loss: consistency and riding time first, steady endurance, intervals to lift fitness. Hard days are never fasted",
+    intensity:
+      "mostly upper Z2 for lots of steady time, one or two interval days (sweet spot, short VO2max) to raise fitness",
+    focus:
+      "weight loss: consistency and riding time first, steady endurance, intervals to lift fitness. Hard days are never fasted",
   }),
   ftp: P({
     label: "Raise my FTP",
     hint: "Sweet spot base, then threshold and VO2max. Tests at the start of the build and at the end.",
     split: [0.4, 0.4, 0.2],
-    quality: { base: ["sweetspot", "tempo"], build: ["threshold", "sweetspot", "vo2max"], peak: ["threshold", "vo2max", "sweetspot"], taper: ["threshold"] },
+    quality: {
+      base: ["sweetspot", "tempo"],
+      build: ["threshold", "sweetspot", "vo2max"],
+      peak: ["threshold", "vo2max", "sweetspot"],
+      taper: ["threshold"],
+    },
     prefer: ["ou", "2x20", "3x15", "3x12", "progressive", "2x30", "3x20"],
     testBuild: true,
     focus: "raise FTP: lots of time at sweet spot and threshold, over-unders, with VO2max to lift the ceiling",
@@ -88,7 +107,12 @@ export const PROFILES: Record<string, any> = {
     label: "Climb better",
     hint: "Long sweet spot and threshold efforts, low-cadence strength and climb simulations.",
     split: [0.4, 0.4, 0.2],
-    quality: { base: ["tempo", "sweetspot"], build: ["sweetspot", "threshold", "vo2max"], peak: ["threshold", "vo2max", "sweetspot"], taper: ["threshold"] },
+    quality: {
+      base: ["tempo", "sweetspot"],
+      build: ["sweetspot", "threshold", "vo2max"],
+      peak: ["threshold", "vo2max", "sweetspot"],
+      taper: ["threshold"],
+    },
     prefer: ["climb", "cadence", "lowcad", "ladder", "ou", "2x20", "3x20", "5x5", "4x5", "4x8"],
     easy: { base: "lowcad", build: "lowcad" },
     long: { build: "tempo", peak: "ssfinish" },
@@ -98,26 +122,43 @@ export const PROFILES: Record<string, any> = {
     label: "Sprint faster",
     hint: "Short all-out sprints and anaerobic efforts on fresh legs, on top of a solid base.",
     split: [0.35, 0.4, 0.25],
-    quality: { base: ["sweetspot", "sprint", "tempo"], build: ["sprint", "anaerobic", "vo2max"], peak: ["sprint", "anaerobic", "vo2max"], taper: ["sprint"] },
+    quality: {
+      base: ["sweetspot", "sprint", "tempo"],
+      build: ["sprint", "anaerobic", "vo2max"],
+      peak: ["sprint", "anaerobic", "vo2max"],
+      taper: ["sprint"],
+    },
     prefer: ["standing", "overgeared", "leadout", "sp-", "an-", "repeat"],
     easy: { base: "bursts", build: "sprints", peak: "sprints" },
     test: "test-profile",
-    intensity: "endurance most days, short neuromuscular and anaerobic work on fresh legs, full recovery between sprints",
+    intensity:
+      "endurance most days, short neuromuscular and anaerobic work on fresh legs, full recovery between sprints",
     focus: "sprinting: peak power and the jump, repeatable sprints, anaerobic capacity",
   }),
   "event:endurance": P({
     label: "Long ride or gran fondo",
     split: [0.45, 0.35, 0.2],
-    quality: { base: ["sweetspot", "tempo"], build: ["sweetspot", "tempo", "threshold"], peak: ["threshold", "sweetspot", "vo2max"], taper: ["sweetspot"] },
+    quality: {
+      base: ["sweetspot", "tempo"],
+      build: ["sweetspot", "tempo", "threshold"],
+      peak: ["threshold", "sweetspot", "vo2max"],
+      taper: ["sweetspot"],
+    },
     prefer: ["2x30", "3x20", "2x40", "tempo-60", "1x60", "3x25"],
     long: { base: "", build: "tempo", peak: "ssfinish" },
     longMax: { beginner: 150, intermediate: 210, advanced: 240 },
-    focus: "a long event: a long ride that grows toward most of the event's duration, sweet spot and tempo for steady power, fuelling practice",
+    focus:
+      "a long event: a long ride that grows toward most of the event's duration, sweet spot and tempo for steady power, fuelling practice",
   }),
   "event:race": P({
     label: "Road race",
     split: [0.4, 0.35, 0.25],
-    quality: { base: ["sweetspot", "tempo"], build: ["threshold", "vo2max", "sweetspot"], peak: ["vo2max", "anaerobic", "threshold"], taper: ["vo2max"] },
+    quality: {
+      base: ["sweetspot", "tempo"],
+      build: ["threshold", "vo2max", "sweetspot"],
+      peak: ["vo2max", "anaerobic", "threshold"],
+      taper: ["vo2max"],
+    },
     prefer: ["attacks", "surge", "ou", "30-15", "40-20", "hardstart"],
     easy: { build: "bursts", peak: "bursts" },
     long: { build: "tempo" },
@@ -126,7 +167,12 @@ export const PROFILES: Record<string, any> = {
   "event:crit": P({
     label: "Criterium or short race",
     split: [0.35, 0.4, 0.25],
-    quality: { base: ["sweetspot", "tempo"], build: ["vo2max", "anaerobic", "threshold"], peak: ["anaerobic", "sprint", "vo2max"], taper: ["anaerobic"] },
+    quality: {
+      base: ["sweetspot", "tempo"],
+      build: ["vo2max", "anaerobic", "threshold"],
+      peak: ["anaerobic", "sprint", "vo2max"],
+      taper: ["anaerobic"],
+    },
     prefer: ["crit", "attacks", "bridge", "repeat", "30-15", "40-20", "tabata", "30-30"],
     easy: { build: "bursts", peak: "sprints" },
     focus: "a criterium: repeated hard accelerations, short anaerobic efforts and a finishing sprint",
@@ -134,7 +180,12 @@ export const PROFILES: Record<string, any> = {
   "event:climb": P({
     label: "Hill climb or mountain event",
     split: [0.4, 0.35, 0.25],
-    quality: { base: ["tempo", "sweetspot"], build: ["sweetspot", "threshold", "vo2max"], peak: ["threshold", "vo2max", "sweetspot"], taper: ["threshold"] },
+    quality: {
+      base: ["tempo", "sweetspot"],
+      build: ["sweetspot", "threshold", "vo2max"],
+      peak: ["threshold", "vo2max", "sweetspot"],
+      taper: ["threshold"],
+    },
     prefer: ["climb", "cadence", "lowcad", "ladder", "ou", "2x20", "3x20", "5x5", "4x8"],
     easy: { base: "lowcad", build: "lowcad" },
     long: { build: "tempo", peak: "ssfinish" },
@@ -143,7 +194,12 @@ export const PROFILES: Record<string, any> = {
   "event:tt": P({
     label: "Time trial",
     split: [0.4, 0.35, 0.25],
-    quality: { base: ["sweetspot", "tempo"], build: ["sweetspot", "threshold", "vo2max"], peak: ["threshold", "vo2max", "sweetspot"], taper: ["threshold"] },
+    quality: {
+      base: ["sweetspot", "tempo"],
+      build: ["sweetspot", "threshold", "vo2max"],
+      peak: ["threshold", "vo2max", "sweetspot"],
+      taper: ["threshold"],
+    },
     prefer: ["tt-", "th-30", "th-40", "2x20", "3x15", "2x25", "2x30", "1x45", "1x60", "tempo-60"],
     focus: "a time trial: long steady efforts at and just under FTP, even pacing",
   }),
@@ -174,7 +230,12 @@ export const RUN_PROFILES: Record<string, any> = {
   "run:fitness": RP({
     label: "Run fitter",
     hint: "A balanced 12 weeks: easy running, a growing long run, then threshold and VO2max sessions. Ends with a threshold test.",
-    quality: { base: ["steady", "hills"], build: ["threshold", "vo2max"], peak: ["vo2max", "threshold"], taper: ["threshold"] },
+    quality: {
+      base: ["steady", "hills"],
+      build: ["threshold", "vo2max"],
+      peak: ["vo2max", "threshold"],
+      taper: ["threshold"],
+    },
     focus: "general running fitness: easy volume, a growing long run, threshold and VO2max sessions",
   }),
   "run:base": RP({
@@ -191,7 +252,12 @@ export const RUN_PROFILES: Record<string, any> = {
   "run:event:5k": RP({
     label: "5 km",
     split: [0.4, 0.35, 0.25],
-    quality: { base: ["hills", "threshold"], build: ["vo2max", "threshold"], peak: ["vo2max", "speed", "threshold"], taper: ["vo2max"] },
+    quality: {
+      base: ["hills", "threshold"],
+      build: ["vo2max", "threshold"],
+      peak: ["vo2max", "speed", "threshold"],
+      taper: ["vo2max"],
+    },
     prefer: ["5k", "vo2", "fartlek"],
     longMax: { beginner: 60, intermediate: 75, advanced: 90 },
     focus: "a 5 km race: VO2max reps at 5 km pace, threshold, and speed for the finish",
@@ -199,7 +265,12 @@ export const RUN_PROFILES: Record<string, any> = {
   "run:event:10k": RP({
     label: "10 km",
     split: [0.4, 0.35, 0.25],
-    quality: { base: ["hills", "threshold"], build: ["threshold", "vo2max"], peak: ["vo2max", "threshold", "race"], taper: ["threshold"] },
+    quality: {
+      base: ["hills", "threshold"],
+      build: ["threshold", "vo2max"],
+      peak: ["vo2max", "threshold", "race"],
+      taper: ["threshold"],
+    },
     prefer: ["10k", "th-", "cruise"],
     longMax: { beginner: 75, intermediate: 90, advanced: 105 },
     focus: "a 10 km race: threshold and cruise intervals, VO2max reps, some 10 km race pace",
@@ -207,7 +278,12 @@ export const RUN_PROFILES: Record<string, any> = {
   "run:event:half": RP({
     label: "Half marathon",
     split: [0.45, 0.35, 0.2],
-    quality: { base: ["steady", "hills"], build: ["threshold", "steady"], peak: ["race", "threshold", "vo2max"], taper: ["threshold"] },
+    quality: {
+      base: ["steady", "hills"],
+      build: ["threshold", "steady"],
+      peak: ["race", "threshold", "vo2max"],
+      taper: ["threshold"],
+    },
     long: { build: "prog", peak: "prog" },
     prefer: ["hm", "tempo", "th-"],
     longMax: { beginner: 105, intermediate: 120, advanced: 135 },
@@ -216,33 +292,63 @@ export const RUN_PROFILES: Record<string, any> = {
   "run:event:marathon": RP({
     label: "Marathon",
     split: [0.45, 0.35, 0.2],
-    quality: { base: ["steady", "hills"], build: ["steady", "threshold"], peak: ["race", "steady", "threshold"], taper: ["steady"] },
+    quality: {
+      base: ["steady", "hills"],
+      build: ["steady", "threshold"],
+      peak: ["race", "steady", "threshold"],
+      taper: ["steady"],
+    },
     long: { build: "mp", peak: "mp" },
     prefer: ["mp", "steady"],
     longMax: { beginner: 150, intermediate: 165, advanced: 180 },
     easyMax: { beginner: 45, intermediate: 60, advanced: 75 },
-    focus: "a marathon: a long run that grows to about three hours with marathon-pace blocks, steady running, threshold",
+    focus:
+      "a marathon: a long run that grows to about three hours with marathon-pace blocks, steady running, threshold",
   }),
 };
-export const RUN_GOAL_TYPES: Record<string, any> = { event: "Get ready for a race", fitness: RUN_PROFILES["run:fitness"].label, base: RUN_PROFILES["run:base"].label };
+export const RUN_GOAL_TYPES: Record<string, any> = {
+  event: "Get ready for a race",
+  fitness: RUN_PROFILES["run:fitness"].label,
+  base: RUN_PROFILES["run:base"].label,
+};
 export const RUN_GOAL_HINTS = { fitness: RUN_PROFILES["run:fitness"].hint, base: RUN_PROFILES["run:base"].hint };
-export const RUN_FOCUS = Object.fromEntries(["5k", "10k", "half", "marathon"].map((k) => [k, RUN_PROFILES["run:event:" + k].label]));
+export const RUN_FOCUS = Object.fromEntries(
+  ["5k", "10k", "half", "marathon"].map((k) => [k, RUN_PROFILES["run:event:" + k].label]),
+);
 export const isRunGoal = (goal: any) => goal?.sport === "run";
 
 // Goal types and event kinds, as shown on the goal form.
-export const GOAL_TYPES: Record<string, any> = Object.fromEntries(["event", "ftp", "fitness", "base", "weight", "climb", "sprint"].map((k) => [k, k === "event" ? "Get ready for an event" : PROFILES[k].label]));
-export const GOAL_HINTS = Object.fromEntries(Object.keys(GOAL_TYPES).filter((k) => PROFILES[k]).map((k) => [k, PROFILES[k].hint]));
-export const FOCUS = Object.fromEntries(["endurance", "race", "crit", "climb", "tt"].map((k) => [k, PROFILES["event:" + k].label]));
+export const GOAL_TYPES: Record<string, any> = Object.fromEntries(
+  ["event", "ftp", "fitness", "base", "weight", "climb", "sprint"].map((k) => [
+    k,
+    k === "event" ? "Get ready for an event" : PROFILES[k].label,
+  ]),
+);
+export const GOAL_HINTS = Object.fromEntries(
+  Object.keys(GOAL_TYPES)
+    .filter((k) => PROFILES[k])
+    .map((k) => [k, PROFILES[k].hint]),
+);
+export const FOCUS = Object.fromEntries(
+  ["endurance", "race", "crit", "climb", "tt"].map((k) => [k, PROFILES["event:" + k].label]),
+);
 
 export function profileFor(goal: Goal) {
-  if (isRunGoal(goal)) return goal.type === "event" ? RUN_PROFILES["run:event:" + goal.focus] || RUN_PROFILES["run:event:10k"] : RUN_PROFILES["run:" + goal.type] || RUN_PROFILES["run:fitness"];
+  if (isRunGoal(goal))
+    return goal.type === "event"
+      ? RUN_PROFILES["run:event:" + goal.focus] || RUN_PROFILES["run:event:10k"]
+      : RUN_PROFILES["run:" + goal.type] || RUN_PROFILES["run:fitness"];
   if (goal?.type === "event") return PROFILES["event:" + goal.focus] || PROFILES["event:endurance"];
   return PROFILES[goal?.type] || PROFILES.fitness;
 }
 
-export const goalLabel = (goal: Goal) => (goal?.type === "event" ? `${goal.name || "event"} on ${goal.date} (${profileFor(goal).label.toLowerCase()}${isRunGoal(goal) ? " run" : ""})` : profileFor(goal).label.toLowerCase());
+export const goalLabel = (goal: Goal) =>
+  goal?.type === "event"
+    ? `${goal.name || "event"} on ${goal.date} (${profileFor(goal).label.toLowerCase()}${isRunGoal(goal) ? " run" : ""})`
+    : profileFor(goal).label.toLowerCase();
 
-const weekMinutes = (days: Record<string, number>): number => Object.values(days || {}).reduce((a: number, m: number) => a + (m >= 30 ? m : 0), 0);
+const weekMinutes = (days: Record<string, number>): number =>
+  Object.values(days || {}).reduce((a: number, m: number) => a + (m >= 30 ? m : 0), 0);
 export const isCrunched = (days: any) => weekMinutes(days) <= LIMITS.crunchedMinutes;
 
 // Most hard rides in a week. `n` = riding days that week. Beginners get at most 2; time-crunched riders
@@ -264,7 +370,10 @@ export function hardCapFor({ phase, recovery }: Week, n: number, level: string, 
 
 // Difficulty 1-10 for a week's workouts: rises through each phase, drops in recovery weeks and the taper.
 export const targetLevel = (phase: string, weekInPhase: number, recovery: boolean, level: string) =>
-  Math.max(1, Math.min(10, 3 + weekInPhase * 2 + (LEVEL_SHIFT[level] || 0) - (recovery ? 3 : 0) - (phase === "taper" ? 3 : 0)));
+  Math.max(
+    1,
+    Math.min(10, 3 + weekInPhase * 2 + (LEVEL_SHIFT[level] || 0) - (recovery ? 3 : 0) - (phase === "taper" ? 3 : 0)),
+  );
 
 // Which weeks may hold a test: the last week of a non-event plan, and for FTP plans the first build week.
 export function testWeeks(plan: { goal: Goal; weeks: Pick<Week, "n" | "phase">[] }) {
@@ -295,14 +404,24 @@ export function rulesPrompt(plan: Plan) {
     `Goal: ${prof.focus}.`,
     `Intensity spread: ${prof.intensity}.${crunched ? " The rider is time-crunched (6 h a week or less), so most rides carry some structure and sweet spot does a lot of the work (Carmichael), but recovery rules still apply." : ""}`,
     `Phases (from proven plans like TrainerRoad, Friel and British Cycling):`,
-    ...phases.map((p) => `- ${p[0].toUpperCase() + p.slice(1)}: ${PHASE_TEXT[p]}. Hard categories, most important first: ${(prof.quality[p] || []).join(", ")}.`),
+    ...phases.map(
+      (p) =>
+        `- ${p[0].toUpperCase() + p.slice(1)}: ${PHASE_TEXT[p]}. Hard categories, most important first: ${(prof.quality[p] || []).join(", ")}.`,
+    ),
     `Every ${LIMITS.recoveryEvery}th week is a recovery week: shorter rides, at most one hard ride and an easier one.`,
     `Hard rides are every category except endurance and recovery. Each week has a most-hard-rides limit; never two hard rides on consecutive days, also across weeks (Sunday then Monday). The day after a hard ride is easy.`,
     `Keep hard workouts to at most ${Math.round(prof.hardShare * 100)}% of the week's riding time. Put the long endurance ride on the day with the most time, at most ${longMax} min for this rider.`,
     `Strength days (the rider's own sessions, planned outside Watts Next): no hard ride on them or the day after, and rides on them are easy and at most ${LIMITS.strengthRideMax} min.`,
-    prof.prefer.length ? `Workouts that suit this goal best have these in their id: ${prof.prefer.join(", ")}. Prefer them when they fit.` : "",
+    prof.prefer.length
+      ? `Workouts that suit this goal best have these in their id: ${prof.prefer.join(", ")}. Prefer them when they fit.`
+      : "",
     Object.keys(prof.long).length || Object.keys(prof.easy).length
-      ? `Endurance variety: ${[...Object.entries(prof.long).filter(([, v]) => v).map(([p, v]) => `long ride in ${p} can be an endurance ride with "${v}" in its id`), ...Object.entries(prof.easy).map(([p, v]) => `one other endurance ride in ${p} can have "${v}" in its id`)].join("; ")}.`
+      ? `Endurance variety: ${[
+          ...Object.entries(prof.long)
+            .filter(([, v]) => v)
+            .map(([p, v]) => `long ride in ${p} can be an endurance ride with "${v}" in its id`),
+          ...Object.entries(prof.easy).map(([p, v]) => `one other endurance ride in ${p} can have "${v}" in its id`),
+        ].join("; ")}.`
       : "",
     `Difficulty (level 1-10) rises through each phase and drops in recovery weeks; follow the suggested difficulty per week. Vary the workouts from week to week.`,
     plan.goal.type === "event"

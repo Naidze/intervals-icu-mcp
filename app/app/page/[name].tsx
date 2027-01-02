@@ -7,5 +7,13 @@ import PlanScreen from "../(tabs)/plan";
 
 export default function Page() {
   const { name } = useLocalSearchParams<{ name: string }>();
-  return name === "plan" ? <PlanScreen /> : name === "coach" ? <CoachScreen alone /> : name === "progress" ? <NumbersPage name="progress" title="Progress" /> : <Today />;
+  return name === "plan" ? (
+    <PlanScreen />
+  ) : name === "coach" ? (
+    <CoachScreen alone />
+  ) : name === "progress" ? (
+    <NumbersPage name="progress" title="Progress" />
+  ) : (
+    <Today />
+  );
 }

@@ -7,7 +7,8 @@ import { SAMPLE, useSession } from "./session";
 
 const WRONG: Record<string, string> = { denied: "You didn't allow access on Garmin, so nothing was connected." };
 export function useGarmin(send: (s: Send) => Promise<unknown>, say: (text: string) => void) {
-  const { token } = useSession(), [away, setAway] = useState(false);
+  const { token } = useSession(),
+    [away, setAway] = useState(false);
   const garmin = async () => {
     if (token === SAMPLE) return say(NOT_SAMPLE);
     setAway(true);

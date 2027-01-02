@@ -35,14 +35,18 @@ interface Item {
   day: Day;
   merge: Merge;
 }
-const day = (x: any, merge: Merge): Item | null => (DATE_RE.test(x.calendarDate) && isRecent(Date.parse(x.calendarDate)) ? { day: x.calendarDate, merge } : null);
+const day = (x: any, merge: Merge): Item | null =>
+  DATE_RE.test(x.calendarDate) && isRecent(Date.parse(x.calendarDate)) ? { day: x.calendarDate, merge } : null;
 const isRecent = (ms: number) => Math.abs(Date.now() - ms) < KEEP_DAYS * 86400e3;
 
 // When the watch was recording, from the times it had a heart rate: [[from, to]] in seconds of the day. The heart rate
 // itself isn't kept. A watch that stopped in the night shows here (night.ts).
 const WORN_GAP = 1800;
 function worn(samples: any): [number, number][] | undefined {
-  const at = Object.entries(samples || {}).filter(([s, v]) => /^\d{1,6}$/.test(s) && (pos(v) || 0) > 0).map(([s]) => Number(s)).sort((a, b) => a - b);
+  const at = Object.entries(samples || {})
+    .filter(([s, v]) => /^\d{1,6}$/.test(s) && (pos(v) || 0) > 0)
+    .map(([s]) => Number(s))
+    .sort((a, b) => a - b);
   const out: [number, number][] = [];
   for (const s of at) {
     const last = out.at(-1);
@@ -55,25 +59,42 @@ function worn(samples: any): [number, number][] | undefined {
 // A day's summary is sent again with each sync, longer every time; one that comes late doesn't replace a newer one.
 const daily = (x: any) => {
   const now = {
-    secs: pos(x.durationInSeconds), steps: pos(x.steps), restingHR: pos(x.restingHeartRateInBeatsPerMinute) || undefined, stressAvg: pos(x.averageStressLevel), stressMax: pos(x.maxStressLevel),
-    bbCharged: pos(x.bodyBatteryChargedValue), bbDrained: pos(x.bodyBatteryDrainedValue),
-    start: num(x.startTimeInSeconds), off: num(x.startTimeOffsetInSeconds), worn: worn(x.timeOffsetHeartRateSamples),
+    secs: pos(x.durationInSeconds),
+    steps: pos(x.steps),
+    restingHR: pos(x.restingHeartRateInBeatsPerMinute) || undefined,
+    stressAvg: pos(x.averageStressLevel),
+    stressMax: pos(x.maxStressLevel),
+    bbCharged: pos(x.bodyBatteryChargedValue),
+    bbDrained: pos(x.bodyBatteryDrainedValue),
+    start: num(x.startTimeInSeconds),
+    off: num(x.startTimeOffsetInSeconds),
+    worn: worn(x.timeOffsetHeartRateSamples),
   };
   return day(x, (old) => ((old?.daily?.secs || 0) > (now.secs || 0) ? old : { ...old, daily: now }));
 };
 // The main sleep of the day: a corrected version of the same one, or a longer one (not a nap).
 const sleep = (x: any) => {
   const now = {
-    start: num(x.startTimeInSeconds), secs: pos(x.durationInSeconds), deep: pos(x.deepSleepDurationInSeconds), light: pos(x.lightSleepDurationInSeconds), rem: pos(x.remSleepInSeconds),
-    awake: pos(x.awakeDurationInSeconds), score: pos(x.overallSleepScore?.value),
+    start: num(x.startTimeInSeconds),
+    secs: pos(x.durationInSeconds),
+    deep: pos(x.deepSleepDurationInSeconds),
+    light: pos(x.lightSleepDurationInSeconds),
+    rem: pos(x.remSleepInSeconds),
+    awake: pos(x.awakeDurationInSeconds),
+    score: pos(x.overallSleepScore?.value),
   };
   const nap = napSeconds(x.totalNapDurationInSeconds, x.naps);
-  return day(x, old => {
-    const main = old?.sleep && (!now.secs || (old.sleep.start !== now.start && old.sleep.secs > now.secs)) ? old.sleep : now;
+  return day(x, (old) => {
+    const main =
+      old?.sleep && (!now.secs || (old.sleep.start !== now.start && old.sleep.secs > now.secs)) ? old.sleep : now;
     return { ...old, sleep: { ...main, napSecs: nap ?? old?.sleep?.napSecs } };
   });
 };
-const hrv = (x: any) => day(x, (old) => ({ ...old, hrv: { avg: pos(x.lastNightAvg) || undefined, high: pos(x.lastNight5MinHigh) || undefined } }));
+const hrv = (x: any) =>
+  day(x, (old) => ({
+    ...old,
+    hrv: { avg: pos(x.lastNightAvg) || undefined, high: pos(x.lastNight5MinHigh) || undefined },
+  }));
 // Body Battery comes with the stress readings, sometimes a part of the day at a time. A level every quarter of an hour
 // is kept for the graph.
 const SLOT = 900;
@@ -81,11 +102,14 @@ const stress = (x: any) => {
   const start = num(x.startTimeInSeconds);
   if (start == null) return null;
   type Point = [number, number];
-  const samples = (data: unknown): Point[] => Object.entries(data || {}).flatMap(([s, value]): Point[] => {
-    const v = pos(value), offset = Number(s);
-    return v != null && v <= 100 && offset >= 0 && offset <= 86400 ? [[start + offset, v]] : [];
-  });
-  const points = samples(x.timeOffsetBodyBatteryValues), readings = samples(x.timeOffsetStressLevelValues);
+  const samples = (data: unknown): Point[] =>
+    Object.entries(data || {}).flatMap(([s, value]): Point[] => {
+      const v = pos(value),
+        offset = Number(s);
+      return v != null && v <= 100 && offset >= 0 && offset <= 86400 ? [[start + offset, v]] : [];
+    });
+  const points = samples(x.timeOffsetBodyBatteryValues),
+    readings = samples(x.timeOffsetStressLevelValues);
   if (!points.length && !readings.length) return null;
   // Retain one reading per quarter hour, even on overlapping and out-of-order pushes.
   const merge = (previous: Point[] = [], incoming: Point[]) => {
@@ -100,7 +124,7 @@ const stress = (x: any) => {
     const o = old?.stress;
     const next = { ...o };
     if (points.length) {
-      const levels = points.map(p => p[1]);
+      const levels = points.map((p) => p[1]);
       next.bbHigh = Math.max(...levels, o?.bbHigh ?? -1);
       next.bbLow = Math.min(...levels, o?.bbLow ?? 999);
       next.off = num(x.startTimeOffsetInSeconds) ?? o?.off ?? 0;
@@ -110,29 +134,56 @@ const stress = (x: any) => {
     return { ...old, stress: next };
   });
 };
-const metrics = (x: any) => day(x, (old) => ({ ...old, vo2: { run: pos(x.vo2Max) || undefined, bike: pos(x.vo2MaxCycling) || undefined } }));
+const metrics = (x: any) =>
+  day(x, (old) => ({ ...old, vo2: { run: pos(x.vo2Max) || undefined, bike: pos(x.vo2MaxCycling) || undefined } }));
 const activity = (x: any): Item | null => {
-  const id = String(x.activityId ?? ""), start = num(x.startTimeInSeconds);
+  const id = String(x.activityId ?? ""),
+    start = num(x.startTimeInSeconds);
   if (!/^\d{1,20}$/.test(id) || start == null || !isRecent(start * 1000)) return null;
   const now = {
-    id, name: text(x.activityName), type: text(x.activityType), startLocal: new Date((start + (num(x.startTimeOffsetInSeconds) || 0)) * 1000).toISOString().slice(0, 19), start,
-    secs: pos(x.durationInSeconds), distance: pos(x.distanceInMeters), avgHR: pos(x.averageHeartRateInBeatsPerMinute), maxHR: pos(x.maxHeartRateInBeatsPerMinute), calories: pos(x.activeKilocalories),
-    device: text(x.deviceName), manual: x.manual === true || undefined, // the device's name is shown with the data (Garmin's brand rules)
+    id,
+    name: text(x.activityName),
+    type: text(x.activityType),
+    startLocal: new Date((start + (num(x.startTimeOffsetInSeconds) || 0)) * 1000).toISOString().slice(0, 19),
+    start,
+    secs: pos(x.durationInSeconds),
+    distance: pos(x.distanceInMeters),
+    avgHR: pos(x.averageHeartRateInBeatsPerMinute),
+    maxHR: pos(x.maxHeartRateInBeatsPerMinute),
+    calories: pos(x.activeKilocalories),
+    device: text(x.deviceName),
+    manual: x.manual === true || undefined, // the device's name is shown with the data (Garmin's brand rules)
   };
   return { day: now.startLocal.slice(0, 10), merge: (old) => ({ ...old, acts: { ...old?.acts, [id]: now } }) };
 };
 
-const READ: Record<string, (x: any) => Item | null> = { dailies: daily, sleeps: sleep, hrv, stressDetails: stress, userMetrics: metrics, activities: activity, manuallyUpdatedActivities: activity };
+const READ: Record<string, (x: any) => Item | null> = {
+  dailies: daily,
+  sleeps: sleep,
+  hrv,
+  stressDetails: stress,
+  userMetrics: metrics,
+  activities: activity,
+  manuallyUpdatedActivities: activity,
+};
 
 type SleepSaved = (space: string, day: Day) => void;
-export async function handleGarminPush(request: Request, env: Env, secret: string, onSleep?: SleepSaved): Promise<Response> {
+export async function handleGarminPush(
+  request: Request,
+  env: Env,
+  secret: string,
+  onSleep?: SleepSaved,
+): Promise<Response> {
   if (!env.GARMIN_PUSH_SECRET) return new Response("Not found", { status: 404 });
   const client = request.headers.get("garmin-client-id");
-  if (!timingSafeEqual(secret, env.GARMIN_PUSH_SECRET) || (client && client !== env.GARMIN_CLIENT_ID)) return new Response("Forbidden", { status: 403 });
+  if (!timingSafeEqual(secret, env.GARMIN_PUSH_SECRET) || (client && client !== env.GARMIN_CLIENT_ID))
+    return new Response("Forbidden", { status: 403 });
   const body = await request.json<any>().catch(() => null);
   if (!body || typeof body !== "object") return new Response("Bad request", { status: 400 });
   try {
-    return (await take(env, body, onSleep)) ? Response.json({ ok: true }) : new Response("Send the rest again", { status: 503 });
+    return (await take(env, body, onSleep))
+      ? Response.json({ ok: true })
+      : new Response("Send the rest again", { status: 503 });
   } catch (e) {
     await report(env, "Saving what Garmin sent", e);
     return new Response("Not saved", { status: 500 });
@@ -141,31 +192,42 @@ export async function handleGarminPush(request: Request, env: Env, secret: strin
 
 /** Save all of it; false when some is left for next time. */
 async function take(env: Env, body: any, onSleep?: SleepSaved): Promise<boolean> {
-  const list = (name: string): any[] => (Array.isArray(body[name]) ? body[name].filter((x: any) => x && typeof x.userId === "string") : []);
+  const list = (name: string): any[] =>
+    Array.isArray(body[name]) ? body[name].filter((x: any) => x && typeof x.userId === "string") : [];
   const kinds = Object.keys(READ).map((name) => [name, list(name)] as const);
-  const gone = list("deregistrations"), changed = list("userPermissionsChange");
+  const gone = list("deregistrations"),
+    changed = list("userPermissionsChange");
   const users = [...new Set([...kinds.flatMap(([, l]) => l), ...gone, ...changed].map((x) => x.userId as string))];
   // Data for someone who isn't connected (any more) is dropped.
-  const riders = new Map((await Promise.all(users.map(async (u) => [u, await riderOfGarmin(env, u)] as const))).filter((x): x is readonly [string, string] => !!x[1]));
+  const riders = new Map(
+    (await Promise.all(users.map(async (u) => [u, await riderOfGarmin(env, u)] as const))).filter(
+      (x): x is readonly [string, string] => !!x[1],
+    ),
+  );
   // They ended it on Garmin's side: what it sent goes, and so does anything else in this message.
   for (const user of new Set(gone.map((x) => x.userId))) {
     const id = riders.get(user);
     if (id) await forgetGarmin(env, id);
     riders.delete(user);
   }
-  for (const x of changed) if (riders.has(x.userId)) await setGarminPermissions(env, riders.get(x.userId)!, permissionList(x));
+  for (const x of changed)
+    if (riders.has(x.userId)) await setGarminPermissions(env, riders.get(x.userId)!, permissionList(x));
 
   // Paused: nothing of theirs is read or kept (ending the connection and permissions, above, still count).
-  const accounts = await Promise.all([...riders].map(async ([user, id]) => [user, await readAccount(env, id)] as const));
+  const accounts = await Promise.all(
+    [...riders].map(async ([user, id]) => [user, await readAccount(env, id)] as const),
+  );
   for (const [user, rec] of accounts) if (rec?.garminLink?.paused) riders.delete(user);
 
   const sleeps = new Map<string, { space: string; day: Day }>();
   const todo = new Map<string, Merge[]>(); // key -> what to do with it, in order
   for (const [name, items] of kinds) {
     for (const x of items) {
-      const id = riders.get(x.userId), item = id ? READ[name](x) : null;
+      const id = riders.get(x.userId),
+        item = id ? READ[name](x) : null;
       if (!id || !item) continue;
-      const space = await spaceOf(env, id), key = riderPrefix(space) ? riderPrefix(space) + dayKey(item.day).slice("watts:".length) : dayKey(item.day);
+      const space = await spaceOf(env, id),
+        key = riderPrefix(space) ? riderPrefix(space) + dayKey(item.day).slice("watts:".length) : dayKey(item.day);
       if (name === "sleeps") sleeps.set(key, { space, day: item.day });
       todo.set(key, [...(todo.get(key) || []), item.merge]);
     }
@@ -173,15 +235,19 @@ async function take(env: Env, body: any, onSleep?: SleepSaved): Promise<boolean>
   const apply = (merges: Merge[]) => (old: any) => merges.reduce((rec, m) => m(rec), old);
   // Read together (one query), and only what's different is saved.
   const now = await Promise.all([...todo.keys()].map((k) => env.USERS.get(k)));
-  const news = [...todo].filter(([, merges], i) => JSON.stringify(apply(merges)(now[i] ? JSON.parse(now[i]!) : null)) !== now[i]);
+  const news = [...todo].filter(
+    ([, merges], i) => JSON.stringify(apply(merges)(now[i] ? JSON.parse(now[i]!) : null)) !== now[i],
+  );
   for (const [key, merges] of news.slice(0, MAX_CHANGES)) await updateRecord(env, key, apply(merges), TTL);
   // Someone who disconnected while this was being saved: it goes too.
   if (news.length) {
-    for (const [user, id] of riders) if ((await riderOfGarmin(env, user)) !== id) await dropGarminData(env, await spaceOf(env, id));
+    for (const [user, id] of riders)
+      if ((await riderOfGarmin(env, user)) !== id) await dropGarminData(env, await spaceOf(env, id));
   }
-  if (onSleep) for (const [key] of news.slice(0, MAX_CHANGES)) {
-    const sleep = sleeps.get(key);
-    if (sleep) onSleep(sleep.space, sleep.day);
-  }
+  if (onSleep)
+    for (const [key] of news.slice(0, MAX_CHANGES)) {
+      const sleep = sleeps.get(key);
+      if (sleep) onSleep(sleep.space, sleep.day);
+    }
   return news.length <= MAX_CHANGES;
 }

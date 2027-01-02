@@ -6,11 +6,15 @@ import { intervals } from "../intervals/api.js";
 
 const putSettings = (cred: string, id: any, body: any) =>
   intervals(cred, `/athlete/0/sport-settings/${id}`, { method: "PUT", body: JSON.stringify(body) }).catch((e) => {
-    if (/Intervals\.icu 40[13]/.test(String(e?.message)) || /no longer accepts/.test(String(e?.message))) throw Object.assign(new Error("scope"), { scope: true });
+    if (/Intervals\.icu 40[13]/.test(String(e?.message)) || /no longer accepts/.test(String(e?.message)))
+      throw Object.assign(new Error("scope"), { scope: true });
     throw e;
   });
 /** Threshold pace (m/s) and heart rate of the Run settings. Without Run settings only Watts Next keeps the pace. */
-export async function applyRunThresholds(cred: string, { pace = null, lthr = null }: { pace?: number | null; lthr?: number | null }) {
+export async function applyRunThresholds(
+  cred: string,
+  { pace = null, lthr = null }: { pace?: number | null; lthr?: number | null },
+) {
   const list = await intervals(cred, "/athlete/0/sport-settings");
   const run = (Array.isArray(list) ? list : []).find((s: any) => (s.types || []).includes("Run"));
   if (run) return putSettings(cred, run.id, { ...(pace ? { threshold_pace: pace } : {}), ...(lthr ? { lthr } : {}) });

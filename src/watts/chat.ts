@@ -11,10 +11,41 @@ import type { GymCtx } from "./gymcoach.js";
 import { groupsFor, mcpTools } from "./coachtools.js";
 import type { Brain } from "./brain.js";
 import type { Day, Env, Plan } from "../types.js";
-import { AIFailed, aiSteps, CHAT_BUDGET_MS, isWorkersQuota, liveSteps, noteFail, outOfNeurons, readCool, stepKey, stepName, whyFailed } from "./ai.js";
-import { askedDay, askedMinutes, asksLightSpin, asksWorkoutChoices, CONFIRM, freshFor, GYM_ASK, suggestedWorkout } from "./chatasks.js";
+import {
+  AIFailed,
+  aiSteps,
+  CHAT_BUDGET_MS,
+  isWorkersQuota,
+  liveSteps,
+  noteFail,
+  outOfNeurons,
+  readCool,
+  stepKey,
+  stepName,
+  whyFailed,
+} from "./ai.js";
+import {
+  askedDay,
+  askedMinutes,
+  asksLightSpin,
+  asksWorkoutChoices,
+  CONFIRM,
+  freshFor,
+  GYM_ASK,
+  suggestedWorkout,
+} from "./chatasks.js";
 import { dayWords, planContext, withWeekdays } from "./aicontext.js";
-import { buildWritten, callAny, cleanReply, declsNow, isChange, libDraft, TOOLS, WORKERS_TOOLS, workoutChoices } from "./chattools.js";
+import {
+  buildWritten,
+  callAny,
+  cleanReply,
+  declsNow,
+  isChange,
+  libDraft,
+  TOOLS,
+  WORKERS_TOOLS,
+  workoutChoices,
+} from "./chattools.js";
 import { datesIn, dropClaims, fixWrongDays, promisesAction, replyWrongDays } from "./replycheck.js";
 import { TooSlow, withTimeout } from "./timeout.js";
 
@@ -75,15 +106,23 @@ const CHAT_CONTEXT = { back: 3, ahead: 10, log: 3 };
 // strength day and in a recovery week. Never a hard one: the plan's key sessions are placed by the plan.
 export function rideForDay(plan: Plan, d: Day, ask = "") {
   // The sport asked for ("a run on dec 22" on a cycling plan), else the plan's.
-  const run = /\b(run|running|jog)\b/i.test(ask) ? true : /\b(ride|spin|bike|cycling)\b/i.test(ask) ? false : plan.goal?.sport === "run";
+  const run = /\b(run|running|jog)\b/i.test(ask)
+    ? true
+    : /\b(ride|spin|bike|cycling)\b/i.test(ask)
+      ? false
+      : plan.goal?.sport === "run";
   const strength = isStrengthDay(plan, d);
   const recovery = !!weekOf(plan, d)?.recovery;
   let min = askedMinutes(ask) || minutesOn(plan, d) || 60;
   if (strength) min = Math.min(min, 45);
   if (recovery) min = Math.min(min, 60);
   min = Math.max(30, Math.min(min, 120));
-  const pool = libraryFor(run ? "run" : "ride").filter((w: any) => (strength && !run ? /^rec-\d+$/ : run ? /^run-easy-\d+$/ : /^end-\d+$/).test(w.id));
-  const w = pool.sort((a: any, b: any) => Math.abs(a.duration / 60 - min) - Math.abs(b.duration / 60 - min) || a.duration - b.duration)[0];
+  const pool = libraryFor(run ? "run" : "ride").filter((w: any) =>
+    (strength && !run ? /^rec-\d+$/ : run ? /^run-easy-\d+$/ : /^end-\d+$/).test(w.id),
+  );
+  const w = pool.sort(
+    (a: any, b: any) => Math.abs(a.duration / 60 - min) - Math.abs(b.duration / 60 - min) || a.duration - b.duration,
+  )[0];
   const why = [recovery ? "it's a recovery week" : "", strength ? "it's a strength day" : ""].filter(Boolean);
   return { w, why };
 }
@@ -96,9 +135,17 @@ function withAskedRide(plan: Plan, today: Day, history: any[], out: any) {
     const w = out.draft ? workoutById(out.draft.workoutId) : suggestedWorkout(out.reply);
     // The workout that's already on that day, named in an answer about it, is no suggestion.
     const planned = !out.draft && allSessions(plan).some((s) => s.date === date && s.workoutId === w?.id);
-    if (w && !planned && dates.length <= 1 && !freshFor(last.text, today) && !out.draft?.question && !weekOf(plan, date)?.sessions.some((s) => s.date === date && !["planned", "skipped"].includes(s.status))) {
+    if (
+      w &&
+      !planned &&
+      dates.length <= 1 &&
+      !freshFor(last.text, today) &&
+      !out.draft?.question &&
+      !weekOf(plan, date)?.sessions.some((s) => s.date === date && !["planned", "skipped"].includes(s.status))
+    ) {
       const choices = workoutChoices([w.id], date, last.text, minutesOn(plan, date) || 60);
-      if (choices.length && date >= today && weekOf(plan, date)) return { ...out, draft: null, choices, ...(out.draft ? {} : { said: out.reply }) }; // said: the coach's own words stay above the card
+      if (choices.length && date >= today && weekOf(plan, date))
+        return { ...out, draft: null, choices, ...(out.draft ? {} : { said: out.reply }) }; // said: the coach's own words stay above the card
     }
   }
   if (out?.draft) return out;
@@ -116,7 +163,14 @@ function withAskedRide(plan: Plan, today: Day, history: any[], out: any) {
   return { ...(out || { via: null, model: null }), reply, changes: [], draft: libDraft(w, d) };
 }
 
-export async function chat(env: Env, plan: Plan, today: Day, athlete: any, history: any, opts: { calendar?: any[] | null; mcp?: any; brain?: Brain | null; gym?: GymCtx | null; garmin?: any } = {}) {
+export async function chat(
+  env: Env,
+  plan: Plan,
+  today: Day,
+  athlete: any,
+  history: any,
+  opts: { calendar?: any[] | null; mcp?: any; brain?: Brain | null; gym?: GymCtx | null; garmin?: any } = {},
+) {
   let out;
   try {
     out = await chatModels(env, plan, today, athlete, history, opts);
@@ -128,7 +182,14 @@ export async function chat(env: Env, plan: Plan, today: Day, athlete: any, histo
   return withAskedRide(plan, today, history, out);
 }
 
-async function chatModels(env: Env, plan: Plan, today: Day, athlete: any, history: any, opts: { calendar?: any[] | null; mcp?: any; brain?: Brain | null; gym?: GymCtx | null; garmin?: any } = {}) {
+async function chatModels(
+  env: Env,
+  plan: Plan,
+  today: Day,
+  athlete: any,
+  history: any,
+  opts: { calendar?: any[] | null; mcp?: any; brain?: Brain | null; gym?: GymCtx | null; garmin?: any } = {},
+) {
   const h: any[] = history.map(olderReply(today));
   while (h.length && h[0].role !== "user") h.shift(); // both want the conversation to start with the user
   const scale = env.COACH_TIME_SCALE ?? 1; // tests run the budget faster
@@ -141,14 +202,24 @@ async function chatModels(env: Env, plan: Plan, today: Day, athlete: any, histor
   // Never send chat text, workout details or provider error messages to this log.
   const issues: { model: string; reason: string; status?: number }[] = [];
   function finish<T extends { model: string } | null>(answer: T, outcome: string): T {
-    if (issues.length) console.log({ event: "chat_fallback", preferred: first.model, selected: answer?.model ?? null, outcome, issues, elapsedMs: Date.now() - started });
+    if (issues.length)
+      console.log({
+        event: "chat_fallback",
+        preferred: first.model,
+        selected: answer?.model ?? null,
+        outcome,
+        issues,
+        elapsedMs: Date.now() - started,
+      });
     return answer;
   }
   let firstWhy: string | null = null;
   if (resting.some((st: any) => stepKey(st) === stepKey(first))) {
     issues.push({ model: first.model, reason: "cooldown" });
     const why = (await readCool(env)).why[stepKey(first)];
-    firstWhy = why ? `${stepName(first)} was skipped because it ${why} a few minutes ago` : `${stepName(first)} was skipped after failing a few minutes ago`;
+    firstWhy = why
+      ? `${stepName(first)} was skipped because it ${why} a few minutes ago`
+      : `${stepName(first)} was skipped after failing a few minutes ago`;
   }
   const fails = [...skipped];
   // "create" / "yes" right after the coach suggested a library workout: that workout as a preview, no AI needed.
@@ -169,7 +240,9 @@ async function chatModels(env: Env, plan: Plan, today: Day, athlete: any, histor
   // An answer that misread a day's plan, with the wrong sentences put right: kept in case no model gets it right.
   let misread: any = null;
   for (let i = 0; i < steps.length; i++) {
-    const st = steps[i], ai = st.ai, last = i === steps.length - 1;
+    const st = steps[i],
+      ai = st.ai,
+      last = i === steps.length - 1;
     if (i > 0 && end - Date.now() < 1000 * scale) break;
     if (outOfNeurons(st, fails)) continue;
     // The last model may use all the time left.
@@ -178,17 +251,56 @@ async function chatModels(env: Env, plan: Plan, today: Day, athlete: any, histor
     // A workout built with build_workout waits in the chat as a preview (draft) for the athlete's yes.
     const users = h.filter((m) => m.role === "user").map((m) => m.text || "");
     // What the workout must match: the latest message, and the one before when the latest is only "create" or "yes".
-    const ctx: any = { lastUser: users.at(-1) || "", ask: CONFIRM.test(users.at(-1) || "") ? users.slice(-2).join("\n") : users.at(-1) || "", prev, drafts: [], gym: opts.gym || null, garmin: opts.garmin || null, said: users.slice(-3), calendar: opts.calendar ? [...opts.calendar] : null, mcp: opts.mcp || null, tools, brain: opts.brain || null, remembered: [],
-      offerChoices: asksWorkoutChoices(lastUser), groups: new Set(opts.mcp ? groupsFor(users.at(-1), tools, !!opts.calendar?.length) : []) };
+    const ctx: any = {
+      lastUser: users.at(-1) || "",
+      ask: CONFIRM.test(users.at(-1) || "") ? users.slice(-2).join("\n") : users.at(-1) || "",
+      prev,
+      drafts: [],
+      gym: opts.gym || null,
+      garmin: opts.garmin || null,
+      said: users.slice(-3),
+      calendar: opts.calendar ? [...opts.calendar] : null,
+      mcp: opts.mcp || null,
+      tools,
+      brain: opts.brain || null,
+      remembered: [],
+      offerChoices: asksWorkoutChoices(lastUser),
+      groups: new Set(opts.mcp ? groupsFor(users.at(-1), tools, !!opts.calendar?.length) : []),
+    };
     const done = (out: any) => {
       const draft = ctx.drafts.at(-1);
-      const choices = ctx.choices || (ctx.offerChoices && ctx.drafts.length > 1 ? workoutChoices(ctx.drafts.filter((d: any) => d.date === draft.date).map((d: any) => d.workoutId), draft.date, ctx.ask, minutesOn(plan, draft.date) || 60) : []);
-      return { ...out, via: ai, model: st.model, ...(stepKey(st) !== stepKey(first) ? { first, firstWhy } : {}), ...(choices.length ? { choices } : draft ? { draft } : {}), ...(ctx.remembered.length ? { remembered: ctx.remembered } : {}) };
+      const choices =
+        ctx.choices ||
+        (ctx.offerChoices && ctx.drafts.length > 1
+          ? workoutChoices(
+              ctx.drafts.filter((d: any) => d.date === draft.date).map((d: any) => d.workoutId),
+              draft.date,
+              ctx.ask,
+              minutesOn(plan, draft.date) || 60,
+            )
+          : []);
+      return {
+        ...out,
+        via: ai,
+        model: st.model,
+        ...(stepKey(st) !== stepKey(first) ? { first, firstWhy } : {}),
+        ...(choices.length ? { choices } : draft ? { draft } : {}),
+        ...(ctx.remembered.length ? { remembered: ctx.remembered } : {}),
+      };
     };
     try {
-      const out = ai === "claude" ? await claudeChat(env, plan, today, athlete, h, changes, t, ctx) : await workersChat(env, plan, today, athlete, h, changes, t, ctx);
+      const out =
+        ai === "claude"
+          ? await claudeChat(env, plan, today, athlete, h, changes, t, ctx)
+          : await workersChat(env, plan, today, athlete, h, changes, t, ctx);
       // An answer that gets a day's plan wrong (a ride on a rest day): the next model gets a go.
-      if (!out.promised && !out.changes?.length && !ctx.drafts.length && !ctx.choices?.length && replyWrongDays(plan, today, out.reply).length) {
+      if (
+        !out.promised &&
+        !out.changes?.length &&
+        !ctx.drafts.length &&
+        !ctx.choices?.length &&
+        replyWrongDays(plan, today, out.reply).length
+      ) {
         issues.push({ model: st.model, reason: "plan_mismatch" });
         if (stepKey(st) === stepKey(first)) firstWhy = `${stepName(first)} misread your training plan`;
         misread = misread || done({ ...out, reply: fixWrongDays(plan, today, out.reply) });
@@ -199,11 +311,18 @@ async function chatModels(env: Env, plan: Plan, today: Day, athlete: any, histor
       if (stepKey(st) === stepKey(first)) firstWhy = `${stepName(first)} described it without building it`;
       unkept = unkept || done({ reply: out.reply, changes: [] });
     } catch (e: any) {
-      const reason = e?.timeout ? "timeout" : ai === "workers-ai" && isWorkersQuota(e) ? "quota" : ai === "claude" && /credit balance/i.test(e?.message || "") ? "credit" : "provider_error";
+      const reason = e?.timeout
+        ? "timeout"
+        : ai === "workers-ai" && isWorkersQuota(e)
+          ? "quota"
+          : ai === "claude" && /credit balance/i.test(e?.message || "")
+            ? "credit"
+            : "provider_error";
       issues.push({ model: st.model, reason, ...(Number.isInteger(e?.status) ? { status: e.status } : {}) });
       if (changes.length) return finish(done({ reply: "Done: " + changes.join(" "), changes }), "changes_saved");
       if (ctx.unkept) unkept = unkept || done({ reply: ctx.unkept, changes: [] });
-      if (stepKey(st) === stepKey(first)) firstWhy = whyFailed(ai, e, stepName(st)).replace(/ is used up \(it resets at midnight UTC\)/, " was used up");
+      if (stepKey(st) === stepKey(first))
+        firstWhy = whyFailed(ai, e, stepName(st)).replace(/ is used up \(it resets at midnight UTC\)/, " was used up");
       fails.push({ ai, model: st.model, e });
       await noteFail(env, st, e);
     }
@@ -211,7 +330,13 @@ async function chatModels(env: Env, plan: Plan, today: Day, athlete: any, histor
   if (misread) return finish(misread, "corrected");
   if (unkept) {
     const said = dropClaims(unkept.reply);
-    return finish({ ...unkept, reply: `${said ? said + "\n\n" : ""}(Nothing was built or changed yet: the coach couldn't make it just now. Try asking again.)` }, "unfulfilled");
+    return finish(
+      {
+        ...unkept,
+        reply: `${said ? said + "\n\n" : ""}(Nothing was built or changed yet: the coach couldn't make it just now. Try asking again.)`,
+      },
+      "unfulfilled",
+    );
   }
   finish(null, "failed");
   throw new AIFailed(fails);
@@ -223,7 +348,10 @@ async function chatModels(env: Env, plan: Plan, today: Day, athlete: any, histor
 export const olderReply = (today: Day) => (m: any) => {
   const day = String(m.at || "").slice(0, 10);
   if (m.role !== "model" || !day || day >= today) return { role: m.role, text: m.text };
-  return { role: m.role, text: `${m.text}\n(App note, not part of the reply: written on ${withWeekdays(day)}. The plan may have changed since; the plan data is what is planned now.)` };
+  return {
+    role: m.role,
+    text: `${m.text}\n(App note, not part of the reply: written on ${withWeekdays(day)}. The plan may have changed since; the plan data is what is planned now.)`,
+  };
 };
 const NUDGE =
   "(From the app, not the athlete) Your answer says you built or changed something, but you called no tool, so nothing happened and the athlete sees no preview. Make the tool call now: build_workout for a new workout (steps in %), set_session for a strength or mobility session, or the plan tool for a change. Don't describe it in text, and never write the app's notes from the chat history.";
@@ -234,9 +362,21 @@ function workersReply(text: string, changes: any, tools: any[] = []) {
   return t || "Sorry, I couldn't do that just now. Try asking again in a moment. Your plan is unchanged.";
 }
 
-async function workersChat(env: Env, plan: Plan, today: string, athlete: any, h: any, changes: any, t: any, ctx: any = {}) {
+async function workersChat(
+  env: Env,
+  plan: Plan,
+  today: string,
+  athlete: any,
+  h: any,
+  changes: any,
+  t: any,
+  ctx: any = {},
+) {
   const messages = [
-    { role: "system", content: `${CHAT_PROMPT}\n\nPlan data:\n${planContext(plan, today, athlete, { ...CHAT_CONTEXT, calendar: ctx.calendar, brain: ctx.brain, gym: ctx.gym, garmin: ctx.garmin })}` },
+    {
+      role: "system",
+      content: `${CHAT_PROMPT}\n\nPlan data:\n${planContext(plan, today, athlete, { ...CHAT_CONTEXT, calendar: ctx.calendar, brain: ctx.brain, gym: ctx.gym, garmin: ctx.garmin })}`,
+    },
     ...h.map((m: any) => ({ role: m.role === "model" ? "assistant" : "user", content: m.text })),
   ];
   for (let turn = 0; turn < 5; turn++) {
@@ -244,11 +384,18 @@ async function workersChat(env: Env, plan: Plan, today: string, athlete: any, h:
     if (left < t.min) throw new TooSlow(stepName(t.st));
     const t0 = Date.now();
     const tools = ctx.tools?.length ? toTools(declsNow(ctx)) : WORKERS_TOOLS;
-    const res = await withTimeout(runWorkersAI(env, messages, { tools, maxTokens: 1500, model: t.st.model }), left, `${stepName(t.st)} (turn ${turn + 1}, ${Math.round(left / 1000)} s left)`);
+    const res = await withTimeout(
+      runWorkersAI(env, messages, { tools, maxTokens: 1500, model: t.st.model }),
+      left,
+      `${stepName(t.st)} (turn ${turn + 1}, ${Math.round(left / 1000)} s left)`,
+    );
     console.log(`chat: ${stepName(t.st)} turn ${turn + 1} answered in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
     let calls = toolCalls(res);
     // Llama sometimes writes the calls into its text instead; run those too, and never show them
-    const { calls: written, text } = textCalls(replyText(res), tools.map((x: any) => x.name));
+    const { calls: written, text } = textCalls(
+      replyText(res),
+      tools.map((x: any) => x.name),
+    );
     if (!calls.length) calls = written;
     if (!calls.length) {
       const reply = workersReply(text, changes, ctx.tools);
@@ -281,14 +428,28 @@ async function workersChat(env: Env, plan: Plan, today: string, athlete: any, h:
     messages.push(...toolTurn(calls, results));
     if (allDone) return { reply: "Done: " + changes.join(" "), changes };
   }
-  return { reply: changes.length ? "Done: " + changes.join(" ") : "Sorry, that took too many steps. Try asking in a simpler way.", changes };
+  return {
+    reply: changes.length
+      ? "Done: " + changes.join(" ")
+      : "Sorry, that took too many steps. Try asking in a simpler way.",
+    changes,
+  };
 }
 
 // Claude (claude.ts): the same loop as workersChat, with Anthropic's message shape. The coach prompt and tools
 // are cached; the plan data goes in a second system block so a new day doesn't throw the cache away.
 // Every call's tokens are added up and saved once for the answer (Settings → "Claude this month"), also when it
 // fails part-way.
-async function claudeChat(env: Env, plan: Plan, today: string, athlete: any, h: any, changes: any, t: any, ctx: any = {}) {
+async function claudeChat(
+  env: Env,
+  plan: Plan,
+  today: string,
+  athlete: any,
+  h: any,
+  changes: any,
+  t: any,
+  ctx: any = {},
+) {
   ctx.claudeUse = emptyUse();
   try {
     return await claudeTurns(env, plan, today, athlete, h, changes, t, ctx);
@@ -298,16 +459,25 @@ async function claudeChat(env: Env, plan: Plan, today: string, athlete: any, h: 
 }
 async function claudeTurns(env: Env, plan: Plan, today: string, athlete: any, h: any, changes: any, t: any, ctx: any) {
   const context = `Plan data:\n${planContext(plan, today, athlete, { ...CHAT_CONTEXT, calendar: ctx.calendar, brain: ctx.brain, gym: ctx.gym, garmin: ctx.garmin })}`;
-  const messages: any[] = h.map((m: any) => ({ role: m.role === "model" ? "assistant" : "user", content: String(m.text || "").trim() || "(empty)" }));
+  const messages: any[] = h.map((m: any) => ({
+    role: m.role === "model" ? "assistant" : "user",
+    content: String(m.text || "").trim() || "(empty)",
+  }));
   for (let turn = 0; turn < 5; turn++) {
     const left = t.until - Date.now();
     if (left < t.min) throw new TooSlow(stepName(t.st));
     const t0 = Date.now();
     const tools = claudeTools(declsNow(ctx));
-    const res = await withTimeout(runClaude(env, { prompt: CHAT_PROMPT, context, messages, tools, maxTokens: 1500, timeoutMs: left }), left, `${stepName(t.st)} (turn ${turn + 1}, ${Math.round(left / 1000)} s left)`);
+    const res = await withTimeout(
+      runClaude(env, { prompt: CHAT_PROMPT, context, messages, tools, maxTokens: 1500, timeoutMs: left }),
+      left,
+      `${stepName(t.st)} (turn ${turn + 1}, ${Math.round(left / 1000)} s left)`,
+    );
     const u: any = res.usage || {};
     addUsage(ctx.claudeUse, u);
-    console.log(`chat: ${stepName(t.st)} turn ${turn + 1} answered in ${((Date.now() - t0) / 1000).toFixed(1)} s (tokens in ${u.input_tokens}, cached ${u.cache_read_input_tokens || 0}, cache write ${u.cache_creation_input_tokens || 0}, out ${u.output_tokens})`);
+    console.log(
+      `chat: ${stepName(t.st)} turn ${turn + 1} answered in ${((Date.now() - t0) / 1000).toFixed(1)} s (tokens in ${u.input_tokens}, cached ${u.cache_read_input_tokens || 0}, cache write ${u.cache_creation_input_tokens || 0}, out ${u.output_tokens})`,
+    );
     const calls = claudeCalls(res);
     const text = claudeText(res);
     if (!calls.length) {
@@ -334,7 +504,12 @@ async function claudeTurns(env: Env, plan: Plan, today: string, athlete: any, h:
       const result: any = await callAny(plan, { name: c.name, args: c.args }, today, ctx);
       if (result.done) changes.push(result.done);
       if (!isChange(c.name) || !result.done) allDone = false;
-      results.push({ type: "tool_result", tool_use_id: c.id, content: JSON.stringify(result), ...(result.error ? { is_error: true } : {}) });
+      results.push({
+        type: "tool_result",
+        tool_use_id: c.id,
+        content: JSON.stringify(result),
+        ...(result.error ? { is_error: true } : {}),
+      });
     }
     if (ctx.drafts?.length || ctx.choices?.length) return { reply: workersReply(text, changes, ctx.tools), changes };
     // The whole answer goes back (thinking included), then every result in one message.
@@ -342,5 +517,10 @@ async function claudeTurns(env: Env, plan: Plan, today: string, athlete: any, h:
     // Only plan changes, all made: the list of changes is the answer (the text before the calls is "Let me...").
     if (allDone) return { reply: "Done: " + changes.join(" "), changes };
   }
-  return { reply: changes.length ? "Done: " + changes.join(" ") : "Sorry, that took too many steps. Try asking in a simpler way.", changes };
+  return {
+    reply: changes.length
+      ? "Done: " + changes.join(" ")
+      : "Sorry, that took too many steps. Try asking in a simpler way.",
+    changes,
+  };
 }

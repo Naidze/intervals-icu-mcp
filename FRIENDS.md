@@ -1,6 +1,6 @@
 # Workout photo → Intervals.icu → your devices
 
-Send Claude or ChatGPT a photo of the whiteboard, or ask about your training, e.g. *"how were my last 2 weeks?"* or *"suggest tomorrow's ride"*. Workouts land on your Intervals.icu calendar, then in Zwift, on your Garmin, or on your Wahoo.
+Send Claude or ChatGPT a photo of the whiteboard, or ask about your training, e.g. _"how were my last 2 weeks?"_ or _"suggest tomorrow's ride"_. Workouts land on your Intervals.icu calendar, then in Zwift, on your Garmin, or on your Wahoo.
 
 Setup is one-time and takes about 10 minutes. The same guide is behind the **Instructions** button on the join page.
 
@@ -44,10 +44,10 @@ Set this up on chatgpt.com in a web browser. After that, it works from the ChatG
 
 ## 4. Use it
 
-Send a photo of the board and say something like *"add this for tomorrow"*. You'll be shown the workout that was read. Check it, then reply **yes**.
+Send a photo of the board and say something like _"add this for tomorrow"_. You'll be shown the workout that was read. Check it, then reply **yes**.
 
-- You can also ask for advice, e.g. *"look at my last 2 weeks and suggest tomorrow's ride"* or *"how has my fitness changed since summer?"*. It reads your Intervals.icu history, fitness, fatigue and form, and only saves a workout after you say yes.
+- You can also ask for advice, e.g. _"look at my last 2 weeks and suggest tomorrow's ride"_ or _"how has my fitness changed since summer?"_. It reads your Intervals.icu history, fitness, fatigue and form, and only saves a workout after you say yes.
 - A new photo for the same date **replaces** that day's workout instead of adding a second one.
-- You can change or remove planned workouts too, e.g. *"move Saturday's ride to Sunday"*, *"make tomorrow's intervals 3x10 instead"* or *"delete Friday's workout"*. You'll be asked to confirm first.
+- You can change or remove planned workouts too, e.g. _"move Saturday's ride to Sunday"_, _"make tomorrow's intervals 3x10 instead"_ or _"delete Friday's workout"_. You'll be asked to confirm first.
 - **Strength workouts** go onto your Intervals calendar, but Garmin receives them only as timed steps, without exercise names.
 - **Wahoo** doesn't support ramps, so warm-ups show as a fixed power target.

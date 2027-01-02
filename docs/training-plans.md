@@ -7,7 +7,7 @@ All descriptions are summaries of each plan's structure in my own words. No work
 ## The plans and methods
 
 | # | Plan or method | Goal | How it's built |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | 1 | TrainerRoad Sweet Spot Base | FTP and aerobic base | Two 6-week blocks. Most hard work is long sweet spot (88-94% FTP) intervals that get longer each week, plus some threshold and VO2max later. Three volume levels, from 3 to 6 rides a week, with 2 to 3 hard days at the lower levels. Week 6 of each block is lighter. Tests at the start. |
 | 2 | TrainerRoad Traditional Base | Aerobic base | Mostly Z2 endurance and tempo, no hard intervals. Long rides grow. Suits riders with plenty of time. |
 | 3 | TrainerRoad Build (sustained, general, short power) | FTP and race fitness | 8 weeks. Threshold, over-unders and VO2max with 3 hard days a week, recovery around weeks 4 and 8. The three versions lean on long climbs, a mix, or short punchy efforts. |
@@ -62,7 +62,7 @@ All descriptions are summaries of each plan's structure in my own words. No work
 Each goal is a profile in `src/watts/methods.js`:
 
 | Profile | Phases (base / build / peak) | Key sessions by phase | Endurance twist | Notes |
-|---|---|---|---|---|
+| --- | --- | --- | --- | --- |
 | Fitness | 45 / 35 / 20 | sweet spot, tempo → sweet spot, threshold, VO2max → threshold, VO2max | tempo in the long ride (build) | ends with an FTP test |
 | Aerobic base | 65 / 35 / none | tempo, sweet spot → VO2max, threshold (polarised) | cadence drills | hard time at most 50% |
 | Lose weight | 50 / 50 / none | tempo, sweet spot → sweet spot, VO2max, tempo | upper Z2; tempo in the long ride | hard time at most 50% |
@@ -72,7 +72,7 @@ Each goal is a profile in `src/watts/methods.js`:
 | Gran fondo | 45 / 35 / 20 + taper | sweet spot, tempo → sweet spot, tempo, threshold → threshold, sweet spot | tempo, then sweet spot finish in the long ride | longest ride up to 4 h for advanced riders |
 | Road race | 40 / 35 / 25 + taper | → threshold, VO2max → VO2max, anaerobic, threshold | bursts | prefers attacks, surges, 30/15s |
 | Criterium | 35 / 40 / 25 + taper | → VO2max, anaerobic → anaerobic, sprint, VO2max | bursts, sprints | prefers crit simulation, bridge-and-hold, repeated sprints |
-| Hill climb | 40 / 35 / 25 + taper | like Climb better | low cadence | |
+| Hill climb | 40 / 35 / 25 + taper | like Climb better | low cadence |  |
 | Time trial | 40 / 35 / 25 + taper | → sweet spot, threshold → threshold, VO2max | none | prefers long continuous efforts, TT pacing |
 
 Shared rules for every profile: a recovery week every 4th week; hard-day limit per week by phase, level and riding days (`hardCapFor`); never two hard days in a row (also Sunday to Monday); no hard ride on or the day after a strength day, and rides on strength days at most 60 min and easy; difficulty rises through each phase and drops in recovery weeks (`targetLevel`); up to 6 hours a week counts as time-crunched.
@@ -85,9 +85,9 @@ The AI coach gets the same profile as text (`rulesPrompt(plan)`), and its picks 
 
 - TrainerRoad: [training plans](https://www.trainerroad.com/cycling-training-plans), [all plans](https://www.trainerroad.com/all-cycling-training-plans), [Base, Build, Specialty overview](https://support.trainerroad.com/hc/en-us/articles/115005942646-Base-Build-Specialty-Overview), [periodisation](https://www.trainerroad.com/blog/training-periodization-macro-meso-microcycles-of-training/), [training philosophy](https://www.trainerroad.com/blog/?p=75773)
 - Zwift: [cycling training plans](https://www.zwift.com/news/33146-zwift-cycling-training-plans), [training plans explained](https://zwift.com/news/20036-zwift-training-plans/), [Cyclingnews beginner's guide](https://www.cyclingnews.com/features/zwift-training-plans/)
-- Carmichael Training Systems: [Time-Crunched Cyclist training](https://trainright.com/learn/cycling/time-crunched-cyclist/); Chris Carmichael, *The Time-Crunched Cyclist*
-- Joe Friel, *The Cyclist's Training Bible* and *Fast After 50*; [Friel's plans on TrainingPeaks](https://www.trainingpeaks.com/training-plans/cycling/road-cycling/tp-143294/bike-road-racing-base-period-under-50-8-13hpw-hr-monitor-12-weeks)
-- Hunter Allen and Andrew Coggan, *Training and Racing with a Power Meter*
+- Carmichael Training Systems: [Time-Crunched Cyclist training](https://trainright.com/learn/cycling/time-crunched-cyclist/); Chris Carmichael, _The Time-Crunched Cyclist_
+- Joe Friel, _The Cyclist's Training Bible_ and _Fast After 50_; [Friel's plans on TrainingPeaks](https://www.trainingpeaks.com/training-plans/cycling/road-cycling/tp-143294/bike-road-racing-base-period-under-50-8-13hpw-hr-monitor-12-weeks)
+- Hunter Allen and Andrew Coggan, _Training and Racing with a Power Meter_
 - Seiler and colleagues on interval length and intensity distribution: [Frontiers in Physiology 2015](https://www.frontiersin.org/journals/physiology/articles/10.3389/fphys.2015.00295/pdf), [PMC4621419](https://pmc.ncbi.nlm.nih.gov/articles/PMC4621419/)
 - British Cycling: [sportive training plans](https://britishcycling.org.uk/sportives/article/sp20130905--British-Cycling-Sportive-Training-Plans-0), [8-week base plan](https://trainingpeaks.com/training-plans/cycling/tp-345613/british-cycling-8-week-base-training-plan-beginner-6-8-hours-per-week), [12-week gran fondo plan](https://www.trainingpeaks.com/training-plans/cycling/road-cycling/tp-240387/2020-21-british-cycling-12-week-sportive-gran-fondo-plan)
 - Cycling Weekly: [beginner plan](https://www.cyclingweekly.com/fitness/training/cycling-training-plan-beginner-153317), [10-week plans](https://www.cyclingweekly.com/fitness/training/cycling-training-plans-153049), [time-crunched tips](https://www.cyclingweekly.com/fitness/time_crunched_gains), [polarised training](https://www.cyclingweekly.com/fitness/training/have-you-been-doing-polarized-training-wrong-heres-a-better-way-for-cycling-gains)

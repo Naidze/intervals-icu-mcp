@@ -16,7 +16,15 @@ import type { Day, Plan, Session } from "../types.js";
 import { isHardCat, isRunGoal } from "./methods.js";
 import { rideByOn } from "./place.js";
 import { allSessions, enduranceFor, minutesOn } from "./planweeks.js";
-import { FIRST_HR_TEST, FIRST_RUN_TEST, HR_TEST, RAMP_TEST, RUN_ZONE_CHECK, ZONE_CHECK, workoutById } from "./workouts.js";
+import {
+  FIRST_HR_TEST,
+  FIRST_RUN_TEST,
+  HR_TEST,
+  RAMP_TEST,
+  RUN_ZONE_CHECK,
+  ZONE_CHECK,
+  workoutById,
+} from "./workouts.js";
 
 export type How = "new" | "test" | "skip";
 export const howOf = (form: any): How => (["new", "test"].includes(form?.get?.("known")) ? form.get("known") : "skip");
@@ -35,10 +43,12 @@ function testsFor(plan: Plan, date: Day): string[] {
   // Without an FTP the 20-minute test has no watts to aim for; the ramp needs none.
   return fresh || !plan.ftpStart ? [RAMP_TEST] : ["test-20", RAMP_TEST];
 }
-const fitting = (plan: Plan, date: Day) => testsFor(plan, date).find((id) => workoutById(id).duration <= minutesOn(plan, date) * 60) || null;
+const fitting = (plan: Plan, date: Day) =>
+  testsFor(plan, date).find((id) => workoutById(id).duration <= minutesOn(plan, date) * 60) || null;
 
 /** The planned or finished test at the start of the plan. */
-export const startSession = (plan: Plan | null): Session | null => (plan?.intro && allSessions(plan).find((s) => s.start && ["planned", "done"].includes(s.status))) || null;
+export const startSession = (plan: Plan | null): Session | null =>
+  (plan?.intro && allSessions(plan).find((s) => s.start && ["planned", "done"].includes(s.status))) || null;
 
 /** Puts the test in, when the plan starts with one and there is none yet. Safe to run again: the weeks may have been rebuilt since. */
 export function placeStart(plan: Plan, today: Day): Session | null {
@@ -46,17 +56,34 @@ export function placeStart(plan: Plan, today: Day): Session | null {
   if (!i || i.off || today >= addDays(i.at, WINDOW)) return null;
   const has = startSession(plan);
   if (has && (has.status === "done" || has.date >= today)) return null;
-  const run = isRunGoal(plan.goal), strength = plan.strength || [];
+  const run = isRunGoal(plan.goal),
+    strength = plan.strength || [];
   const list = allSessions(plan)
-    .filter((s) => s.date >= i.at && s.date < addDays(i.at, WINDOW) && isRunId(s.workoutId) === run && (s.status === "planned" || s.status === "done"))
+    .filter(
+      (s) =>
+        s.date >= i.at &&
+        s.date < addDays(i.at, WINDOW) &&
+        isRunId(s.workoutId) === run &&
+        (s.status === "planned" || s.status === "done"),
+    )
     .sort((a, b) => a.date.localeCompare(b.date));
   const open = list
     .map((s, n) => ({ s, n }))
     // Not today: the first test is something to be ready for.
-    .filter(({ s, n }) => s.status === "planned" && s.date > today && !s.adapted && (!isNew(plan) || n >= FIRST_EASY) && fitting(plan, s.date));
+    .filter(
+      ({ s, n }) =>
+        s.status === "planned" &&
+        s.date > today &&
+        !s.adapted &&
+        (!isNew(plan) || n >= FIRST_EASY) &&
+        fitting(plan, s.date),
+    );
   // As early as possible, on a day that was hard anyway, and not on tired legs or in place of the long one.
   const cost = ({ s, n }: { s: Session; n: number }) =>
-    n * 2 + (s.role === "quality" ? -2 : 0) + (s.role === "long" ? 3 : 0) + (strength.includes(weekday(s.date)) || strength.includes(weekday(addDays(s.date, -1))) ? 5 : 0);
+    n * 2 +
+    (s.role === "quality" ? -2 : 0) +
+    (s.role === "long" ? 3 : 0) +
+    (strength.includes(weekday(s.date)) || strength.includes(weekday(addDays(s.date, -1))) ? 5 : 0);
   const pick = open.sort((a, b) => cost(a) - cost(b))[0]?.s;
   if (!pick) return null;
   const wasHard = hard(pick);
@@ -66,7 +93,9 @@ export function placeStart(plan: Plan, today: Day): Session | null {
   delete pick.focus;
   // Nothing hard the day before or after, nor anything hard before a new rider's test. A test on an easy day takes the
   // place of that week's next hard session, so the week has no more hard days than it had.
-  const later = wasHard ? null : list.find((s) => s.date > pick.date && s.date <= addDays(pick.date, 7 - weekday(pick.date)) && hard(s));
+  const later = wasHard
+    ? null
+    : list.find((s) => s.date > pick.date && s.date <= addDays(pick.date, 7 - weekday(pick.date)) && hard(s));
   for (const s of list) {
     if (s === pick || s.status !== "planned" || s.date < today || s.adapted) continue;
     const near = s.date === addDays(pick.date, 1) || s.date === addDays(pick.date, -1);
@@ -86,14 +115,25 @@ const CHECK_DAYS = 10;
 export function placeCheck(plan: Plan, today: Day): Session | null {
   const at: Day | undefined = plan.intro?.check;
   if (!at || today >= addDays(at, CHECK_DAYS)) return null;
-  const run = isRunGoal(plan.goal), w = workoutById(run ? RUN_ZONE_CHECK : ZONE_CHECK);
+  const run = isRunGoal(plan.goal),
+    w = workoutById(run ? RUN_ZONE_CHECK : ZONE_CHECK);
   const all = allSessions(plan).sort((a, b) => a.date.localeCompare(b.date));
   if (all.some((s) => s.check || (isCheck(s.workoutId) && s.date >= at))) return null;
   const open = all.filter(
-    (s) => s.status === "planned" && s.date > addDays(at, 1) && s.date > today && s.date < addDays(at, CHECK_DAYS) && isRunId(s.workoutId) === run && !s.adapted && !s.start && s.role !== "long" && w.duration <= minutesOn(plan, s.date) * 60
+    (s) =>
+      s.status === "planned" &&
+      s.date > addDays(at, 1) &&
+      s.date > today &&
+      s.date < addDays(at, CHECK_DAYS) &&
+      isRunId(s.workoutId) === run &&
+      !s.adapted &&
+      !s.start &&
+      s.role !== "long" &&
+      w.duration <= minutesOn(plan, s.date) * 60,
   );
   // An easy day only when nothing hard is next to it.
-  const calm = (s: Session) => !all.some((x) => x !== s && Math.abs(Date.parse(x.date) - Date.parse(s.date)) <= 864e5 && hard(x));
+  const calm = (s: Session) =>
+    !all.some((x) => x !== s && Math.abs(Date.parse(x.date) - Date.parse(s.date)) <= 864e5 && hard(x));
   const s = open.find(hard) || open.find(calm);
   if (!s) return null;
   s.check = true;
@@ -106,13 +146,22 @@ export function placeCheck(plan: Plan, today: Day): Session | null {
 /** The latest finished zone check (up to a week back) the rider hasn't said anything about. */
 export function openCheck(plan: Plan | null, today: Day): Session | null {
   if (!plan) return null;
-  return allSessions(plan).filter((s) => s.status === "done" && isCheck(s.workoutId) && !s.checked && s.date <= today && s.date >= addDays(today, -6)).sort((a, b) => b.date.localeCompare(a.date))[0] || null;
+  return (
+    allSessions(plan)
+      .filter(
+        (s) =>
+          s.status === "done" && isCheck(s.workoutId) && !s.checked && s.date <= today && s.date >= addDays(today, -6),
+      )
+      .sort((a, b) => b.date.localeCompare(a.date))[0] || null
+  );
 }
 
 const hard = (s: Session) => isHardCat(workoutById(s.workoutId)?.cat || "endurance");
 const plain = (s: Session) => /^(end|rec|run-easy|run-long|run-rec)-\d+$/.test(s.workoutId);
 function makeEasy(plan: Plan, s: Session) {
-  const w = workoutById(s.workoutId), run = isRunId(s.workoutId), mins = Math.round((w?.duration || 3600) / 60);
+  const w = workoutById(s.workoutId),
+    run = isRunId(s.workoutId),
+    mins = Math.round((w?.duration || 3600) / 60);
   const to = enduranceFor(mins, mins, "", run ? "run" : "ride", false, !run && rideByOn(plan, s.date) === "hr");
   if (!to || to.id === s.workoutId) return;
   s.eased = { from: s.workoutId, ...(s.role ? { role: s.role } : {}) };
@@ -159,7 +208,13 @@ const FEEL: Record<string, string> = {
 /** One plain line on how a workout should feel, for riders new to zones. */
 export function feelLine(w: any): string {
   if (!w || w.cat === "test") return "";
-  const k = !isHardCat(w.cat) ? "easy" : ["tempo", "steady"].includes(w.cat) ? "steady" : ["sweetspot", "threshold", "race", "hills"].includes(w.cat) ? "hard" : "max";
+  const k = !isHardCat(w.cat)
+    ? "easy"
+    : ["tempo", "steady"].includes(w.cat)
+      ? "steady"
+      : ["sweetspot", "threshold", "race", "hills"].includes(w.cat)
+        ? "hard"
+        : "max";
   return FEEL[k];
 }
 
@@ -177,7 +232,8 @@ const mean = (a: number[]) => a.reduce((t, x) => t + x, 0) / a.length;
 function best(list: number[] | undefined, n: number, gaps = 0.1): { at: number; avg: number } | null {
   let top: { at: number; avg: number } | null = null;
   for (let i = 0; list && i + n <= list.length; i++) {
-    const part = list.slice(i, i + n), live = part.filter((x) => x > 0);
+    const part = list.slice(i, i + n),
+      live = part.filter((x) => x > 0);
     if (live.length < n * (1 - gaps)) continue;
     const avg = mean(live);
     if (!top || avg > top.avg) top = { at: i, avg };
@@ -191,9 +247,19 @@ export const readsTest = (id: string) => TEST_IDS.has(id);
  *  the recording lacks what the test needs. */
 export function testResult(id: string, trace: any): TestResult | null {
   if (!trace || !readsTest(id)) return null;
-  const min = 60 / (trace.step || 30), { w, h, v } = trace;
+  const min = 60 / (trace.step || 30),
+    { w, h, v } = trace;
   const top = Math.round(best(h, 1, 0)?.avg || 0);
-  const ok = (key: TestResult["key"], value: number, lo: number, hi: number, how: string, more = {}) => (value >= lo && value <= hi ? { key, value: key === "pace" ? Math.round(value * 1000) / 1000 : Math.round(value), how, ...(top ? { top } : {}), ...more } : null);
+  const ok = (key: TestResult["key"], value: number, lo: number, hi: number, how: string, more = {}) =>
+    value >= lo && value <= hi
+      ? {
+          key,
+          value: key === "pace" ? Math.round(value * 1000) / 1000 : Math.round(value),
+          how,
+          ...(top ? { top } : {}),
+          ...more,
+        }
+      : null;
   // The last 20 minutes of the hardest 30.
   const last20 = (list: number[] | undefined) => {
     const b = best(list, 30 * min);
@@ -214,10 +280,31 @@ export function testResult(id: string, trace: any): TestResult | null {
   if (id === FIRST_HR_TEST || id === FIRST_RUN_TEST) {
     // A minute, so one odd reading doesn't count.
     const b = best(h, min, 0);
-    return b && ok("lthr", b.avg * 0.9, 100, 230, `About 90% of the highest you reached, ${Math.round(b.avg)} bpm. It's a first estimate and gets better with your next test.`);
+    return (
+      b &&
+      ok(
+        "lthr",
+        b.avg * 0.9,
+        100,
+        230,
+        `About 90% of the highest you reached, ${Math.round(b.avg)} bpm. It's a first estimate and gets better with your next test.`,
+      )
+    );
   }
-  const x = id === "run-test-30" ? last20(v) : (best(v, 20 * min)?.avg || 0) * 0.97, hr = last20(h);
-  return x ? ok("pace", x, 1.5, 7, id === "run-test-30" ? "Your average over the last 20 minutes of the test." : "3% slower than your best 20 minutes.", hr && hr >= 100 && hr <= 230 ? { lthr: Math.round(hr) } : {}) : null;
+  const x = id === "run-test-30" ? last20(v) : (best(v, 20 * min)?.avg || 0) * 0.97,
+    hr = last20(h);
+  return x
+    ? ok(
+        "pace",
+        x,
+        1.5,
+        7,
+        id === "run-test-30"
+          ? "Your average over the last 20 minutes of the test."
+          : "3% slower than your best 20 minutes.",
+        hr && hr >= 100 && hr <= 230 ? { lthr: Math.round(hr) } : {},
+      )
+    : null;
 }
 
 /** The latest finished test (up to a week back) whose result still waits for the rider's answer. */
@@ -225,7 +312,15 @@ export function openTest(plan: Plan | null, today: Day): Session | null {
   if (!plan) return null;
   return (
     allSessions(plan)
-      .filter((s) => s.status === "done" && s.date <= today && s.date >= addDays(today, -6) && readsTest(s.workoutId) && s.actual?.v && !s.tested)
+      .filter(
+        (s) =>
+          s.status === "done" &&
+          s.date <= today &&
+          s.date >= addDays(today, -6) &&
+          readsTest(s.workoutId) &&
+          s.actual?.v &&
+          !s.tested,
+      )
       .sort((a, b) => b.date.localeCompare(a.date))[0] || null
   );
 }

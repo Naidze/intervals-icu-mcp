@@ -28,17 +28,22 @@ export function zonesOf(a: any): Zones | null {
     // Z1, Z2... in order; "SS" (sweet spot) overlaps Z3 and Z4, so it isn't a zone of its own.
     const all = a.icu_zone_times.filter((z: any) => /^Z\d+$/.test(z?.id || "")).map((z: any) => secs(z.secs));
     // Zones a rider added above Z7 count as Z7.
-    const p = [...all.slice(0, POWER_ZONES - 1), ...(all.length >= POWER_ZONES ? [all.slice(POWER_ZONES - 1).reduce((t: number, v: number) => t + v, 0)] : [])];
+    const p = [
+      ...all.slice(0, POWER_ZONES - 1),
+      ...(all.length >= POWER_ZONES ? [all.slice(POWER_ZONES - 1).reduce((t: number, v: number) => t + v, 0)] : []),
+    ];
     if (some(p)) {
       out.p = p;
-      if (a.icu_ftp > 0 && Array.isArray(a.icu_power_zones) && a.icu_power_zones.length >= p.length) out.pTop = a.icu_power_zones.slice(0, p.length - 1).map((pct: number) => Math.floor((pct * a.icu_ftp) / 100));
+      if (a.icu_ftp > 0 && Array.isArray(a.icu_power_zones) && a.icu_power_zones.length >= p.length)
+        out.pTop = a.icu_power_zones.slice(0, p.length - 1).map((pct: number) => Math.floor((pct * a.icu_ftp) / 100));
     }
   }
   if (Array.isArray(a?.icu_hr_zone_times)) {
     const h = a.icu_hr_zone_times.map(secs);
     if (some(h)) {
       out.h = h;
-      if (Array.isArray(a.icu_hr_zones) && a.icu_hr_zones.length >= h.length) out.hTop = a.icu_hr_zones.slice(0, h.length - 1).map(Math.round);
+      if (Array.isArray(a.icu_hr_zones) && a.icu_hr_zones.length >= h.length)
+        out.hTop = a.icu_hr_zones.slice(0, h.length - 1).map(Math.round);
     }
   }
   return out.p || out.h ? out : null;
@@ -60,17 +65,23 @@ export function applyZones(plan: Plan, acts: any) {
 export function inOwnZones(z: Zones | null | undefined, tops: number[] | null | undefined, trace: any): Zones | null {
   if (!z?.h || !tops?.length) return z || null;
   const limits = tops.slice(0, -1);
-  const zoneAt = (bpm: number) => { const i = limits.findIndex((t) => bpm <= t); return i < 0 ? limits.length : i; };
+  const zoneAt = (bpm: number) => {
+    const i = limits.findIndex((t) => bpm <= t);
+    return i < 0 ? limits.length : i;
+  };
   const h = tops.map(() => 0);
-  if (z.hTop && limits.every((t) => z.hTop!.includes(t))) z.h.forEach((s, i) => (h[i < z.hTop!.length ? zoneAt(z.hTop![i]) : limits.length] += s));
+  if (z.hTop && limits.every((t) => z.hTop!.includes(t)))
+    z.h.forEach((s, i) => (h[i < z.hTop!.length ? zoneAt(z.hTop![i]) : limits.length] += s));
   else {
-    const t: number[] = trace?.h || [], N = 10;
+    const t: number[] = trace?.h || [],
+      N = 10;
     for (let i = 0; i < t.length; i++) {
       if (!(t[i] > 0)) continue;
       const next = t[i + 1] > 0 ? t[i + 1] : t[i];
       for (let k = 0; k < N; k++) h[zoneAt(Math.round(t[i] + ((next - t[i]) * k) / N))]++;
     }
-    const n = h.reduce((a, v) => a + v, 0), total = z.h.reduce((a, v) => a + v, 0);
+    const n = h.reduce((a, v) => a + v, 0),
+      total = z.h.reduce((a, v) => a + v, 0);
     if (!n) return z;
     h.forEach((v, i) => (h[i] = Math.round((v * total) / n)));
   }
@@ -85,11 +96,19 @@ const stale = (z: Zones | null | undefined) => !z || z.p?.length === 6;
 export async function backfillZones(owner: any, plan: Plan, today: Day, timeoutMs = 5000) {
   if (plan.zonesFilled === FILLED) return;
   const missing = [
-    ...allSessions(plan).filter((s) => s.status === "done" && s.actual?.ids?.length && stale(s.actual.zones)).map((s) => s.date),
-    ...Object.entries(plan.extras || {}).filter(([, l]: [string, any]) => l.some((x: any) => x.id && stale(x.zones))).map(([d]) => d),
+    ...allSessions(plan)
+      .filter((s) => s.status === "done" && s.actual?.ids?.length && stale(s.actual.zones))
+      .map((s) => s.date),
+    ...Object.entries(plan.extras || {})
+      .filter(([, l]: [string, any]) => l.some((x: any) => x.id && stale(x.zones)))
+      .map(([d]) => d),
   ].sort();
   if (missing.length) {
-    const acts = await withTimeout(intervals(owner.cred, `/athlete/0/activities?oldest=${missing[0]}&newest=${today}&fields=${FIELDS}`), timeoutMs, "zones").catch(() => null);
+    const acts = await withTimeout(
+      intervals(owner.cred, `/athlete/0/activities?oldest=${missing[0]}&newest=${today}&fields=${FIELDS}`),
+      timeoutMs,
+      "zones",
+    ).catch(() => null);
     if (!Array.isArray(acts)) return; // tried again on the next ride check
     applyZones(plan, acts);
     const byId = new Map(acts.map((a: any) => [a.id, a]));

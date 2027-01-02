@@ -1,0 +1,23 @@
+/* The page for an unexpected failure (src/sorry.tsx). */
+:root {
+  color-scheme: light dark;
+}
+body {
+  font:
+    17px/1.5 system-ui,
+    sans-serif;
+  max-width: 26em;
+  margin: 20vh auto 0;
+  padding: 0 24px;
+}
+h1 {
+  font-size: 28px;
+  line-height: 1.2;
+  margin: 0 0 8px;
+}
+p {
+  margin: 0 0 24px;
+}
+a {
+  color: light-dark(#1f7a5a, #5fcfa0);
+}

@@ -10,9 +10,7 @@ body.has-nav:has(.follow) main {
   display: flex;
   flex-direction: column;
   max-width: 560px;
-  min-height: calc(
-    100dvh - 48px - env(safe-area-inset-top) - env(safe-area-inset-bottom)
-  );
+  min-height: calc(100dvh - 48px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
   margin: 0 auto;
 }
 .follow[data-view="end"] {
@@ -136,11 +134,7 @@ body.has-nav:has(.follow) main {
   width: 50%;
   height: 4px;
   border-radius: 2px;
-  background: linear-gradient(
-    90deg,
-    var(--accent) calc(var(--f, 0) * 100%),
-    var(--line) 0
-  );
+  background: linear-gradient(90deg, var(--accent) calc(var(--f, 0) * 100%), var(--line) 0);
 }
 .f-cue {
   margin: 10px 0 6px;
@@ -186,21 +180,11 @@ body.has-nav:has(.follow) main {
   padding: 0;
   border: 0;
   border-radius: 999px;
-  background: radial-gradient(
-      circle at 14px 14px,
-      #fff 11px,
-      transparent 11.5px
-    )
-    var(--muted);
+  background: radial-gradient(circle at 14px 14px, #fff 11px, transparent 11.5px) var(--muted);
   cursor: pointer;
 }
 .f-switch input:checked {
-  background: radial-gradient(
-      circle at 34px 14px,
-      #fff 11px,
-      transparent 11.5px
-    )
-    var(--accent);
+  background: radial-gradient(circle at 34px 14px, #fff 11px, transparent 11.5px) var(--accent);
 }
 .f-switch input:disabled {
   opacity: 0.4;
@@ -254,8 +238,7 @@ body.has-nav:has(.follow) main {
 }
 .follow[data-view="start"] :is(.f-count, .f-skip, .f-fin),
 .follow:is([data-view="work"], [data-view="rest"]) .f-fin,
-.follow[data-view="end"]
-  :is(.stage, .f-count, .f-cue, .f-btns, .f-skip, #f-opts, .f-end) {
+.follow[data-view="end"] :is(.stage, .f-count, .f-cue, .f-btns, .f-skip, #f-opts, .f-end) {
   display: none;
 }
 .f-fin {

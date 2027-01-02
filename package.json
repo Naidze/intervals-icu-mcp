@@ -9,7 +9,8 @@
     "test:d1": "WATTS_D1=1 tsx test.mjs && WATTS_D1=1 tsx test-watts.mjs && WATTS_D1=1 tsx test-start.mjs",
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
-    "format:css": "prettier --write \"src/**/*.css\" \"demo/*.css\"",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
     "skeletons": "npm run css && node scripts/build-skeletons.mjs && node scripts/build-skel.mjs",
     "demo": "npm run css && tsx demo/snapshot.mjs"
   },

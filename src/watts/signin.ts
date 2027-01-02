@@ -15,7 +15,14 @@ import { requestRider, saveRiderRecord } from "./rider.js";
 import type { Env } from "../types.js";
 
 const back = (base: string, query: string, cookie?: string) =>
-  new Response(null, { status: 303, headers: { location: base + "/" + (query ? "?" + query : ""), "cache-control": "no-store", ...(cookie ? { "set-cookie": cookie } : {}) } });
+  new Response(null, {
+    status: 303,
+    headers: {
+      location: base + "/" + (query ? "?" + query : ""),
+      "cache-control": "no-store",
+      ...(cookie ? { "set-cookie": cookie } : {}),
+    },
+  });
 
 // The Watts Next paths a sign-in may return to.
 const BASES = new Set(["", "/watts-next", "/intervals-mcp/watts-next"]); // "": watts-next.cc
@@ -25,11 +32,19 @@ export async function finishWattsSignIn(env: Env, done: any, exec: any = null) {
   const base = BASES.has(done.payload?.base) ? done.payload.base : "/watts-next";
   // Started in the phone app (appcode.ts): back to it, with a code instead of a cookie.
   const app: string | undefined = done.payload?.app;
-  const go = (query: string, cookie?: string) => (app ? new Response(null, { status: 303, headers: { location: `${APP_SIGNIN}?${query}`, "cache-control": "no-store" } }) : back(base, query, cookie));
+  const go = (query: string, cookie?: string) =>
+    app
+      ? new Response(null, {
+          status: 303,
+          headers: { location: `${APP_SIGNIN}?${query}`, "cache-control": "no-store" },
+        })
+      : back(base, query, cookie);
   if (done.error) return go(done.payload && /didn't allow/.test(done.error) ? "err=denied" : "err=failed");
   await tokenRenewed(env, done.athleteId, done.accessToken, done.scope);
   const owner = await isOwner({ athleteId: done.athleteId }, env);
-  const entry = owner ? null : await requestRider(env, done.athleteId, done.name, new Date().toISOString().slice(0, 10));
+  const entry = owner
+    ? null
+    : await requestRider(env, done.athleteId, done.name, new Date().toISOString().slice(0, 10));
   if (!owner && !entry) return go("err=waiting");
   // A new rider's address on Intervals.icu, for the "You're in" email. Only the first time: one they removed on the
   // waiting page doesn't come back when they sign in again.

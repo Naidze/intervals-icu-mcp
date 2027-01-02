@@ -10,9 +10,9 @@ import { fmtPace, paceAt, unitsOf } from "./sport.js";
 import { addDays, plainDates } from "../util.js";
 import { longDur, PowerGraph, summaryLine } from "./graph.js";
 import { wattsPage } from "./layout.js";
-import { type Child, Raw, render } from "./jsx.js";
+import { type Child, render } from "../jsx.js";
 import { usesGarmin } from "./account.js";
-import { leadSkeleton, miniSkeleton, noteSkeleton, ringSkeleton } from "./skeleton.js";
+import { LeadSkeleton, MiniSkeleton, NoteSkeleton, RingSkeleton } from "./skeleton.js";
 import { rideByOn, thrOn } from "./place.js";
 import { allSessions, weekOf } from "./planweeks.js";
 import { goalName } from "./plan.js";
@@ -21,7 +21,19 @@ import { PlaceRow } from "./ridetargets.js";
 import { SYNC_DAYS } from "./sync.js";
 import { workoutById } from "./workouts.js";
 import { debriefPins } from "./debriefcard.js";
-import { DoneWorkout, FuelNote, LiftCards, NightHint, NightRow, ReadyRing, rideTotal, RideLegend, ShareFoot, TssTip, UnmatchButton } from "./cards.js";
+import {
+  DoneWorkout,
+  FuelNote,
+  LiftCards,
+  NightHint,
+  NightRow,
+  ReadyRing,
+  rideTotal,
+  RideLegend,
+  ShareFoot,
+  TssTip,
+  UnmatchButton,
+} from "./cards.js";
 import { freshOffer, isStrengthDay, isWeeklyStrength, longerOption, sessionsOn } from "./adapt.js";
 import { AI_TRIES, noteStale, phaseNotes, sleepMessage, waitingForSleep } from "./daily.js";
 import { gymDone, gymOn } from "./gym.js";
@@ -41,7 +53,6 @@ import type { Day } from "../types.js";
 import { GARMIN_PART, GARMIN_READY, GarminBy } from "./garmincredit.js";
 import { CheckinForm, Fold, Hero, HeroStats, ThisWeek, WorkoutFolds } from "./pageparts.js";
 
-
 export const BAND: Record<string, string[]> = {
   go: ["Ready to train", "Go ahead with today's plan."],
   ease: ["Take it a bit easier", "Today's key session is eased."],
@@ -49,16 +60,50 @@ export const BAND: Record<string, string[]> = {
 };
 
 // While a refresh runs in the background: ask every 2.5 s whether it has finished, then reload (up to about 45 s).
-const REFRESH_JS = (base: any, after = "?refreshed=1") => `(function(){var el=document.getElementById('refreshing'),since=el.dataset.since,n=0;
-function done(){location.replace('${base}/${after}');}
-function check(){fetch('${base}/refresh/status?since='+since,{cache:'no-store',credentials:'same-origin'}).then(function(r){return r.json();}).then(function(o){if(o.done)return done();next();}).catch(next);}
-function next(){if(++n>18){document.querySelectorAll('.skw').forEach(function(s){s.remove();});el.textContent="Still working on it. Pull to reload in a minute.";return;}setTimeout(check,2500);}
-setTimeout(check,1500);})();`;
+const REFRESH_JS = (base: any, after = "?refreshed=1") => `
+(function () {
+  var el = document.getElementById("refreshing"),
+    since = el.dataset.since,
+    n = 0;
+  function done() {
+    location.replace("${base}/${after}");
+  }
+  function check() {
+    fetch("${base}/refresh/status?since=" + since, { cache: "no-store", credentials: "same-origin" })
+      .then(function (r) {
+        return r.json();
+      })
+      .then(function (o) {
+        if (o.done) return done();
+        next();
+      })
+      .catch(next);
+  }
+  function next() {
+    if (++n > 18) {
+      document.querySelectorAll(".skw").forEach(function (s) {
+        s.remove();
+      });
+      el.textContent = "Still working on it. Pull to reload in a minute.";
+      return;
+    }
+    setTimeout(check, 2500);
+  }
+  setTimeout(check, 1500);
+})();
+`;
 /** noBody: without a watch there is only training to fetch. */
-export const busyRefresh = (noBody: boolean) => (noBody ? BUSY_REFRESH.map((x) => x.replace("sleep, HRV and rides", "training")) : BUSY_REFRESH);
-const BUSY_REFRESH = ["Refreshing today", "Fetching your latest sleep, HRV and rides…", "Working out your readiness…", "Checking today's ride…", "Writing today's note…"];
+export const busyRefresh = (noBody: boolean) =>
+  noBody ? BUSY_REFRESH.map((x) => x.replace("sleep, HRV and rides", "training")) : BUSY_REFRESH;
+const BUSY_REFRESH = [
+  "Refreshing today",
+  "Fetching your latest sleep, HRV and rides…",
+  "Working out your readiness…",
+  "Checking today's ride…",
+  "Writing today's note…",
+];
 // "Updated 9:41" in the rider's time zone.
-export const timeIn = (iso: string|number|Date, tz: any) => {
+export const timeIn = (iso: string | number | Date, tz: any) => {
   try {
     return new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: tz || "UTC" });
   } catch {
@@ -71,12 +116,18 @@ export const aiWhy = (r: any) =>
   `The AI coach couldn't answer${r.aiError ? ` (${r.aiError})` : ""}, so the training rules adjusted today.${(r.aiTries || 0) < AI_TRIES ? " It will try again in a few minutes." : ""}`;
 function AiWarn({ r }: { r: any }) {
   return (
-    <button type="button" class="warnbtn" popovertarget="aiwarn-pop" aria-label="The AI coach couldn't answer" title={aiWhy(r)}>
-        <svg viewBox="0 0 16 16" aria-hidden="true">
-          <path d="M8 1.6 15.2 14H.8Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" />
-          <path d="M8 6v3.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
-          <circle cx="8" cy="11.7" r=".95" fill="currentColor" />
-        </svg>
+    <button
+      type="button"
+      class="warnbtn"
+      popovertarget="aiwarn-pop"
+      aria-label="The AI coach couldn't answer"
+      title={aiWhy(r)}
+    >
+      <svg viewBox="0 0 16 16" aria-hidden="true">
+        <path d="M8 1.6 15.2 14H.8Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" />
+        <path d="M8 6v3.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+        <circle cx="8" cy="11.7" r=".95" fill="currentColor" />
+      </svg>
     </button>
   );
 }
@@ -91,11 +142,17 @@ const AiWarnPop = ({ r }: { r: any }) => (
   </div>
 );
 
-
-
 // An easier ride picked while tired, and the rider woke up fresher (freshOffer): the planned one is offered back, in
 // place of the "Adjusted from" note. Nothing changes unless they tap.
-function FreshOffer({ offer, date, base }: { offer: NonNullable<ReturnType<typeof freshOffer>>; date: string; base: string }) {
+function FreshOffer({
+  offer,
+  date,
+  base,
+}: {
+  offer: NonNullable<ReturnType<typeof freshOffer>>;
+  date: string;
+  base: string;
+}) {
   return (
     <form method="post" action={`${base}/day/${date}`} class="flash flashfoot">
       <input type="hidden" name="action" value="set" />
@@ -104,7 +161,9 @@ function FreshOffer({ offer, date, base }: { offer: NonNullable<ReturnType<typeo
       <span>
         {offer.why} Bring back <b>{offer.workout.name}</b> ({longDur(offer.workout.duration)})?
       </span>
-      <button class="ghost small" type="submit">Bring back</button>
+      <button class="ghost small" type="submit">
+        Bring back
+      </button>
     </form>
   );
 }
@@ -117,7 +176,8 @@ function FreshOffer({ offer, date, base }: { offer: NonNullable<ReturnType<typeo
 export function adaptedWhy(plan: any, todays: any[], today: string) {
   const s = todays.find((x) => x.adapted && x.original && x.status !== "skipped");
   if (!s) return null;
-  const now = workoutById(s.workoutId)?.name || "", was = workoutById(s.original)?.name || "";
+  const now = workoutById(s.workoutId)?.name || "",
+    was = workoutById(s.original)?.name || "";
   if (!now || now === was) return null;
   const text = (plan.log || []).find((l: any) => l.date === s.date && String(l.text || "").includes(now))?.text || "";
   const why = plainDates(
@@ -125,7 +185,7 @@ export function adaptedWhy(plan: any, todays: any[], today: string) {
       .split(/(?<=[.!?])\s+/)
       .filter((x: string) => x && !/^(Changed \d{4}-\d{2}-\d{2} from .+ to .+|Back to .+ \(was .+\))\.$/.test(x))
       .join(" "),
-    today
+    today,
   );
   return { s, was, why };
 }
@@ -145,7 +205,9 @@ function AdaptedNote({ plan, todays, today, base }: { plan: any; todays: any[]; 
         <input type="hidden" name="action" value="set" />
         <input type="hidden" name="workout" value={s.original} />
         <span>{text_}</span>
-        <button class="ghost small" type="submit">Bring back</button>
+        <button class="ghost small" type="submit">
+          Bring back
+        </button>
       </form>
     );
   return <div class="flash">{text_}</div>;
@@ -157,8 +219,10 @@ export function longerToday(plan: any, todays: any[], today: string) {
   if (!c || Number(c.feel) !== 5 || c.sick) return null;
   const s = todays.find((x) => x.status === "planned");
   // Only while the ride is the planned one: never set (or put back with Bring back), or put back by Great.
-  if (!s || (s.original && s.original !== s.workoutId) || ["ease", "rest", "rpe-easier", "run"].includes(s.adapted)) return null;
-  const w = workoutById(s.workoutId), alt = longerOption(plan, s);
+  if (!s || (s.original && s.original !== s.workoutId) || ["ease", "rest", "rpe-easier", "run"].includes(s.adapted))
+    return null;
+  const w = workoutById(s.workoutId),
+    alt = longerOption(plan, s);
   return w && alt ? { s, alt, more: Math.round((alt.duration - w.duration) / 60) } : null;
 }
 function LongerOffer({ plan, todays, today, base }: { plan: any; todays: any[]; today: string; base: string }) {
@@ -174,16 +238,35 @@ function LongerOffer({ plan, todays, today, base }: { plan: any; todays: any[]; 
       <span>
         Feeling great? Go longer: <b>{alt.name}</b> (+{more} min).
       </span>
-      <button class="ghost small" type="submit">Go longer</button>
+      <button class="ghost small" type="submit">
+        Go longer
+      </button>
     </form>
   );
 }
 
-export const adaptedNote = (plan: any, todays: any, today: string) => render(<AdaptedNote plan={plan} todays={todays} today={today} />);
+export const adaptedNote = (plan: any, todays: any, today: string) =>
+  render(<AdaptedNote plan={plan} todays={todays} today={today} />);
 
 // "How hard was it?" for finished rides without a rating: today's (After), or the last three days' (`earlier`, Morning).
-export const unrated = (plan: any, today: string, earlier = false) => allSessions(plan).filter((s) => s.status === "done" && s.rpe == null && (earlier ? s.date >= addDays(today, -3) && s.date < today : s.date === today));
-function RpePrompts({ plan, today, base, earlier = false }: { plan: any; today: string; base: string; earlier?: boolean }) {
+export const unrated = (plan: any, today: string, earlier = false) =>
+  allSessions(plan).filter(
+    (s) =>
+      s.status === "done" &&
+      s.rpe == null &&
+      (earlier ? s.date >= addDays(today, -3) && s.date < today : s.date === today),
+  );
+function RpePrompts({
+  plan,
+  today,
+  base,
+  earlier = false,
+}: {
+  plan: any;
+  today: string;
+  base: string;
+  earlier?: boolean;
+}) {
   const due = unrated(plan, today, earlier);
   return (
     <>
@@ -209,7 +292,9 @@ function RpePrompts({ plan, today, base, earlier = false }: { plan: any; today: 
 
 export const hourIn = (tz?: string) => {
   try {
-    return Number(new Intl.DateTimeFormat("en-GB", { hour: "2-digit", hourCycle: "h23", timeZone: tz || "UTC" }).format(new Date()));
+    return Number(
+      new Intl.DateTimeFormat("en-GB", { hour: "2-digit", hourCycle: "h23", timeZone: tz || "UTC" }).format(new Date()),
+    );
   } catch {
     return new Date().getUTCHours();
   }
@@ -223,10 +308,28 @@ export function momentOf(plan: any, s: any, today: string, hour: number, back = 
 }
 // The tabs are radio buttons, so they work without JS. The script keeps the rider's own pick over a reload (the page
 // reloads by itself when a ride or the coach's new note comes in), until Today itself moves on to another moment.
-const MOMENT_JS = `(function(){var b=document.querySelector('.tday'),k='wn-moment',d=b.dataset.day+b.dataset.moment;try{var o=JSON.parse(sessionStorage.getItem(k)||'null');if(o&&o.d===d&&Date.now()-o.t<6e5)document.getElementById('v-'+o.v).checked=true;}catch(e){}
-b.addEventListener('change',function(e){if(e.target.name!=='moment')return;try{sessionStorage.setItem(k,JSON.stringify({d:d,v:e.target.value,t:Date.now()}))}catch(e){}});
-b.querySelectorAll('.mtoday').forEach(function(l){l.addEventListener('click',function(){scrollTo(0,0)})});})()`;
-
+const MOMENT_JS = `
+(function () {
+  var b = document.querySelector(".tday"),
+    k = "wn-moment",
+    d = b.dataset.day + b.dataset.moment;
+  try {
+    var o = JSON.parse(sessionStorage.getItem(k) || "null");
+    if (o && o.d === d && Date.now() - o.t < 6e5) document.getElementById("v-" + o.v).checked = true;
+  } catch (e) {}
+  b.addEventListener("change", function (e) {
+    if (e.target.name !== "moment") return;
+    try {
+      sessionStorage.setItem(k, JSON.stringify({ d: d, v: e.target.value, t: Date.now() }));
+    } catch (e) {}
+  });
+  b.querySelectorAll(".mtoday").forEach(function (l) {
+    l.addEventListener("click", function () {
+      scrollTo(0, 0);
+    });
+  });
+})();
+`;
 
 /** A day without a workout: what it is, and the sentence under it. */
 export function dayOff(plan: any, today: string) {
@@ -238,7 +341,17 @@ export function dayOff(plan: any, today: string) {
   // Mobility in the workout's place ("Do this instead").
   const mob = off?.instead && !strength ? gymOn(plan, today).find((x) => x.s.kind === "mobility" && !x.s.physio) : null;
   const mobility = !!off?.instead && !strength;
-  const title = mobility ? (mob?.e.done ? "Mobility done" : "Mobility day") : strength ? (lifted || gymDone(plan, today) ? "Strength done" : "Strength day") : sessionsOn(plan, today).some((x) => !x.commute) && !off ? "No workout planned" : "Rest day";
+  const title = mobility
+    ? mob?.e.done
+      ? "Mobility done"
+      : "Mobility day"
+    : strength
+      ? lifted || gymDone(plan, today)
+        ? "Strength done"
+        : "Strength day"
+      : sessionsOn(plan, today).some((x) => !x.commute) && !off
+        ? "No workout planned"
+        : "Rest day";
   const offName: string = off ? workoutById(off.workoutId).name : "";
   const why =
     off?.adapted === "rest-day"
@@ -252,12 +365,44 @@ export function dayOff(plan: any, today: string) {
             : plan.gymRest === today
               ? "Strength is off today so you can recover."
               : "";
-  const then = next ? `Next: ${workoutById(next.workoutId).name} on ${dayLabel(next.date)}.` : off || strength ? "" : "Nothing else planned.";
-  const sign: "mobility" | "strength" | "rest" | null = mobility ? "mobility" : strength ? "strength" : title === "Rest day" ? "rest" : null;
+  const then = next
+    ? `Next: ${workoutById(next.workoutId).name} on ${dayLabel(next.date)}.`
+    : off || strength
+      ? ""
+      : "Nothing else planned.";
+  const sign: "mobility" | "strength" | "rest" | null = mobility
+    ? "mobility"
+    : strength
+      ? "strength"
+      : title === "Rest day"
+        ? "rest"
+        : null;
   return { off, lifted, strength, mob, mobility, title, offName, sign, lead: [why, then].filter(Boolean).join(" ") };
 }
 
-export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace = null, liftTrace = null, updating = 0, gsnap = null, icu = null, debrief = null, guide = null, kit = null, lesson = null, daily = null, tested = null }: any, plan: any, today: string) {
+export function homeWithPlan(
+  {
+    base,
+    owner,
+    ftp,
+    thr = ftp,
+    athlete,
+    url,
+    trace = null,
+    liftTrace = null,
+    updating = 0,
+    gsnap = null,
+    icu = null,
+    debrief = null,
+    guide = null,
+    kit = null,
+    lesson = null,
+    daily = null,
+    tested = null,
+  }: any,
+  plan: any,
+  today: string,
+) {
   const U = unitsOf(thrOn(thr, plan, today));
   // No sleep or heart rate data in weeks (wear.tsx): the check-in stands in for it.
   const noBody = !!plan.readiness?.noBody;
@@ -276,14 +421,18 @@ export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace 
   );
   const flash = updating ? (
     <Refreshing since={updating} after="">
-      Getting today ready: reading your {noBody ? "latest training" : "sleep, HRV and rides"}. This page updates by itself in a moment.
+      Getting today ready: reading your {noBody ? "latest training" : "sleep, HRV and rides"}. This page updates by
+      itself in a moment.
     </Refreshing>
   ) : q("made") ? (
     <div class={`flash ${["none", "limit"].includes(q("ai")) ? "err" : "ok"}`}>
       Your plan is ready. The next {SYNC_DAYS} days are on your Intervals.icu calendar.{aiF ? " " + aiF : ""}
     </div>
   ) : q("tested") ? (
-    <div class="flash ok">{TESTED[q("tested")!] || "Saved"}{q("tested") === "right" ? "." : ", and your coming workouts follow."}</div>
+    <div class="flash ok">
+      {TESTED[q("tested")!] || "Saved"}
+      {q("tested") === "right" ? "." : ", and your coming workouts follow."}
+    </div>
   ) : q("testoff") ? (
     <div class="flash ok">The test is off your plan, and what was planned there is back.</div>
   ) : q("synced") ? (
@@ -293,7 +442,10 @@ export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace 
   ) : q("refreshed") ? (
     <div class="flash ok">Today is refreshed with your latest data.</div>
   ) : /^\d+$/.test(q("refreshing") || "") ? (
-    <Refreshing since={q("refreshing")}>Your latest data is in. The coach is updating today's {isRunGoal(plan.goal) ? "run" : "ride"} and note, and this page updates by itself in a moment.</Refreshing>
+    <Refreshing since={q("refreshing")}>
+      Your latest data is in. The coach is updating today's {isRunGoal(plan.goal) ? "run" : "ride"} and note, and this
+      page updates by itself in a moment.
+    </Refreshing>
   ) : q("syncerr") ? (
     <div class="flash err">Couldn't reach Intervals.icu. Try Sync now again in a moment.</div>
   ) : null;
@@ -312,7 +464,12 @@ export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace 
   const others = sessionsOn(plan, today);
   // Once the day's training is done, and on rest days: short stretches that fit. Not while the first update runs: the page reloads after it.
   const tip = updating ? null : mobilityTip(plan, today, kit);
-  const Tip = () => (tip ? <GymTip base={base} title="If you like" tip={tip} kit={kit} hide /> : plan.tipOff === today ? <TipGone /> : null);
+  const Tip = () =>
+    tip ? (
+      <GymTip base={base} title="If you like" tip={tip} kit={kit} hide />
+    ) : plan.tipOff === today ? (
+      <TipGone />
+    ) : null;
 
   // ----- readiness and check-in (Morning) -----
   const c = r?.checkin;
@@ -321,19 +478,40 @@ export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace 
     const title = r && !ask ? BAND[r.band][0] : "How are you today?";
     const warn = r?.by === "rules-fallback" ? <AiWarn r={r} /> : null;
     const text = ask ? (
-      <p class="lead">Say how you slept and feel, and {s ? `today's ${run ? "run" : "ride"} follows` : "the coming days follow"}.</p>
+      <p class="lead">
+        Say how you slept and feel, and {s ? `today's ${run ? "run" : "ride"} follows` : "the coming days follow"}.
+      </p>
     ) : r ? (
       <p class="lead">
-        {w || r.band !== "go" ? BAND[r.band][1] : r.reasons.some((x: any) => x.delta < 0) ? "Good enough to train, but not everything is at its best." : "Nothing is holding you back today."}
+        {w || r.band !== "go"
+          ? BAND[r.band][1]
+          : r.reasons.some((x: any) => x.delta < 0)
+            ? "Good enough to train, but not everything is at its best."
+            : "Nothing is holding you back today."}
         {r.form != null && !snap ? ` Form ${Math.round(r.form)}.` : ""}
       </p>
-    ) : updating ? <Raw html={leadSkeleton} /> : null;
+    ) : updating ? (
+      <LeadSkeleton />
+    ) : null;
     const by = snap ? <GarminBy text={GARMIN_PART} /> : null;
-    const ring = ask ? null : r ? <ReadyRing score={r.score} href={`${base}/readiness`} /> : updating ? <Raw html={ringSkeleton} /> : null;
+    const ring = ask ? null : r ? (
+      <ReadyRing score={r.score} href={`${base}/readiness`} />
+    ) : updating ? (
+      <RingSkeleton />
+    ) : null;
     return (
       <>
         {big ? (
-          <Hero eyebrow={date} title={<>{title}{warn}</>} side={ring}>
+          <Hero
+            eyebrow={date}
+            title={
+              <>
+                {title}
+                {warn}
+              </>
+            }
+            side={ring}
+          >
             {by}
             {text}
           </Hero>
@@ -357,7 +535,11 @@ export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace 
   const ReadyBody = () => (
     <>
       <CheckinForm base={base} c={c} sleep={noBody} busy={plan.aiDaily ? JSON.stringify(BUSY_DAILY) : undefined} />
-      {nums.length && r ? <ReadyMini stats={nums} base={base} /> : updating && usesGarmin(owner) ? <Raw html={miniSkeleton} /> : null}
+      {nums.length && r ? (
+        <ReadyMini stats={nums} base={base} />
+      ) : updating && usesGarmin(owner) ? (
+        <MiniSkeleton />
+      ) : null}
       {r?.reasons.length ? (
         <ul class="why">
           {r.reasons.map((x: any) => (
@@ -369,7 +551,8 @@ export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace 
       {r?.by === "ai" ? <p class="note mt-2 mx-0 mb-0">The AI coach reviewed today and the coming days.</p> : null}
       <form method="post" action={`${base}/refresh`} class="refresh" data-busy={JSON.stringify(busyRefresh(noBody))}>
         <span class="note">
-          {r?.at ? `Updated ${timeIn(r.at, athlete?.timezone)}.` : ""} {noBody ? "New training on Intervals.icu?" : "New sleep or HRV data?"}{" "}
+          {r?.at ? `Updated ${timeIn(r.at, athlete?.timezone)}.` : ""}{" "}
+          {noBody ? "New training on Intervals.icu?" : "New sleep or HRV data?"}{" "}
           {snap || nums.length ? <a href={`${base}/readiness`}>All details</a> : null}
         </span>
         <button class="ghost small" type="submit">
@@ -380,54 +563,83 @@ export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace 
   );
 
   // Morning's odd jobs, under the coach's note: rides from the last days without a rating.
-  const ReadyExtras = () => (
-    <RpePrompts plan={plan} today={today} base={base} earlier />
-  );
+  const ReadyExtras = () => <RpePrompts plan={plan} today={today} base={base} earlier />;
 
   // ----- shared by every view -----
   const stale = noteStale(plan, today);
-  const followNote = `(function(){
-    if(window.wnNote) return; window.wnNote=1;
-    var delay=${waiting ? 60000 : 4000}, tries=0;
-    async function check(){
-      if(!document.hidden) try {
-        var res=await fetch("${base}/refresh/status?note=1",{cache:"no-store"});
-        if(res.ok && (await res.json()).done) return location.reload();
-      } catch(e){}
-      if(delay===60000 || ++tries<45) setTimeout(check,delay);
-    }
-    setTimeout(check,delay);
-  })();`;
+  const followNote = `
+(function () {
+  if (window.wnNote) return;
+  window.wnNote = 1;
+  var delay = ${waiting ? 60000 : 4000},
+    tries = 0;
+  async function check() {
+    if (!document.hidden)
+      try {
+        var res = await fetch("${base}/refresh/status?note=1", { cache: "no-store" });
+        if (res.ok && (await res.json()).done) return location.reload();
+      } catch (e) {}
+    if (delay === 60000 || ++tries < 45) setTimeout(check, delay);
+  }
+  setTimeout(check, delay);
+})();
+`;
   const completion = done ? focusNote(plan, s) : "";
   const notes = phaseNotes(plan, today, completion);
   const Note = ({ phase }: { phase?: Moment }) => {
-    const note = phase ? notes[phase] : plan.note?.date === today ? { text: [plainDates(plan.note.text, today), completion].filter(Boolean).join(" "), stale } : null;
+    const note = phase
+      ? notes[phase]
+      : plan.note?.date === today
+        ? { text: [plainDates(plan.note.text, today), completion].filter(Boolean).join(" "), stale }
+        : null;
     const pending = waiting ? phase !== "after" : note?.stale;
     return pending || (!waiting && note) ? (
       <div class="cnote">
         <i aria-hidden="true">C</i>
         <div>
-          {waiting ? <p role="status">{sleepMessage}</p> : pending ? (
+          {waiting ? (
+            <p role="status">{sleepMessage}</p>
+          ) : pending ? (
             <>
-              <p role="status" class="motion-safe:animate-pulse" id="note-stale">Coach is reviewing your updated plan…</p>
+              <p role="status" class="motion-safe:animate-pulse" id="note-stale">
+                Coach is reviewing your updated plan…
+              </p>
             </>
-          ) : <p>{note?.text}</p>}
+          ) : (
+            <p>{note?.text}</p>
+          )}
           {pending && !updating ? <script dangerouslySetInnerHTML={{ __html: followNote }} /> : null}
           <a href={`${base}/coach`}>Ask your coach →</a>
         </div>
       </div>
-    ) : updating ? <Raw html={noteSkeleton} /> : null;
+    ) : updating ? (
+      <NoteSkeleton />
+    ) : null;
   };
-  const Lesson = () => (lesson ? <LessonCard base={base} lesson={lesson} run={isRunGoal(plan.goal)} /> : daily ? <DailyCard base={base} daily={daily} /> : null);
-  const Tested = () => (tested ? <TestCard base={base} s={tested.s} trace={tested.trace} athlete={athlete} plan={plan} err={q("testerr")} /> : null);
+  const Lesson = () =>
+    lesson ? (
+      <LessonCard base={base} lesson={lesson} run={isRunGoal(plan.goal)} />
+    ) : daily ? (
+      <DailyCard base={base} daily={daily} />
+    ) : null;
+  const Tested = () =>
+    tested ? (
+      <TestCard base={base} s={tested.s} trace={tested.trace} athlete={athlete} plan={plan} err={q("testerr")} />
+    ) : null;
   const extraTime = others.reduce((t, x) => t + (x.time || 0), 0);
   const Others = ({ open }: { open: boolean }) =>
     others.length ? (
-      <Fold name="Also today" hint={`${others.length === 1 ? others[0].name || "1 session" : `${others.length} sessions`} · ${longDur(extraTime)}`} open={open}>
+      <Fold
+        name="Also today"
+        hint={`${others.length === 1 ? others[0].name || "1 session" : `${others.length} sessions`} · ${longDur(extraTime)}`}
+        open={open}
+      >
         <Cards />
       </Fold>
     ) : null;
-  const Cards = () => <LiftCards plan={plan} date={today} traces={liftTrace} base={base} fromToday hrTops={thr?.hrTops} />;
+  const Cards = () => (
+    <LiftCards plan={plan} date={today} traces={liftTrace} base={base} fromToday hrTops={thr?.hrTops} />
+  );
   const Foot = () => (
     <>
       {week ? <ThisWeek plan={plan} week={week} today={today} base={base} U={U} /> : null}
@@ -436,7 +648,17 @@ export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace 
           <b>{goalName(plan.goal)}</b>
           <small>
             {week ? `Week ${week.n} of ${plan.weeks.length}` : today < plan.start ? "Starts soon" : "Plan finished"}
-            {isRunGoal(plan.goal) ? (athlete?.runPace || athlete?.myPace ? ` · Threshold ${fmtPace(paceAt(100, athlete.runPace || athlete.myPace))}/km` : "") : athlete?.rideBy === "hr" ? (athlete.rideLthr ? ` · Threshold ${athlete.rideLthr} bpm` : "") : athlete?.ftp ? ` · FTP ${athlete.ftp} W` : ""}
+            {isRunGoal(plan.goal)
+              ? athlete?.runPace || athlete?.myPace
+                ? ` · Threshold ${fmtPace(paceAt(100, athlete.runPace || athlete.myPace))}/km`
+                : ""
+              : athlete?.rideBy === "hr"
+                ? athlete.rideLthr
+                  ? ` · Threshold ${athlete.rideLthr} bpm`
+                  : ""
+                : athlete?.ftp
+                  ? ` · FTP ${athlete.ftp} W`
+                  : ""}
           </small>
         </span>
         <em>{toGo > 0 ? `${toGo} ${toGo === 1 ? "day" : "days"} to go` : toGo === 0 ? "Today's the day" : "Done"} ›</em>
@@ -454,7 +676,15 @@ export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace 
         {flash}
         {guide}
         <Tested />
-        <Hero eyebrow={<><SportIcon s={sign} />{date}</>} title={title}>
+        <Hero
+          eyebrow={
+            <>
+              <SportIcon s={sign} />
+              {date}
+            </>
+          }
+          title={title}
+        >
           <p class="lead">{lead}</p>
         </Hero>
         {off && off.adapted !== "rest-day" && !mob?.e.done ? (
@@ -500,7 +730,12 @@ export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace 
           <form method="post" action={`${base}/day/${today}`} class="cardfoot">
             <input type="hidden" name="action" value="unstrength" />
             <input type="hidden" name="back" value="today" />
-            <span>Changed your mind?{plan.strengthDates[today].ride ? ` ${workoutById(plan.strengthDates[today].ride.workoutId)?.name} comes back.` : ""}</span>
+            <span>
+              Changed your mind?
+              {plan.strengthDates[today].ride
+                ? ` ${workoutById(plan.strengthDates[today].ride.workoutId)?.name} comes back.`
+                : ""}
+            </span>
             <button class="ghost small" type="submit">
               Undo
             </button>
@@ -518,23 +753,47 @@ export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace 
         </section>
         <Foot />
       </div>,
-      { active: "", install: true }
+      { active: "", install: true },
     );
   }
 
   // ----- a workout day: Morning, Before, After -----
   const u = U(w);
   const noun = run ? "run" : "ride";
-  const moment = momentOf(plan, s, today, hourIn(athlete?.timezone), !!(q("refreshed") || q("refreshing") || q("thr") || q("threrr")));
+  const moment = momentOf(
+    plan,
+    s,
+    today,
+    hourIn(athlete?.timezone),
+    !!(q("refreshed") || q("refreshing") || q("thr") || q("threrr")),
+  );
   const offer = freshOffer(plan, s, today);
   const eased = s.adapted && s.original && s.original !== s.workoutId;
-  const verdict = !r || done || ask ? "" : r.band === "go" ? (eased ? "" : "You're ready for it.") : eased ? "Eased to suit your day." : r.band === "ease" ? "Take it a bit easier." : "Your body asks for rest today.";
-  const rides = (week?.sessions || []).filter((x: any) => x.status !== "skipped").sort((a: any, b: any) => a.date.localeCompare(b.date));
+  const verdict =
+    !r || done || ask
+      ? ""
+      : r.band === "go"
+        ? eased
+          ? ""
+          : "You're ready for it."
+        : eased
+          ? "Eased to suit your day."
+          : r.band === "ease"
+            ? "Take it a bit easier."
+            : "Your body asks for rest today.";
+  const rides = (week?.sessions || [])
+    .filter((x: any) => x.status !== "skipped")
+    .sort((a: any, b: any) => a.date.localeCompare(b.date));
   const fuel = fuelFor(w);
   // A ride that didn't count for the open workout: show it, its card has "Add to plan".
   const openOthers = !done && others.some((x) => x.kind === "ride" && !x.commute);
   const completed = { morning: !!(c?.feel || c?.sick), before: done, after: done && !unrated(plan, today).length };
-  const Tab = ({ v, children }: { v: Moment; children: Child }) => <label for={`v-${v}`}>{children}{completed[v] ? <span aria-label="completed"> ✓</span> : null}</label>;
+  const Tab = ({ v, children }: { v: Moment; children: Child }) => (
+    <label for={`v-${v}`}>
+      {children}
+      {completed[v] ? <span aria-label="completed"> ✓</span> : null}
+    </label>
+  );
   const a = s.actual;
   return wattsPage(
     base,
@@ -544,7 +803,15 @@ export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace 
       {guide}
       <Tested />
       {(["morning", "before", "after"] as Moment[]).map((v) => (
-        <input type="radio" name="moment" class="mradio" id={`v-${v}`} value={v} checked={v === moment} autocomplete="off" />
+        <input
+          type="radio"
+          name="moment"
+          class="mradio"
+          id={`v-${v}`}
+          value={v}
+          checked={v === moment}
+          autocomplete="off"
+        />
       ))}
       <div class="moments">
         <Tab v="morning">Morning</Tab>
@@ -557,7 +824,10 @@ export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace 
         <ReadyHead big />
         <label class="mtoday" for={done ? "v-after" : "v-before"}>
           <span>
-            <small class="when"><SportIcon s={noun} />{done ? "Done today" : "Today"}</small>
+            <small class="when">
+              <SportIcon s={noun} />
+              {done ? "Done today" : "Today"}
+            </small>
             <b>{w.name}</b>
             <small>{summaryLine(w, u)}</small>
           </span>
@@ -568,7 +838,16 @@ export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace 
       </section>
 
       <section class="v-before">
-        <Hero eyebrow={<><SportIcon s={noun} />{[date, roleSport(plan, s, w)].filter(Boolean).join(" · ")}</>} title={w.name} href={`${base}/day/${s.date}`}>
+        <Hero
+          eyebrow={
+            <>
+              <SportIcon s={noun} />
+              {[date, roleSport(plan, s, w)].filter(Boolean).join(" · ")}
+            </>
+          }
+          title={w.name}
+          href={`${base}/day/${s.date}`}
+        >
           <p class="lead">
             {summaryLine(w, u)}. {verdict}
           </p>
@@ -579,7 +858,13 @@ export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace 
           items={[
             r && !ask ? [r.score, "Ready", `rt-${r.band}`] : null,
             fuel?.per ? [fuel.per, "Carbs"] : null,
-            [w.tss, <>TSS<TssTip /></>],
+            [
+              w.tss,
+              <>
+                TSS
+                <TssTip />
+              </>,
+            ],
             rides.length ? [`${rides.indexOf(s) + 1} of ${rides.length}`, `${run ? "Runs" : "Rides"} this week`] : null,
           ]}
         />
@@ -594,7 +879,11 @@ export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace 
             </button>
           </form>
         ) : null}
-        {offer ? <FreshOffer offer={offer} date={s.date} base={base} /> : done ? null : <AdaptedNote plan={plan} todays={todays} today={today} base={base} />}
+        {offer ? (
+          <FreshOffer offer={offer} date={s.date} base={base} />
+        ) : done ? null : (
+          <AdaptedNote plan={plan} todays={todays} today={today} base={base} />
+        )}
         <LongerOffer plan={plan} todays={todays} today={today} base={base} />
       </section>
 
@@ -602,7 +891,12 @@ export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace 
         {done ? (
           <>
             <Hero
-              eyebrow={<><SportIcon s={noun} />{a?.ride?.name && a.ride.name !== w.name ? `Done · ${a.ride.name}` : "Done today"}</>}
+              eyebrow={
+                <>
+                  <SportIcon s={noun} />
+                  {a?.ride?.name && a.ride.name !== w.name ? `Done · ${a.ride.name}` : "Done today"}
+                </>
+              }
               title={w.name}
               href={`${base}/day/${s.date}`}
               side={
@@ -629,8 +923,10 @@ export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace 
         )}
       </section>
 
-      {(["morning", "before", "after"] as Moment[]).map(phase => (
-        <section class={`v-${phase}`}><Note phase={phase} /></section>
+      {(["morning", "before", "after"] as Moment[]).map((phase) => (
+        <section class={`v-${phase}`}>
+          <Note phase={phase} />
+        </section>
       ))}
       <Lesson />
 
@@ -642,7 +938,11 @@ export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace 
         {s.status === "planned" ? (
           // One button: the day page's "Change this ride" part (move, swap, shorter...).
           <div class="cardfoot">
-            <span>{run || plan.rideIn || athlete?.hasMeter === false ? "Move it to another day, swap it or make it shorter." : `Move it, swap it, make it shorter or ride it by ${rideByOn(plan, today) === "hr" ? "watts" : "heart rate"}.`}</span>
+            <span>
+              {run || plan.rideIn || athlete?.hasMeter === false
+                ? "Move it to another day, swap it or make it shorter."
+                : `Move it, swap it, make it shorter or ride it by ${rideByOn(plan, today) === "hr" ? "watts" : "heart rate"}.`}
+            </span>
             <a class="btn ghost small" href={`${base}/day/${s.date}#move`}>
               Change
             </a>
@@ -654,13 +954,26 @@ export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace 
             name="action"
             fields={{ back: "today" }}
             text={`Rather not ${noun} today? Do this instead.`}
-            signs={[...(canSwitchSport(s) ? [run ? "ride" : "run"] as const : []), ...(isStrengthDay(plan, today) ? [] : ["strength"] as const), "mobility"]}
+            signs={[
+              ...(canSwitchSport(s) ? ([run ? "ride" : "run"] as const) : []),
+              ...(isStrengthDay(plan, today) ? [] : (["strength"] as const)),
+              "mobility",
+            ]}
           />
         ) : null}
       </section>
       {done ? (
         <section class="v-after">
-          <DoneWorkout base={base} debrief={debrief} s={s} trace={null} te={null} w={w} cards={others.some((x) => x.kind === "ride")} tip={<Tip />} />
+          <DoneWorkout
+            base={base}
+            debrief={debrief}
+            s={s}
+            trace={null}
+            te={null}
+            w={w}
+            cards={others.some((x) => x.kind === "ride")}
+            tip={<Tip />}
+          />
           <ZonesFold z={a?.zones} tops={thr?.hrTops?.[run ? "run" : "ride"]} trace={trace} />
           <AdaptedNote plan={plan} todays={todays} today={today} base={base} />
           <RpePrompts plan={plan} today={today} base={base} />
@@ -683,6 +996,6 @@ export function homeWithPlan({ base, owner, ftp, thr = ftp, athlete, url, trace 
         ))}
       <Foot />
     </div>,
-    { active: "", install: true }
+    { active: "", install: true },
   );
 }

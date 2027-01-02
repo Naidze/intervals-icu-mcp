@@ -13,7 +13,8 @@
 // A failed email never stops a sign-in or an approval.
 
 import { WATTS_HOST } from "../config.js";
-import { escapeHtml, openSecret, sealSecret } from "../util.js";
+import { openSecret, sealSecret } from "../util.js";
+import { render } from "../jsx.js";
 import { garminAppReady } from "../garmin/connect.js";
 import { readAccount, updateAccount } from "./account.js";
 import type { Env } from "../types.js";
@@ -43,17 +44,28 @@ export async function sendToRider(env: Env, to: string, mail: Mail, key: string)
   const once = () =>
     fetch("https://api.resend.com/emails", {
       method: "POST",
-      headers: { authorization: "Bearer " + env.RESEND_API_KEY, "content-type": "application/json", "idempotency-key": key, "user-agent": "watts-next" },
+      headers: {
+        authorization: "Bearer " + env.RESEND_API_KEY,
+        "content-type": "application/json",
+        "idempotency-key": key,
+        "user-agent": "watts-next",
+      },
       body: JSON.stringify({ from: `${FROM.name} <${FROM.email}>`, to: [to], reply_to: REPLY_TO, ...mail }),
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
   let res = await once().catch(() => null);
   if (!res || res.status === 429 || res.status >= 500) res = await once();
-  if (!res.ok) throw new Error(`Resend ${res.status}: ${String((await res.json<any>().catch(() => null))?.message || "no reason given").slice(0, 200)}`);
+  if (!res.ok)
+    throw new Error(
+      `Resend ${res.status}: ${String((await res.json<any>().catch(() => null))?.message || "no reason given").slice(0, 200)}`,
+    );
 }
 
 // Why an email failed, without the address it was for (providers may repeat it).
-export const reason = (e: any) => String(e?.message || e).replace(/[^\s<>"'(]+@[^\s<>"'),]+/g, "(address)").slice(0, 240);
+export const reason = (e: any) =>
+  String(e?.message || e)
+    .replace(/[^\s<>"'(]+@[^\s<>"'),]+/g, "(address)")
+    .slice(0, 240);
 
 /** Tell the owner that someone asked to join. */
 export async function tellOwner(env: Env, name: string) {
@@ -79,7 +91,12 @@ export async function tellApproved(env: Env, athleteId: string): Promise<"sent" 
   let out: "sent" | "failed" = "failed";
   try {
     if (!riderMailReady(env)) throw new Error("RESEND_API_KEY isn't set");
-    await sendToRider(env, String(await openSecret(env, rec.approvalEmail)), approvedMail(rec.name), `approved-${athleteId}-${rec.approvalEmailAt}`);
+    await sendToRider(
+      env,
+      String(await openSecret(env, rec.approvalEmail)),
+      approvedMail(rec.name),
+      `approved-${athleteId}-${rec.approvalEmailAt}`,
+    );
     out = "sent";
   } catch (e) {
     console.log("approval email not sent:", reason(e));
@@ -89,12 +106,21 @@ export async function tellApproved(env: Env, athleteId: string): Promise<"sent" 
 }
 
 /** The emails to the owner's own address, to check the setup. What went wrong, or null for each that was sent. */
-export async function testMails(env: Env): Promise<{ owner: string | null; rider: string | null; garmin?: string | null }> {
-  const why = (ready: boolean, send: () => Promise<void>) => (ready ? send().then(() => null, reason) : Promise.resolve("not set up"));
+export async function testMails(
+  env: Env,
+): Promise<{ owner: string | null; rider: string | null; garmin?: string | null }> {
+  const why = (ready: boolean, send: () => Promise<void>) =>
+    ready ? send().then(() => null, reason) : Promise.resolve("not set up");
   const [owner, rider, garmin] = await Promise.all([
     why(ownerMailReady(env), () => sendToOwner(env, joinMail("Test Rider"))),
-    why(riderMailReady(env) && !!env.OWNER_EMAIL, () => sendToRider(env, env.OWNER_EMAIL!, approvedMail("Test Rider"), "test-" + crypto.randomUUID())),
-    garminAppReady(env) ? why(riderMailReady(env) && !!env.OWNER_EMAIL, () => sendToRider(env, env.OWNER_EMAIL!, garminMail("Test Rider", true), "test-" + crypto.randomUUID())) : undefined,
+    why(riderMailReady(env) && !!env.OWNER_EMAIL, () =>
+      sendToRider(env, env.OWNER_EMAIL!, approvedMail("Test Rider"), "test-" + crypto.randomUUID()),
+    ),
+    garminAppReady(env)
+      ? why(riderMailReady(env) && !!env.OWNER_EMAIL, () =>
+          sendToRider(env, env.OWNER_EMAIL!, garminMail("Test Rider", true), "test-" + crypto.randomUUID()),
+        )
+      : undefined,
   ]);
   return { owner, rider, ...(garmin === undefined ? {} : { garmin }) };
 }
@@ -117,12 +143,21 @@ export async function setApprovalEmail(env: Env, athleteId: string, email: strin
   });
 }
 export const approvalEmail = (env: Env, rec: any): Promise<string | null> =>
-  rec?.approvalEmail ? openSecret(env, rec.approvalEmail).then((v) => String(v), () => null) : Promise.resolve(null);
+  rec?.approvalEmail
+    ? openSecret(env, rec.approvalEmail).then(
+        (v) => String(v),
+        () => null,
+      )
+    : Promise.resolve(null);
 
 // ---- the texts ----
 
 // Names come from Intervals.icu: one line, not too long.
-const oneLine = (s: unknown) => String(s || "").replace(/\s+/g, " ").trim().slice(0, 60);
+const oneLine = (s: unknown) =>
+  String(s || "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 60);
 
 export function joinMail(name: string): Mail {
   const who = oneLine(name) || "A new rider";
@@ -140,10 +175,19 @@ export function joinMail(name: string): Mail {
 }
 
 const STEPS: [string, string][] = [
-  ["Connect your devices", `Garmin, Wahoo, Zwift, MyWhoosh and others connect through Intervals.icu. ${WATTS_HOST}/connect has the steps for each.`],
-  ["Set your goal", "Pick a race, an FTP goal or just staying fit, and the days you can train. Your first week is then ready."],
+  [
+    "Connect your devices",
+    `Garmin, Wahoo, Zwift, MyWhoosh and others connect through Intervals.icu. ${WATTS_HOST}/connect has the steps for each.`,
+  ],
+  [
+    "Set your goal",
+    "Pick a race, an FTP goal or just staying fit, and the days you can train. Your first week is then ready.",
+  ],
   ["Say how you feel each morning", "Today's workout can get easier after a bad night."],
-  ["Put it on your phone", "Add it to your home screen, then turn on notifications in Settings to hear from your coach."],
+  [
+    "Put it on your phone",
+    "Add it to your home screen, then turn on notifications in Settings to hear from your coach.",
+  ],
 ];
 
 export function approvedMail(name: unknown): Mail {
@@ -165,10 +209,12 @@ const GARMIN_STEPS: [string, string][] = [
 ];
 /** hadKey: they used a Garmin key of their own. */
 export function garminMail(name: unknown, hadKey: boolean): Mail {
-  const first = oneLine(name).split(" ")[0], title = "Garmin Connect is here";
+  const first = oneLine(name).split(" ")[0],
+    title = "Garmin Connect is here";
   const lead = `${first ? first + ", you" : "You"} can now connect your Garmin to Watts Next. Your sleep, HRV, Body Battery, stress and sessions then come in by themselves.${hadKey ? " It replaces your Garmin key, which Watts Next no longer uses." : ""}`;
   const url = HOME + "/settings#garmin";
-  const foot = "No Garmin? Then there's nothing to do. You get this because you train with Watts Next. Your address was read from Intervals.icu for this email and isn't kept.";
+  const foot =
+    "No Garmin? Then there's nothing to do. You get this because you train with Watts Next. Your address was read from Intervals.icu for this email and isn't kept.";
   return {
     subject: "You can now connect your Garmin to Watts Next",
     text: `${title}\n\n${lead}\n${url}\n\n${GARMIN_STEPS.map(([t, d], i) => `${i + 1}. ${t}. ${d}`).join("\n")}\n\n${foot}\nPrivacy policy: ${HOME}/privacy#garmin\n`,
@@ -176,28 +222,140 @@ export function garminMail(name: unknown, hadKey: boolean): Mail {
   };
 }
 
-// Tables and inline styles: many mail apps drop everything else.
-function layout({ title, lead, detail = "", button, steps = [], foot, privacy = false }: { title: string; lead: string; detail?: string; button: [string, string]; steps?: [string, string][]; foot: string; privacy?: boolean }) {
-  const e = escapeHtml, font = "font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;";
-  const table = `role="presentation" cellpadding="0" cellspacing="0" border="0"`;
-  const list = steps
-    .map(
-      ([t, d], i) => `<tr><td width="44" valign="top" style="padding:0 0 20px"><table ${table}><tr><td width="28" height="28" align="center" bgcolor="#1f7a5a" style="border-radius:14px;color:#ffffff;${font}font-size:14px;font-weight:700;line-height:28px">${i + 1}</td></tr></table></td>
-<td valign="top" style="padding:2px 0 20px;${font}font-size:16px;line-height:24px;color:#56615c"><b style="color:#17201c">${e(t)}</b><br>${e(d)}</td></tr>`,
-    )
-    .join("\n");
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${e(title)}</title></head>
-<body style="margin:0;padding:0;background:#eef2f0">
-<table ${table} width="100%" bgcolor="#eef2f0"><tr><td align="center" style="padding:24px 12px">
-<table ${table} width="100%" style="max-width:560px;background:#ffffff;border-radius:16px;overflow:hidden">
-<tr><td bgcolor="#1a6a4d" style="padding:28px 28px 36px;color:#ffffff;${font}">
-<table ${table}><tr><td><img src="${HOME}/icon-192.png" width="36" height="36" alt="" style="display:block;border-radius:10px"></td><td style="padding-left:12px;color:#ffffff;${font}font-size:18px;font-weight:700">Watts Next</td></tr></table>
-<h1 style="margin:28px 0 0;color:#ffffff;font-size:32px;line-height:38px;letter-spacing:-0.5px">${e(title)}</h1>
-<p style="margin:12px 0 24px;color:#dcefe6;font-size:17px;line-height:26px">${e(lead)}</p>
-<table ${table}><tr><td bgcolor="#ffffff" style="border-radius:12px"><a href="${button[1]}" style="display:inline-block;padding:14px 22px;color:#14513b;${font}font-size:16px;font-weight:700;text-decoration:none">${e(button[0])}</a></td></tr></table>
-</td></tr>
-${list ? `<tr><td style="padding:28px 28px 4px"><table ${table} width="100%">${list}</table></td></tr>` : ""}
-${detail ? `<tr><td style="padding:28px 28px 0"><p style="margin:0;padding:14px 16px;background:#eef2f0;border-radius:10px;color:#17201c;font-family:Menlo,Consolas,monospace;font-size:13px;line-height:20px;word-break:break-word">${e(detail)}</p></td></tr>` : ""}
-<tr><td style="padding:${list ? "0" : "20px"} 28px 28px;${font}font-size:13px;line-height:20px;color:#6b7671">${e(foot)}${privacy ? ` <a href="${HOME}/privacy" style="color:#1f7a5a">Privacy policy</a>` : ""}</td></tr>
-</table></td></tr></table></body></html>`;
+// Tables and inline styles: many mail apps drop everything else, so these stay here and not in a style file.
+const FONT = "font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;";
+const TABLE = { role: "presentation", cellpadding: "0", cellspacing: "0", border: 0 };
+
+const StepRow = ({ n, title, text }: { n: number; title: string; text: string }) => (
+  <tr>
+    <td width="44" valign="top" style="padding:0 0 20px">
+      <table {...TABLE}>
+        <tr>
+          <td
+            width="28"
+            height="28"
+            align="center"
+            bgcolor="#1f7a5a"
+            style={`border-radius:14px;color:#ffffff;${FONT}font-size:14px;font-weight:700;line-height:28px`}
+          >
+            {n}
+          </td>
+        </tr>
+      </table>
+    </td>
+    <td valign="top" style={`padding:2px 0 20px;${FONT}font-size:16px;line-height:24px;color:#56615c`}>
+      <b style="color:#17201c">{title}</b>
+      <br />
+      {text}
+    </td>
+  </tr>
+);
+
+interface Layout {
+  title: string;
+  lead: string;
+  detail?: string;
+  button: [label: string, url: string];
+  steps?: [string, string][];
+  foot: string;
+  /** With a link to the privacy policy. */
+  privacy?: boolean;
+}
+
+function layout({ title, lead, detail = "", button, steps = [], foot, privacy = false }: Layout) {
+  const mail = (
+    <html lang="en">
+      <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width,initial-scale=1" />
+        <title>{title}</title>
+      </head>
+      <body style="margin:0;padding:0;background:#eef2f0">
+        <table {...TABLE} width="100%" bgcolor="#eef2f0">
+          <tr>
+            <td align="center" style="padding:24px 12px">
+              <table
+                {...TABLE}
+                width="100%"
+                style="max-width:560px;background:#ffffff;border-radius:16px;overflow:hidden"
+              >
+                <tr>
+                  <td bgcolor="#1a6a4d" style={`padding:28px 28px 36px;color:#ffffff;${FONT}`}>
+                    <table {...TABLE}>
+                      <tr>
+                        <td>
+                          <img
+                            src={`${HOME}/icon-192.png`}
+                            width="36"
+                            height="36"
+                            alt=""
+                            style="display:block;border-radius:10px"
+                          />
+                        </td>
+                        <td style={`padding-left:12px;color:#ffffff;${FONT}font-size:18px;font-weight:700`}>
+                          Watts Next
+                        </td>
+                      </tr>
+                    </table>
+                    <h1 style="margin:28px 0 0;color:#ffffff;font-size:32px;line-height:38px;letter-spacing:-0.5px">
+                      {title}
+                    </h1>
+                    <p style="margin:12px 0 24px;color:#dcefe6;font-size:17px;line-height:26px">{lead}</p>
+                    <table {...TABLE}>
+                      <tr>
+                        <td bgcolor="#ffffff" style="border-radius:12px">
+                          <a
+                            href={button[1]}
+                            style={`display:inline-block;padding:14px 22px;color:#14513b;${FONT}font-size:16px;font-weight:700;text-decoration:none`}
+                          >
+                            {button[0]}
+                          </a>
+                        </td>
+                      </tr>
+                    </table>
+                  </td>
+                </tr>
+                {steps.length ? (
+                  <tr>
+                    <td style="padding:28px 28px 4px">
+                      <table {...TABLE} width="100%">
+                        {steps.map(([step, text], i) => (
+                          <StepRow n={i + 1} title={step} text={text} />
+                        ))}
+                      </table>
+                    </td>
+                  </tr>
+                ) : null}
+                {detail ? (
+                  <tr>
+                    <td style="padding:28px 28px 0">
+                      <p style="margin:0;padding:14px 16px;background:#eef2f0;border-radius:10px;color:#17201c;font-family:Menlo,Consolas,monospace;font-size:13px;line-height:20px;word-break:break-word">
+                        {detail}
+                      </p>
+                    </td>
+                  </tr>
+                ) : null}
+                <tr>
+                  <td
+                    style={`padding:${steps.length ? "0" : "20px"} 28px 28px;${FONT}font-size:13px;line-height:20px;color:#6b7671`}
+                  >
+                    {foot}
+                    {privacy ? (
+                      <>
+                        {" "}
+                        <a href={`${HOME}/privacy`} style="color:#1f7a5a">
+                          Privacy policy
+                        </a>
+                      </>
+                    ) : null}
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+        </table>
+      </body>
+    </html>
+  );
+  return "<!doctype html>" + render(mail);
 }

@@ -33,7 +33,8 @@ export function steady(value: any, fields: string[]) {
   const paths = pathsFor(fields);
   const kept = paths.map((p) => {
     const parent = at(value, p.slice(0, -1));
-    const has = parent != null && typeof parent === "object" && Object.prototype.hasOwnProperty.call(parent, p[p.length - 1]);
+    const has =
+      parent != null && typeof parent === "object" && Object.prototype.hasOwnProperty.call(parent, p[p.length - 1]);
     return has ? { v: parent[p[p.length - 1]] } : null;
   });
   paths.forEach((p, i) => kept[i] && setAt(value, p, undefined));
@@ -69,7 +70,14 @@ export const forget = (env: Env, key: string) => noted.delete(idOf(env, key));
 
 // Write `value` under `key` only when it differs from `before` (the steady JSON of what is stored, null when
 // nothing is) apart from its volatile fields. Returns whether it wrote.
-export async function putChanged(env: Env, key: string, value: any, fields: string[], before: string | null, opts?: any) {
+export async function putChanged(
+  env: Env,
+  key: string,
+  value: any,
+  fields: string[],
+  before: string | null,
+  opts?: any,
+) {
   const now = steady(value, fields);
   if (before != null && before === now) {
     note(env, key, value, fields, now);

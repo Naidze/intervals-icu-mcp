@@ -7,7 +7,8 @@ const isRide = (t: any) => /Ride$/.test(t || "");
 export const typeMatches = (want: string, t: any) => !want || t === want || (want === "Ride" && isRide(t));
 
 // Intensity factor: Intervals.icu reports icu_intensity as a percentage (e.g. 85.3); show it as IF 0.85.
-export const ifOf = (a: any) => (num(a.icu_intensity) == null ? null : r2(a.icu_intensity > 3 ? a.icu_intensity / 100 : a.icu_intensity));
+export const ifOf = (a: any) =>
+  num(a.icu_intensity) == null ? null : r2(a.icu_intensity > 3 ? a.icu_intensity / 100 : a.icu_intensity);
 
 export function activityLine(a: any) {
   const km = num(a.distance) ? r1(a.distance / 1000) : null;
@@ -27,7 +28,7 @@ export function activityLine(a: any) {
     ["RPE", a.icu_rpe ?? a.rpe ?? null],
     ["", a.trainer ? "indoor" : null],
     ["", a.race ? "race" : null],
-    ["id", a.id]
+    ["id", a.id],
   );
 }
 
@@ -56,29 +57,65 @@ export function weeklySummary(acts: any) {
         ["", hm(w.secs)],
         ["", w.m ? `${r0(w.m / 1000)} km` : null],
         ["load", r0(w.load)],
-        ["", Object.entries(w.byType as Record<string, number>).sort((a, b) => b[1] - a[1]).map(([t, secs]) => `${t} ${hm(secs)}`).join(", ")]
-      )
+        [
+          "",
+          Object.entries(w.byType as Record<string, number>)
+            .sort((a, b) => b[1] - a[1])
+            .map(([t, secs]) => `${t} ${hm(secs)}`)
+            .join(", "),
+        ],
+      ),
     )
     .join("\n");
 }
 
 // Every other non-empty scalar field of a record, as "key value", for "show me everything" questions.
-const NOISE_KEY = /(^id$|_id$|^updated$|^created$|sync|oauth|^file_|_url$|^timezone$|^analyzed$|^temp[A-Z]|^locked$|^deleted$|^source$|^external_id$|^strava_id$)/;
+const NOISE_KEY =
+  /(^id$|_id$|^updated$|^created$|sync|oauth|^file_|_url$|^timezone$|^analyzed$|^temp[A-Z]|^locked$|^deleted$|^source$|^external_id$|^strava_id$)/;
 export function otherFields(obj: any, used: any) {
   return Object.entries(obj || {})
-    .filter(([k, v]) => !used.has(k) && !NOISE_KEY.test(k) && v != null && v !== "" && v !== false && (typeof v !== "object"))
-    .map(([k, v]) => `${k} ${typeof v === "number" ? (Number.isInteger(v) ? v : r2(v)) : typeof v === "string" ? v.slice(0, 80) : v}`)
+    .filter(
+      ([k, v]) => !used.has(k) && !NOISE_KEY.test(k) && v != null && v !== "" && v !== false && typeof v !== "object",
+    )
+    .map(
+      ([k, v]) =>
+        `${k} ${typeof v === "number" ? (Number.isInteger(v) ? v : r2(v)) : typeof v === "string" ? v.slice(0, 80) : v}`,
+    )
     .join(" · ");
 }
 
-const WELLNESS_USED = new Set(["id", "ctl", "atl", "rampRate", "hrv", "restingHR", "sleepSecs", "sleepScore", "readiness", "weight", "soreness", "fatigue", "stress", "mood", "motivation", "comments"]);
+const WELLNESS_USED = new Set([
+  "id",
+  "ctl",
+  "atl",
+  "rampRate",
+  "hrv",
+  "restingHR",
+  "sleepSecs",
+  "sleepScore",
+  "readiness",
+  "weight",
+  "soreness",
+  "fatigue",
+  "stress",
+  "mood",
+  "motivation",
+  "comments",
+]);
 
 // Per-sport power model estimates Intervals.icu keeps on each wellness day (eFTP, W', Pmax).
 function sportInfoText(w: any) {
   if (!Array.isArray(w.sportInfo) || !w.sportInfo.length) return "";
   return w.sportInfo
-    .map((si: any) => parts(["", si.type], ["eFTP", r0(si.eftp) ? `${r0(si.eftp)} W` : null], ["W'", num(si.wPrime) ? `${r1(si.wPrime / 1000)} kJ` : null], ["Pmax", r0(si.pMax) ? `${r0(si.pMax)} W` : null]))
-    .filter((t: string|string[]) => t.includes(" "))
+    .map((si: any) =>
+      parts(
+        ["", si.type],
+        ["eFTP", r0(si.eftp) ? `${r0(si.eftp)} W` : null],
+        ["W'", num(si.wPrime) ? `${r1(si.wPrime / 1000)} kJ` : null],
+        ["Pmax", r0(si.pMax) ? `${r0(si.pMax)} W` : null],
+      ),
+    )
+    .filter((t: string | string[]) => t.includes(" "))
     .join(" · ");
 }
 
@@ -91,21 +128,61 @@ export function zoneTimes(a: any) {
   const out = [];
   const pz = Array.isArray(a.icu_zone_times) ? a.icu_zone_times : null;
   if (pz && pz.length) {
-    const txt = pz.map((z: any, i: number) => (typeof z === "object" ? [z.id || `Z${i + 1}`, z.secs] : [`Z${i + 1}`, z])).filter(([, secs]: any[]) => num(secs)).map(([id, secs]: any[]) => `${id} ${hm(secs)}`).join(", ");
+    const txt = pz
+      .map((z: any, i: number) => (typeof z === "object" ? [z.id || `Z${i + 1}`, z.secs] : [`Z${i + 1}`, z]))
+      .filter(([, secs]: any[]) => num(secs))
+      .map(([id, secs]: any[]) => `${id} ${hm(secs)}`)
+      .join(", ");
     if (txt) out.push("Time in power zones: " + txt);
   }
   const hz = Array.isArray(a.icu_hr_zone_times) ? a.icu_hr_zone_times : null;
   if (hz && hz.length) {
-    const txt = hz.map((secs: any, i: number) => [`Z${i + 1}`, secs]).filter(([, secs]: any[]) => num(secs)).map(([id, secs]: any[]) => `${id} ${hm(secs)}`).join(", ");
+    const txt = hz
+      .map((secs: any, i: number) => [`Z${i + 1}`, secs])
+      .filter(([, secs]: any[]) => num(secs))
+      .map(([id, secs]: any[]) => `${id} ${hm(secs)}`)
+      .join(", ");
     if (txt) out.push("Time in HR zones: " + txt);
   }
   return out;
 }
 
-export const ACTIVITY_USED = new Set(["id", "start_date_local", "start_date", "type", "name", "description", "moving_time", "distance", "total_elevation_gain", "icu_training_load", "icu_intensity", "icu_average_watts", "icu_weighted_avg_watts", "icu_ftp", "average_heartrate", "max_heartrate", "icu_rpe", "rpe", "trainer", "race", "elapsed_time", "icu_eftp", "icu_joules", "power_load", "hr_load", "feel", "compliance", "interval_summary", "icu_zone_times", "icu_hr_zone_times"]);
+export const ACTIVITY_USED = new Set([
+  "id",
+  "start_date_local",
+  "start_date",
+  "type",
+  "name",
+  "description",
+  "moving_time",
+  "distance",
+  "total_elevation_gain",
+  "icu_training_load",
+  "icu_intensity",
+  "icu_average_watts",
+  "icu_weighted_avg_watts",
+  "icu_ftp",
+  "average_heartrate",
+  "max_heartrate",
+  "icu_rpe",
+  "rpe",
+  "trainer",
+  "race",
+  "elapsed_time",
+  "icu_eftp",
+  "icu_joules",
+  "power_load",
+  "hr_load",
+  "feel",
+  "compliance",
+  "interval_summary",
+  "icu_zone_times",
+  "icu_hr_zone_times",
+]);
 
 export function wellnessLine(w: any) {
-  const ctl = num(w.ctl), atl = num(w.atl);
+  const ctl = num(w.ctl),
+    atl = num(w.atl);
   return parts(
     ["", w.id],
     ["fitness", r1(ctl)],
@@ -123,7 +200,7 @@ export function wellnessLine(w: any) {
     ["stress", w.stress],
     ["mood", w.mood],
     ["motivation", w.motivation],
-    ["note", w.comments ? String(w.comments).slice(0, 120) : null]
+    ["note", w.comments ? String(w.comments).slice(0, 120) : null],
   );
 }
 
@@ -135,7 +212,7 @@ export function eventLine(e: any) {
     ["", e.name ? `"${e.name}"` : null],
     ["", hm(e.moving_time)],
     ["load", r0(e.icu_training_load)],
-    ["id", e.id]
+    ["id", e.id],
   );
 }
 
@@ -168,7 +245,7 @@ function sportLine(s: any) {
     ["power zones (% FTP)", zonesText(s.power_zones, s.power_zone_names, "%")],
     ["HR zones", zonesText(s.hr_zones, s.hr_zone_names, "")],
     ["threshold pace", s.threshold_pace > 0 ? paceKm(s.threshold_pace) : null],
-    ["pace zones (% threshold pace)", zonesText(s.pace_zones, s.pace_zone_names, "%")]
+    ["pace zones (% threshold pace)", zonesText(s.pace_zones, s.pace_zone_names, "%")],
   );
 }
 
@@ -177,7 +254,12 @@ export async function athleteText(apiKey: string) {
     intervals(apiKey, "/athlete/0"),
     intervals(apiKey, "/athlete/0/sport-settings").catch(() => null),
   ]);
-  const head = parts(["", a?.name], ["", a?.sex], ["weight", r1(a?.icu_weight ?? a?.weight)], ["time zone", a?.timezone]);
+  const head = parts(
+    ["", a?.name],
+    ["", a?.sex],
+    ["weight", r1(a?.icu_weight ?? a?.weight)],
+    ["time zone", a?.timezone],
+  );
   const list = Array.isArray(sports) ? sports : a?.sportSettings || [];
   return [head || "Athlete", ...list.map(sportLine)].join("\n");
 }

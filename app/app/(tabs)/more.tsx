@@ -5,10 +5,13 @@ import { openMore } from "../../lib/more";
 import { placeOf, useBar } from "../../lib/tabs";
 
 export default function More() {
-  const router = useRouter(), first = useBar().bar[0];
-  useFocusEffect(useCallback(() => {
-    router.navigate(placeOf(first));
-    setTimeout(openMore, 400); // moving to another page closes it
-  }, [router, first]));
+  const router = useRouter(),
+    first = useBar().bar[0];
+  useFocusEffect(
+    useCallback(() => {
+      router.navigate(placeOf(first));
+      setTimeout(openMore, 400); // moving to another page closes it
+    }, [router, first]),
+  );
   return null;
 }

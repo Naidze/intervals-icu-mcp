@@ -25,7 +25,8 @@ function step(x: any, depth = 0) {
   const d = Math.round(num(x.minutes) * 60);
   if (!(d >= 5 && d <= 4 * 3600)) return null;
   if (x.from_percent != null || x.to_percent != null) {
-    const from = Math.round(num(x.from_percent)), to = Math.round(num(x.to_percent));
+    const from = Math.round(num(x.from_percent)),
+      to = Math.round(num(x.to_percent));
     return clampPct(from) && clampPct(to) ? { d, from, to, ...L } : null;
   }
   const p = Math.round(num(x.percent));
@@ -35,7 +36,8 @@ function step(x: any, depth = 0) {
 // Category from what the workout does: the hardest zone it spends real time in.
 export function categoryOf(steps: any, sport = "ride") {
   const segs = flatten(steps).filter((s: any) => s.p != null);
-  const work = (lo: number, hi: number) => segs.filter((s: any) => s.p >= lo && s.p < hi).reduce((a: any, s: any) => a + s.d, 0);
+  const work = (lo: number, hi: number) =>
+    segs.filter((s: any) => s.p >= lo && s.p < hi).reduce((a: any, s: any) => a + s.d, 0);
   if (sport === "run") {
     // Run zones (sport.js): threshold 95-101 % of threshold pace, VO2max to 112, faster is speed.
     const total = flatten(steps).reduce((a: any, s: any) => a + s.d, 0);
@@ -67,21 +69,51 @@ export function parseSteps(list: any) {
 export function buildDraft(args: any, today: Day) {
   const sport = args?.sport === "run" ? "run" : "ride";
   const steps = parseSteps(args?.steps);
-  if (!steps) return { error: `Steps need minutes and a % of ${sport === "run" ? "threshold pace" : "FTP"} (30-200), or a repeat with steps.` };
+  if (!steps)
+    return {
+      error: `Steps need minutes and a % of ${sport === "run" ? "threshold pace" : "FTP"} (30-200), or a repeat with steps.`,
+    };
   const total = flatten(steps).reduce((a: any, s: any) => a + s.d, 0);
-  if (total < 15 * 60 || total > 6 * 3600) return { error: `A ${sport === "run" ? "run" : "ride"} should be between 15 minutes and 6 hours.` };
+  if (total < 15 * 60 || total > 6 * 3600)
+    return { error: `A ${sport === "run" ? "run" : "ride"} should be between 15 minutes and 6 hours.` };
   const date = /^\d{4}-\d{2}-\d{2}$/.test(String(args?.date || "")) && args.date >= today ? String(args.date) : today;
-  const name = String(args?.name || "").trim().slice(0, 60) || (sport === "run" ? "Custom run" : "Custom ride");
-  const about = String(args?.about || "").trim().slice(0, 240);
-  return { draft: { kind: sport, from: "coach", name, date, steps, ...(about ? { note: about } : {}), status: "pending" } };
+  const name =
+    String(args?.name || "")
+      .trim()
+      .slice(0, 60) || (sport === "run" ? "Custom run" : "Custom ride");
+  const about = String(args?.about || "")
+    .trim()
+    .slice(0, 240);
+  return {
+    draft: { kind: sport, from: "coach", name, date, steps, ...(about ? { note: about } : {}), status: "pending" },
+  };
 }
 
 // Keeps a workout made of our own steps on the plan (plan.custom) and puts it on `date`, in place of that day's
 // workout. Returns { text, workout } or { error }. Mutates the plan.
-export function placeCustom(plan: Plan, { name, about, steps, sport = "ride" }: any, date: string, today: string, aboutDefault = ""): { error?: string; text?: string; workout?: any } {
+export function placeCustom(
+  plan: Plan,
+  { name, about, steps, sport = "ride" }: any,
+  date: string,
+  today: string,
+  aboutDefault = "",
+): { error?: string; text?: string; workout?: any } {
   const id = "my-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
   const run = sport === "run";
-  const def = { id, cat: categoryOf(steps, sport), name: String(name || "").trim().slice(0, 60) || (run ? "Custom run" : "Custom ride"), about: String(about || "").trim().slice(0, 240) || aboutDefault, steps, ...(run ? { sport: "run" } : {}) };
+  const def = {
+    id,
+    cat: categoryOf(steps, sport),
+    name:
+      String(name || "")
+        .trim()
+        .slice(0, 60) || (run ? "Custom run" : "Custom ride"),
+    about:
+      String(about || "")
+        .trim()
+        .slice(0, 240) || aboutDefault,
+    steps,
+    ...(run ? { sport: "run" } : {}),
+  };
   plan.custom = { ...(plan.custom || {}), [id]: def };
   useCustom(plan.custom);
   const res = setWorkout(plan, date, id, today);

@@ -1,0 +1,88 @@
+/* The example chat (src/pages/art.tsx), also in the connector's link preview picture (scripts/link-preview/). */
+.chat {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px;
+  background: #f4f5f2;
+  color: #17191a;
+  font-size: 16px;
+  line-height: 1.4;
+  text-align: left;
+}
+.chat p {
+  margin: 0;
+  color: inherit;
+}
+.chat .me {
+  align-self: flex-end;
+  max-width: 78%;
+  background: #1f7a5a;
+  color: #fff;
+  border-radius: 18px 18px 5px 18px;
+  overflow: hidden;
+}
+.chat .me p {
+  padding: 10px 16px;
+}
+.chat .photo {
+  width: 260px;
+}
+.chat .photo svg {
+  display: block;
+  width: 100%;
+}
+.chat .ai {
+  align-self: stretch;
+  background: #fff;
+  border: 1px solid #e1e3de;
+  border-radius: 18px 18px 18px 5px;
+  padding: 14px 16px;
+}
+.wk {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid #e1e3de;
+}
+.wk-h {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 2px 12px;
+}
+.wk-h span {
+  color: #676d70;
+  font-size: 14px;
+}
+.wgraph {
+  display: block;
+  width: 100%;
+  margin-top: 10px;
+}
+.wgraph text {
+  font-size: 13px;
+  font-weight: 650;
+  fill: #17191a;
+}
+.chat .saved {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 600;
+}
+.saved svg {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+.saved circle {
+  fill: #1f7a5a;
+}
+.saved path {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}

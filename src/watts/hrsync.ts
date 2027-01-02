@@ -9,10 +9,14 @@ import { intervals } from "../intervals/api.js";
 import { ownZones, savedZones } from "./hrmodels.js";
 import type { Env } from "../types.js";
 
-const KEY = "watts:hrzones", BEFORE = "watts:hrbefore";
+const KEY = "watts:hrzones",
+  BEFORE = "watts:hrbefore";
 type Zones = { max: number[]; names: string[] };
 type BySport = { ride?: Zones | null; run?: Zones | null };
-const SPORTS = [["ride", "Ride"], ["run", "Run"]] as const;
+const SPORTS = [
+  ["ride", "Ride"],
+  ["run", "Run"],
+] as const;
 const same = (a: any, b: any) => JSON.stringify(a || null) === JSON.stringify(b || null);
 
 export const zonesBefore = (env: Env) => env.USERS.get<BySport>(BEFORE, "json").catch(() => null);
@@ -20,18 +24,26 @@ export const zonesBefore = (env: Env) => env.USERS.get<BySport>(BEFORE, "json").
 async function put(cred: string, id: any, z: Zones) {
   // recalcHrZones=false: take these numbers as they are. The last one is also the sport's max heart rate there.
   const body = { hr_zones: z.max, ...(z.names.length === z.max.length ? { hr_zone_names: z.names } : {}) };
-  const res = await intervals(cred, `/athlete/0/sport-settings/${id}?recalcHrZones=false`, { method: "PUT", body: JSON.stringify(body) }).catch((e) => {
-    if (/Intervals\.icu 40[13]/.test(String(e?.message)) || /no longer accepts/.test(String(e?.message))) throw Object.assign(new Error("scope"), { scope: true });
+  const res = await intervals(cred, `/athlete/0/sport-settings/${id}?recalcHrZones=false`, {
+    method: "PUT",
+    body: JSON.stringify(body),
+  }).catch((e) => {
+    if (/Intervals\.icu 40[13]/.test(String(e?.message)) || /no longer accepts/.test(String(e?.message)))
+      throw Object.assign(new Error("scope"), { scope: true });
     throw e;
   });
-  if (Array.isArray(res?.hr_zones) && !same(res.hr_zones.map(Math.round), z.max)) throw new Error("Intervals.icu kept other zones: " + res.hr_zones.join());
+  if (Array.isArray(res?.hr_zones) && !same(res.hr_zones.map(Math.round), z.max))
+    throw new Error("Intervals.icu kept other zones: " + res.hr_zones.join());
 }
 
 async function settings(cred: string) {
   const list = await intervals(cred, "/athlete/0/sport-settings");
   return SPORTS.flatMap(([sport, type]) => {
     const s = (Array.isArray(list) ? list : []).find((x: any) => (x.types || []).includes(type));
-    const now: Zones | null = Array.isArray(s?.hr_zones) && s.hr_zones.length ? { max: s.hr_zones.map(Math.round), names: s.hr_zone_names || [] } : null;
+    const now: Zones | null =
+      Array.isArray(s?.hr_zones) && s.hr_zones.length
+        ? { max: s.hr_zones.map(Math.round), names: s.hr_zone_names || [] }
+        : null;
     return s ? [{ sport, id: s.id, now }] : [];
   });
 }
@@ -45,7 +57,8 @@ async function writeAll(cred: string, jobs: { id: any; now: Zones | null; to: Zo
       await put(cred, j.id, j.to);
     }
   } catch (e) {
-    for (const j of done) if (j.now) await put(cred, j.id, j.now).catch((x) => console.log("zones not put back:", String(x?.message || x)));
+    for (const j of done)
+      if (j.now) await put(cred, j.id, j.now).catch((x) => console.log("zones not put back:", String(x?.message || x)));
     throw e;
   }
 }
@@ -54,15 +67,24 @@ async function writeAll(cred: string, jobs: { id: any; now: Zones | null; to: Zo
  *  what usually goes with the threshold. It becomes the end of the top zone, which Intervals.icu takes as the max. */
 export const withMax = (athlete: any, lthr: number, max: number | null = null) => {
   const guess = Math.min(230, Math.max(max || 0, Math.round(lthr / 0.9)));
-  return { ...athlete, rideMax: athlete?.rideMax || athlete?.runMax || guess, runMax: athlete?.runMax || athlete?.rideMax || guess };
+  return {
+    ...athlete,
+    rideMax: athlete?.rideMax || athlete?.runMax || guess,
+    runMax: athlete?.runMax || athlete?.rideMax || guess,
+  };
 };
 
 /** Saves a pick ({ model } or { model, max, ride }) here and in Intervals.icu. Throws ({ scope: true } when the sign-in
  *  doesn't allow changing settings) with nothing changed. */
 export async function pushZones(env: Env, cred: string, athlete: any, rec: any) {
-  const [list, old, before] = await Promise.all([settings(cred), env.USERS.get<any>(KEY, "json"), env.USERS.get<BySport>(BEFORE, "json")]);
+  const [list, old, before] = await Promise.all([
+    settings(cred),
+    env.USERS.get<any>(KEY, "json"),
+    env.USERS.get<BySport>(BEFORE, "json"),
+  ]);
   const to = { ...athlete, myHr: savedZones(rec) };
-  const keep: BySport = { ...before }, sent: Record<string, number[]> = { ...old?.sent };
+  const keep: BySport = { ...before },
+    sent: Record<string, number[]> = { ...old?.sent };
   const jobs = [];
   for (const s of list) {
     const own = ownZones(to, s.sport);
@@ -71,7 +93,8 @@ export async function pushZones(env: Env, cred: string, athlete: any, rec: any) 
     const names = own.names.length ? own.names : s.now?.max.length === own.max.length ? s.now.names : [];
     if (!same(s.now?.max, old?.sent?.[s.sport])) keep[s.sport] = s.now;
     sent[s.sport] = own.max;
-    if (!same(s.now?.max, own.max) || !same(s.now?.names, names)) jobs.push({ id: s.id, now: s.now, to: { max: own.max, names } });
+    if (!same(s.now?.max, own.max) || !same(s.now?.names, names))
+      jobs.push({ id: s.id, now: s.now, to: { max: own.max, names } });
   }
   if (!Object.keys(sent).length) throw new Error("No Ride or Run settings in Intervals.icu");
   // The old zones are safe before anything is overwritten.

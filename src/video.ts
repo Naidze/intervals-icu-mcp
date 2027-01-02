@@ -13,7 +13,11 @@ export async function video(request: Request, env: Env): Promise<Response | null
   const file = await env.ASSETS.fetch(new Request(url, { method: "GET" }));
   if (!file.ok) return file;
   const all = await file.arrayBuffer();
-  const headers = new Headers({ "content-type": "video/mp4", "accept-ranges": "bytes", "cache-control": "public, max-age=31536000, immutable" });
+  const headers = new Headers({
+    "content-type": "video/mp4",
+    "accept-ranges": "bytes",
+    "cache-control": "public, max-age=31536000, immutable",
+  });
   const send = (body: ArrayBuffer | Uint8Array | null, status: number, length: number) => {
     headers.set("content-length", String(length));
     return new Response(request.method === "HEAD" ? null : body, { status, headers });

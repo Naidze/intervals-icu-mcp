@@ -13,7 +13,7 @@ export interface Env {
   AI?: Ai;
   RATE?: RateLimit; // how often one address may try something (src/limits.ts)
   ASSETS?: Fetcher; // the files in public/ (src/video.ts)
-  // Emails (src/watts/mail.ts): Cloudflare's to the owner's own address, Resend's to riders who left one.
+  // Emails (src/watts/mail.tsx): Cloudflare's to the owner's own address, Resend's to riders who left one.
   EMAIL?: SendEmail;
   OWNER_EMAIL?: string;
   RESEND_API_KEY?: string;
@@ -172,7 +172,18 @@ export interface Plan {
   /** Weekly strength days skipped once ("Skip strength this time"): those dates are normal days. */
   strengthOff?: Record<Day, true>;
   /** Strength and mobility sessions from the library put on a day (gym.ts). */
-  gym?: Record<Day, { id: string; min: number; x: string[]; ev?: number; own?: any; auto?: true; done?: { min: number; sets: number; of: number; rpe?: number } }[]>;
+  gym?: Record<
+    Day,
+    {
+      id: string;
+      min: number;
+      x: string[];
+      ev?: number;
+      own?: any;
+      auto?: true;
+      done?: { min: number; sets: number; of: number; rpe?: number };
+    }[]
+  >;
   /** Who plans the strength days, and how much mobility (gymplan.ts GymAuto). */
   gymAuto?: any;
   /** Planned strength or mobility the rider took off a day: not put there again. */

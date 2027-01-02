@@ -5,10 +5,15 @@ import { type LayoutChangeEvent, useWindowDimensions, type ViewInstance } from "
 
 /** [the width, what its View gets]. edges: it goes from edge to edge of the screen, so it can be drawn at once. */
 export function useWidth(edges = false) {
-  const ref = useRef<ViewInstance>(null), screen = useWindowDimensions().width, [w, setW] = useState(0);
+  const ref = useRef<ViewInstance>(null),
+    screen = useWindowDimensions().width,
+    [w, setW] = useState(0);
   const set = useCallback((now?: number) => {
     if (now) setW((was) => (Math.abs(was - now) < 0.5 ? was : now));
   }, []);
   useLayoutEffect(() => set(ref.current?.getBoundingClientRect?.().width));
-  return [w || (edges ? screen : 0), { ref, onLayout: (e: LayoutChangeEvent) => set(e.nativeEvent.layout.width) }] as const;
+  return [
+    w || (edges ? screen : 0),
+    { ref, onLayout: (e: LayoutChangeEvent) => set(e.nativeEvent.layout.width) },
+  ] as const;
 }
