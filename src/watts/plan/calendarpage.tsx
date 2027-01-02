@@ -1,8 +1,12 @@
-// Calendar (/calendar): every workout in one place, done and ahead. The plan's own sessions open their day; everything else
+// Calendar (/calendar): every workout in one place, done and ahead. The plan's own sessions open a window with what they are; everything else
 // on the Intervals.icu calendar (sent from the library, by another app or added there) can be changed or deleted here.
 // Rides, runs and workouts outside the plan move to another day by dragging (in the phone app: a button). A month, two weeks,
 // a week or a day at a time; what the days hold is worked out in calendardays.ts.
 
+import { PowerGraph } from "../workouts/graph.js";
+import { graphData } from "../workouts/graphdata.js";
+import { unitsOf } from "../workouts/sport.js";
+import { aboutFor, workoutById } from "../workouts/workouts.js";
 import { intervals } from "../../intervals/api.js";
 import { redirect, DATE_RE, addDays, hm } from "../../util.js";
 import type { Day, Env, Plan } from "../../types.js";
@@ -275,7 +279,7 @@ function Days({ look, items, weeks, today, base, library }: SeenProps) {
 const Mark = ({ x }: { x: CalItem }) =>
   x.mark ? <i class={x.mark === "done" ? "did" : "did miss"}>{x.mark === "done" ? "✓" : "✕"}</i> : null;
 
-/** A workout: a link to its day, or to its window to change it (EDIT_JS). */
+/** A workout: a tap opens its window (BOX_JS), to change it or with what it is. The plan's are links to their day too. */
 function Item({ x, base, cls, children }: { x: CalItem; base: string; cls: string; children: Child }) {
   const label = `${dayLabel(x.date)}: ${[x.name, x.time, x.mark, x.own ? "not in your plan" : ""].filter(Boolean).join(", ")}`,
     css = x.own ? cls + " own" : cls,
@@ -286,6 +290,7 @@ function Item({ x, base, cls, children }: { x: CalItem; base: string; cls: strin
       href={href}
       aria-label={label}
       title={x.name}
+      data-box={boxOf(x)}
       draggable={x.move ? "true" : "false"}
       {...(x.move ? { "data-move": x.id || x.date, "data-on": x.date } : {})}
     >
@@ -370,6 +375,50 @@ const LOCKED = "Your coach put this one on your calendar and keeps it locked.";
 const STEPS =
   "A line starting with “-” is a step, like “- 10m 65%”. Change the time or the number to change the workout.";
 
+/** What a window is found by: two of one day can have the same name (a commute there and back). */
+const boxOf = (x: CalItem) => (x.id ? "w" + x.id : `p${x.date}-${x.secs}-${x.name.replace(/\W+/g, "-")}`);
+/** The line under its name in a window: "Thu 17 Dec · 1h14 · 78 TSS · Done". */
+const lineOf = (x: CalItem) => [dayLabel(x.date), x.sub, x.mark === "done" ? "Done" : ""].filter(Boolean).join(" · ");
+const CloseBox = () => (
+  <button type="button" class="ghost calx" aria-label="Close" onclick="this.parentNode.close()">
+    ✕
+  </button>
+);
+
+/** The window of one of the plan's, or of something done: what it is, another day for it, and the way to its page. */
+function SeeBox({ x, base, look, today, thr }: Pick<SeenProps, "look" | "today" | "base"> & { x: CalItem; thr: any }) {
+  const id = boxOf(x),
+    w = x.workout ? workoutById(x.workout) : null,
+    about = w ? aboutFor(w, unitsOf(thr)(w)) : x.about;
+  return (
+    <dialog class="calbox" id={id} aria-labelledby={"h" + id}>
+      <h2 id={"h" + id} tabindex={-1} autofocus>
+        <SportIcon s={x.sign} />
+        {x.name}
+      </h2>
+      <p class="note">{lineOf(x)}</p>
+      {w ? <PowerGraph steps={w.steps} units={unitsOf(thr)(w)} compact /> : null}
+      {about ? <p class="calabout">{about}</p> : null}
+      {x.move ? (
+        <form method="post" action={`${base}/calendar`} class="calto">
+          <input type="hidden" name="do" value="move" />
+          <input type="hidden" name="what" value={x.date} />
+          <LookFields look={look} />
+          <label for={"d" + id}>Move to another day</label>
+          <div>
+            <input id={"d" + id} type="date" name="date" value={x.date} min={today} required />
+            <button type="submit" class="ghost">
+              Move
+            </button>
+          </div>
+        </form>
+      ) : null}
+      <ActRow title="See everything about it" button="Open" label={`Open ${x.name}`} href={base + x.open} />
+      <CloseBox />
+    </dialog>
+  );
+}
+
 /** The window to change or delete one that isn't the plan's. */
 function EditBox({
   e,
@@ -417,9 +466,7 @@ function EditBox({
           </div>
         </form>
       )}
-      <button type="button" class="ghost calx" aria-label="Close" onclick="this.parentNode.close()">
-        ✕
-      </button>
+      <CloseBox />
     </dialog>
   );
 }
@@ -431,9 +478,9 @@ const LookFields = ({ look: { v, d } }: { look: Look }) => (
     <input type="hidden" name="m" value={d.slice(0, 7)} />
   </>
 );
-// A tap on a workout that isn't the plan's opens its window; a tap beside the window closes it. data-open: the one a
+// A tap on a workout opens its window (with Ctrl or ⌘ a link stays a link); a tap beside the window closes it. data-open: the one a
 // change didn't go through for.
-const EDIT_JS = `
+const BOX_JS = `
 (function () {
   var cal = document.getElementById("cal"),
     box = document.querySelector("dialog.calbox[data-open]");
@@ -444,9 +491,9 @@ const EDIT_JS = `
     });
   }
   cal.addEventListener("click", function (e) {
-    var a = e.target.closest && e.target.closest('a[href^="#w"]'),
-      d = a && document.getElementById(a.getAttribute("href").slice(1));
-    if (!d) return;
+    var a = e.target.closest && e.target.closest("a[data-box]"),
+      d = a && document.getElementById(a.getAttribute("data-box"));
+    if (!d || e.ctrlKey || e.metaKey || e.shiftKey) return;
     e.preventDefault();
     open(d);
   });
@@ -531,6 +578,15 @@ export async function calendarData(ctx: any, today: Day, asked: unknown, message
     last: monthAdd(now, MONTHS - 1),
     views: [...VIEWS],
     items: items.map(({ secs, tss, ...x }) => x),
+    workouts: Object.fromEntries(
+      items
+        .filter((x) => x.workout)
+        .map(({ workout }) => {
+          const w = workoutById(workout),
+            u = unitsOf(ctx.thr)(w);
+          return [workout, { text: aboutFor(w, u), graph: graphData(w.steps, u) }];
+        }),
+    ),
     weeks,
     none: NONE,
     hint: HINT.add,
@@ -595,6 +651,11 @@ export async function calendarPage(ctx: any, today: Day): Promise<Response> {
         <input type="hidden" name="what" />
         <input type="hidden" name="date" />
       </form>
+      {items
+        .filter((x) => x.open && !x.id)
+        .map((x) => (
+          <SeeBox x={x} base={base} look={look} today={today} thr={ctx.thr} />
+        ))}
       {ahead.map((e: any) => (
         <EditBox
           e={e}
@@ -605,7 +666,7 @@ export async function calendarPage(ctx: any, today: Day): Promise<Response> {
           open={!!err && at === String(e.id)}
         />
       ))}
-      <script dangerouslySetInnerHTML={{ __html: DRAG_JS + EDIT_JS }} />
+      <script dangerouslySetInnerHTML={{ __html: DRAG_JS + BOX_JS }} />
       <ActRow title={ADD.title} sub={ADD.text} button={ADD.button} label="Browse workouts" href={base + ADD.open} />
     </div>,
     { active: "/calendar" },

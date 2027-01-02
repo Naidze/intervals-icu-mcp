@@ -23,6 +23,7 @@ import { useCalendar } from "../lib/plan";
 import { useTheme } from "../theme";
 import { Field } from "../ui/builder";
 import { DateField, DAYS, nameOf, next } from "../ui/calendar";
+import { Graph } from "../ui/graph";
 import { Seg } from "../ui/seg";
 import { Sheet } from "../ui/select";
 import { ActionRow, Button, PAD, Section, T } from "../ui/parts";
@@ -54,6 +55,7 @@ export default function Calendar({
   const d = data?.state === "plan" ? data : null,
     day = d ? (within(d, turned) ? turned : d.today) : "",
     there = !!d && (day.slice(0, 7) >= d.today.slice(0, 7) || day.slice(0, 7) === d.month), // an earlier month comes by itself
+    what = picked?.workout ? d?.workouts[picked.workout] : null,
     edited = d?.list.find((w) => w.id === open);
   const turnTo = (to: string) => {
     setTurned(to);
@@ -81,7 +83,6 @@ export default function Calendar({
     if (s.do === "save") turnTo(String(s.date));
     scroll.current?.scrollTo({ y: 0, animated: true });
   };
-  const openIt = (w: Item) => (w.id ? show(w.id) : w.open && go(w.open));
   const onDay = (date: string) => {
     if (!d) return;
     if (!moving?.move) return go(`${d.library}for=${date}`);
@@ -94,7 +95,7 @@ export default function Calendar({
     there,
     moving,
     onDay,
-    onItem: (w) => (w.move ? setPicked(w) : openIt(w)),
+    onItem: (w) => (w.move || !w.id ? setPicked(w) : show(w.id)),
   });
   return (
     <Frame tab={tab}>
@@ -183,24 +184,39 @@ export default function Calendar({
       <Sheet title={picked?.name || ""} open={!!picked} onClose={() => setPicked(null)}>
         {picked ? (
           <View style={{ paddingHorizontal: PAD }}>
+            <T kind="small" style={{ marginTop: -6, marginBottom: 12 }}>
+              {[dayName(picked.date), picked.sub, picked.mark === "done" && "Done"].filter(Boolean).join(" · ")}
+            </T>
+            {what ? (
+              <View style={{ marginBottom: 12 }}>
+                <Graph g={{ blocks: what.graph.blocks }} height={64} small label={`Graph of ${picked.name}`} />
+              </View>
+            ) : null}
+            {what?.text || picked.about ? (
+              <T kind="text" style={{ marginBottom: 8 }}>
+                {what?.text || picked.about}
+              </T>
+            ) : null}
+            {picked.move ? (
+              <ActionRow
+                bare
+                title="Move to another day"
+                button="Move"
+                onPress={() => {
+                  setMoving(picked);
+                  if (view === "day") setView("week"); // other days to tap
+                  setPicked(null);
+                  scroll.current?.scrollTo({ y: 0, animated: true });
+                }}
+              />
+            ) : null}
             <ActionRow
-              bare
-              title={dayName(picked.date)}
-              text="Move it to another day."
-              button="Move"
-              onPress={() => {
-                setMoving(picked);
-                if (view === "day") setView("week"); // other days to tap
-                setPicked(null);
-                scroll.current?.scrollTo({ y: 0, animated: true });
-              }}
-            />
-            <ActionRow
-              title={picked.id ? "Change or delete it" : "See the workout"}
+              title={picked.id ? "Change or delete it" : "See everything about it"}
               button={picked.id ? "Edit" : "Open"}
               onPress={() => {
                 setPicked(null);
-                openIt(picked);
+                if (picked.id) show(picked.id);
+                else if (picked.open) go(picked.open);
               }}
             />
           </View>

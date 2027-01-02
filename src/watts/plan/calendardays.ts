@@ -40,6 +40,10 @@ export interface CalItem {
   id?: string;
   /** Its day's page, when the plan has one. */
   open?: string;
+  /** The plan's ride or run: its id in the library. */
+  workout?: string;
+  /** What a strength or mobility session is for. */
+  about?: string;
   /** What to send to move it, with the new `date`. */
   move?: Send;
   /** "1h05", "1h05 · 60 TSS". */
@@ -100,32 +104,35 @@ export function calendarItems({ plan, events, activities, ahead, from, to, today
       const item = { date: r.date, sign: r.sign, name: r.name, ...openOn(r.date) };
       if (r.kind === "ride") {
         const w = workoutById(r.s.workoutId),
-          real = r.s.actual;
+          real = r.s.actual,
+          ride = { ...item, workout: w.id };
         if (r.done) {
           const did = didIt(r.date, real?.ids || []);
-          return { ...item, mark: "done", secs: did?.secs || real?.time || 0, tss: did?.tss || real?.load || 0 };
+          return { ...ride, mark: "done", secs: did?.secs || real?.time || 0, tss: did?.tss || real?.load || 0 };
         }
-        if (r.s.status === "missed") return { ...item, mark: "missed", secs: 0, tss: 0 };
+        if (r.s.status === "missed") return { ...ride, mark: "missed", secs: 0, tss: 0 };
         return {
-          ...item,
+          ...ride,
           secs: w.duration,
           tss: w.tss,
           ...(r.date >= today ? { move: { do: "move", what: r.date } } : {}),
         };
       }
       const lift = r.kind === "strength" ? plan!.lifts?.[r.date] : null,
-        entry = gymOn(plan, r.date).find(
+        gym = gymOn(plan, r.date).find(
           (x) => (x.s.kind === "strength") === (r.kind === "strength") && x.s.n === r.name,
-        )?.e,
+        ),
+        entry = gym?.e,
+        session = { ...item, ...(gym?.s.about ? { about: gym.s.about } : {}) },
         did = r.date <= today ? didIt(r.date, lift ? [lift.id] : [], r.sign!) : null;
       if (did || lift || r.done || entry?.done)
         return {
-          ...item,
+          ...session,
           mark: "done",
           secs: did?.secs || lift?.time || (entry?.done?.min || 0) * 60,
           tss: did?.tss || lift?.load || 0,
         };
-      return { ...item, secs: (entry?.min || 0) * 60, tss: 0 };
+      return { ...session, secs: (entry?.min || 0) * 60, tss: 0 };
     });
 
   const others = events.filter((e) => within(dayOf(e))),
