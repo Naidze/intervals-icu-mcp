@@ -113,6 +113,39 @@ function stepScore(r: number, pct: number) {
 const hitPower = (target: number, len: number, ftp: number, res: number) =>
   res > 1 && len < 4 * res ? 0.5 * ftp + Math.max(0, target - 0.5 * ftp) * 0.45 : 0.97 * target;
 
+const STAY = 0.12;
+// Hard steps with no easy riding between them (over-unders, surges in a tempo block) are placed together: the lower
+// ones alone look like any other part of the block, so the shape of the whole decides. How badly the ride fits the
+// block when it starts at second a (0 = every step on its target). Riding all of it a bit under or over counts less
+// than a wrong shape, or a low ride would fit best a surge too late.
+function blockMiss(P: any, steps: { len: number; target: number }[], a: number) {
+  const got = steps.map((s) => {
+    const w = a + s.len <= P.n ? (P.cum[a + s.len] - P.cum[a]) / s.len : 0;
+    a += s.len;
+    return w;
+  });
+  const sum = (v: (i: number) => number) => steps.reduce((t, s, i) => t + s.len * v(i), 0);
+  const level = sum((i) => got[i]) / sum((i) => steps[i].target);
+  if (!level) return 1;
+  const shape = sum((i) => Math.min(1, Math.abs(got[i] / (level * steps[i].target) - 1))) / sum(() => 1);
+  return Math.min(1, shape + 0.5 * Math.abs(level - 1));
+}
+/** Where the block fits best in [lo, hi]; among places as good, the one nearest to the plan's timing. */
+function placeBlock(P: any, steps: { len: number; target: number }[], lo: number, hi: number, exp: number) {
+  const cost = (a: number) => blockMiss(P, steps, a) + 0.0003 * Math.abs(a - exp);
+  const best = (from: number, to: number, by: number) => {
+    let m = from,
+      c = Infinity;
+    for (let a = from; a <= to; a += by) {
+      const v = cost(a);
+      if (v < c) [m, c] = [a, v];
+    }
+    return m;
+  };
+  const near = best(lo, hi, 5);
+  return best(Math.max(lo, near - 4), Math.min(hi, near + 4), 1);
+}
+
 // Follow the plan through the ride. Returns per-step results { label, pct, target, power, score, work }.
 // res: seconds per reading the power was averaged over (1 for a per-second stream; the graph's trace is 30).
 export function matchSteps(steps: Step[], power: any, ftp: number, res = 1) {
@@ -123,7 +156,8 @@ export function matchSteps(steps: Step[], power: any, ftp: number, res = 1) {
     drift = 0,
     cursor = 0,
     workEnd = 0;
-  for (const seg of segs) {
+  const isWork = (s: any) => !!s && segTarget(s) >= 80;
+  for (const [i, seg] of segs.entries()) {
     const len = Math.round(seg.d);
     const pct = segTarget(seg);
     const work = pct >= 80;
@@ -138,7 +172,18 @@ export function matchSteps(steps: Step[], power: any, ftp: number, res = 1) {
       const short = res === 1 && len <= 60;
       const lo = Math.max(short ? Math.max(workEnd, cursor - 3) : cursor, Math.round(expected) - 90);
       const hi = Math.min(P.n - len, Math.round(expected) + Math.max(300, Math.round(planT * 0.25)));
-      if (lo <= hi) {
+      if (lo <= hi && (isWork(segs[i - 1]) || isWork(segs[i + 1]))) {
+        // Part of a block: right after the step before it, unless the ride stopped following the plan there.
+        const end = segs.findIndex((s: any, j: number) => j > i && !isWork(s));
+        const rest = segs
+          .slice(i, end < 0 ? undefined : end)
+          .map((s: any) => ({ len: Math.round(s.d), target: (segTarget(s) / 100) * ftp }));
+        const next = Math.min(cursor, P.n - len);
+        start =
+          isWork(segs[i - 1]) && blockMiss(P, rest, next) <= STAY
+            ? next
+            : placeBlock(P, rest, lo, hi, Math.round(expected));
+      } else if (lo <= hi) {
         // The window closest to the plan's timing among those that hit the target, so one rep doesn't slide
         // into the next.
         const stepBy = len >= 600 ? 5 : 1;

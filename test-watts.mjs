@@ -14606,6 +14606,23 @@ assert(r.status === 404, "/intervals-mcp/trainer is not the coach");
     "2026-12-15",
     "2026-12-22",
   ).text();
+  // Every library ride done as planned, or a few % under it, has all its reps (as planned: full marks for its steps), over-unders
+  // and surges without a rest between them too.
+  {
+    const short = [];
+    for (const w of WORKOUTS.filter((x) => x.sport !== "run" && x.id !== "test-ramp"))
+      for (const k of [0.96, 1]) {
+        const ride = flatten(w.steps).flatMap((s) => {
+          const pct = s.p ?? (s.from + s.to) / 2;
+          return new Array(Math.round(s.d)).fill(pct * 2.5 * (pct >= 80 ? k : 1));
+        });
+        const d = debriefOf(w.steps, ride, null, 250);
+        if (d?.kind === "reps" && d.reps.length !== d.n) short.push(`${w.name} at ${k}: ${d.reps.length} of ${d.n}`);
+        if (k === 1 && matchSteps(w.steps, ride, 250).some((m) => m.work && m.score < 0.9))
+          short.push(`${w.name} at ${k}: a step`);
+      }
+    assert(!short.length, "debrief: a ride done as planned has every rep: " + short.join(", "));
+  }
   // Ridden at FTP 221, FTP 226 since: the graph, steps and reps all name the watts of that day, and every rep has its row.
   {
     const { homeWithPlan } = await import("./src/watts/todaypage.js"),
