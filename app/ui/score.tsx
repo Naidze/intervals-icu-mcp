@@ -1,5 +1,6 @@
 // A finished workout: its score, the debrief, rep by rep, and what the score and Garmin's training effect say.
 import { View } from "react-native";
+import Svg, { Path } from "react-native-svg";
 import type { DebriefLines, Effect, WorkoutData } from "../../src/watts/apptypes";
 import { tone, useTheme, zone } from "../theme";
 import { Pin } from "./graph";
@@ -15,13 +16,33 @@ export function Badge({ of, tone }: { of: string; tone?: string }) {
   );
 }
 
+const TROPHY = "M8 4h8v6a4 4 0 0 1-8 0zM8 6H4.5v1A3.5 3.5 0 0 0 8 10.5M16 6h3.5v1a3.5 3.5 0 0 1-3.5 3.5M12 14v4M8.5 20h7M10 18h4";
+/** What a ride was the best for in a long time. */
+export function Bests({ of }: { of?: string[] }) {
+  const t = useTheme();
+  return of?.length ? (
+    <View style={{ gap: 8 }}>
+      {of.map((line) => {
+        const [what, watts] = line.split(" · ");
+        return (
+          <View key={line} accessible style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 10, paddingHorizontal: 14, borderRadius: 12, backgroundColor: t.accent + "24" }}>
+            <Svg width={22} height={22} viewBox="0 0 24 24"><Path d={TROPHY} fill="none" stroke={t.accent} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" /></Svg>
+            <T kind="strong" style={{ flex: 1 }}>{what}</T>
+            <T kind="strong" color={t.accent} style={{ fontWeight: "700" }}>{watts}</T>
+          </View>
+        );
+      })}
+    </View>
+  ) : null;
+}
+
 /** What stood out, numbered as on the graph; the last ride like it; one tip. */
 export function Debrief({ d, reps = false }: { d: DebriefLines; /** With the reps in between. */ reps?: boolean }) {
   const t = useTheme();
   return (
     <View style={{ marginTop: 18, marginBottom: 16 }}>
       <View style={{ gap: 12 }}>
-        {d.highlights?.map((line) => <T key={line} kind="strong" color={t.accent}>{line}</T>)}
+        <Bests of={d.highlights} />
         {d.moments.map((m, i) => (
           <View key={i} style={{ flexDirection: "row", gap: 12 }}>
             <Pin n={i + 1} of={m.tone} />

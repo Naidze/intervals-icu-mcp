@@ -4,6 +4,7 @@
 
 import { loadSleepTarget } from "./sleep-debt.js";
 import { intervals } from "../intervals/api.js";
+import { rideHighlights } from "./debriefcard.js";
 import { usesGarmin } from "./account.js";
 import { calendarFailed, report } from "./alerts.js";
 import { fillApple, loadApple } from "./apple.js";
@@ -281,7 +282,8 @@ export async function scoreDone(env: Env, owner: any, plan: Plan, acts: any, tod
 // ones under watts:lift:<date>): two per run. A run's speed is kept with it (traced: "pace"); runs from before that
 // are read once more, as far back as the plan keeps them.
 const liftKey = (date: Day, id?: string) => "watts:lift:" + date + (id ? ":" + id : "");
-export async function getLiftTraces(env: Env, plan: Plan, date: Day) {
+/** By activity id. owner: also what each extra ride was a best for, as `bests`. */
+export async function getLiftTraces(env: Env, plan: Plan, date: Day, owner?: any) {
   const list = sessionsOn(plan, date);
   const out: Record<string, any> = {};
   await Promise.all(list.map(async (l) => {
@@ -289,6 +291,8 @@ export async function getLiftTraces(env: Env, plan: Plan, date: Day) {
     if (!t && plan.lifts?.[date]?.id === l.id) t = await env.USERS.get(liftKey(date), "json").catch(() => null);
     if (t) out[l.id || ""] = t;
   }));
+  const rides = owner ? list.filter((l) => l.id && l.kind === "ride" && !l.commute) : [];
+  if (rides.length) out.bests = Object.fromEntries(await Promise.all(rides.map(async (l) => [l.id, await rideHighlights(env, owner, date, String(l.id)).catch(() => [])])));
   return out;
 }
 const needsLiftTrace = (d: Day, l: any, today: Day) => l?.id && (l.tries || 0) < 3 && (l.traced ? l.kind === "run" && l.traced !== "pace" : d >= addDays(today, -3));

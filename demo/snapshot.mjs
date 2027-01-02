@@ -329,12 +329,14 @@ function weighIn(d) {
 // Best power per ride for the Athlete profile page: strong over 5 minutes, weaker at 30 s to 1 min, no hard hour yet.
 function powerCurves(secs) {
   const BEST = { 5: 1050, 15: 815, 30: 590, 60: 455, 120: 392, 300: 322, 480: 292, 720: 276, 1200: 262, 1800: 240, 3600: 205 };
+  // Tonight's ride (the evening pass) is the best hour in months.
+  const tonight = EVENING ? [{ id: "demo-r-" + TODAY, start_date_local: TODAY + "T17:30:00", weight: 74.8, watts: secs.map((s) => (s === 3600 ? 208 : Math.round((BEST[s] || 200) * 0.75))) }] : [];
   return {
     secs,
-    curves: Array.from({ length: 24 }, (_, i) => {
+    curves: [...tonight, ...Array.from({ length: 24 }, (_, i) => {
       const d = add(TODAY, -3 - i * 7);
       return { id: "demo-p-" + d, start_date_local: d + "T07:05:00", weight: 74.8, watts: secs.map((s) => Math.round((BEST[s] || 200) * ((i * 5 + s) % 7 === 0 ? 1 : 0.8 + rnd(d + s) * 0.18))) };
-    }),
+    })],
   };
 }
 // Best times per run for its Running side: a quick 5 and 10 km, a half marathon that fell off, easy runs in between.

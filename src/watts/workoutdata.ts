@@ -95,6 +95,7 @@ export function othersOn({ thr, traces = null, te = null }: { thr?: any; traces?
         tag: f.tag,
         ...(x.sent ? { credit: garminName(x.device) } : {}),
         line: f.line,
+        ...(traces?.bests?.[x.id || ""]?.length ? { highlights: traces.bests[x.id!] } : {}),
         effect: effectData(teFor(te, x.start ? { start: x.start } : { name: x.name, ...(moving ? { sport: x.kind } : {}) })),
         graph: pulseData(trace, moving),
         zones: zonesData(x.zones, x.kind === "ride" ? thr?.hrTops?.ride : thr?.hrTops?.run, trace),
