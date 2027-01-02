@@ -40,7 +40,7 @@ const SIDE: [string, string[]][] = [
   ["Help", ["/coach", "/learn"]],
 ];
 /** Pages a phone tab can show, in the order the More sheet lists them. */
-export const TAB_PAGES = ["", "/plan", "/coach", "/readiness", "/progress", "/profile", "/workouts", "/about-you", "/learn"];
+export const TAB_PAGES = ["", "/plan", "/coach", "/readiness", "/progress", "/profile", "/workouts", "/calendar", "/about-you", "/learn"];
 /** The phone tabs before a rider picks their own: the third (middle) one is raised. More is always fifth. */
 export const DEFAULT_TABS = ["", "/plan", "/coach", "/progress"];
 /** Four distinct tab pages from what was saved; anything missing or unknown falls back to the defaults. */
@@ -308,8 +308,7 @@ function SideNav({ base, active }: { base: string; active: string }) {
 const MORE_ICON = '<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>';
 // Phone tabs: the rider's four (the middle one raised), then More. More lights up on a page that has no tab of its own.
 function Tabs({ base, active, tabs, hasPlan }: { base: string; active: string; tabs: string[]; hasPlan: boolean }) {
-  // Calendar has no tab to pick: the phone app doesn't have the page yet.
-  const rest = ["/calendar", ...moreTabs(tabs, hasPlan)];
+  const rest = moreTabs(tabs, hasPlan);
   const moreOn = !tabs.includes(active);
   return (
     <>

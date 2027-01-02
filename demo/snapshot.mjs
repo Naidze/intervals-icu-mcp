@@ -907,7 +907,7 @@ if (process.env.DEMO_APP) {
   }
   if (!EVENING) {
     const settings = JSON.parse(await ask("settings", RIDER_SID));
-    writeFileSync(join(process.env.DEMO_APP, "more.json"), JSON.stringify({ settings, push: JSON.parse(await ask("push")), health: JSON.parse(await ask("health")), about: JSON.parse(await ask("about")), exercise: { goblet: JSON.parse(await ask("exercise/goblet")) } }));
+    writeFileSync(join(process.env.DEMO_APP, "more.json"), JSON.stringify({ settings, push: JSON.parse(await ask("push")), health: JSON.parse(await ask("health")), about: JSON.parse(await ask("about")), calendar: JSON.parse(await ask("calendar")), exercise: { goblet: JSON.parse(await ask("exercise/goblet")) } }));
     const pages = {};
     for (const p of ["readiness", "progress", "profile", "profile?s=ride", "profile?s=run"]) pages[p] = { ...JSON.parse(await ask(p)), check: false };
     writeFileSync(join(process.env.DEMO_APP, "pages.json"), JSON.stringify(pages));

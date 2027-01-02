@@ -546,10 +546,10 @@ await settle();
   assert((await set({ do: "delete" })).status === 409 && s.has("watts:plan"), "the owner can't delete everything from here");
   // The phone's tabs: the website's choice, for the app too.
   r = await me("tabs");
-  assert(r.state === "plan" && r.tabs.bar.join() === "/,/plan,/coach,/progress" && r.tabs.more.join() === "/readiness,/profile,/workouts,/about-you,/learn,/settings", "the tabs everyone starts with");
+  assert(r.state === "plan" && r.tabs.bar.join() === "/,/plan,/coach,/progress" && r.tabs.more.join() === "/readiness,/profile,/workouts,/calendar,/about-you,/learn,/settings", "the tabs everyone starts with");
   r = await me("settings");
   const pickOf = (x, i) => part(x, "tabs", "pick")[i].options, named = (x, i) => pickOf(x, i).find((o) => o.on).name;
-  assert(part(r, "tabs", "tabs")[0].of.map((x) => x.name).join() === "Today,Plan,Coach,Progress" && !part(r, "tabs", "row").length && pickOf(r, 0).length === 9, "Phone tabs in the settings");
+  assert(part(r, "tabs", "tabs")[0].of.map((x) => x.name).join() === "Today,Plan,Coach,Progress" && !part(r, "tabs", "row").length && pickOf(r, 0).length === 10, "Phone tabs in the settings");
   r = await set(pickOf(r, 0).find((o) => o.name === "Workouts").send);
   assert(r.tabs.bar.join() === "/workouts,/plan,/coach,/progress" && r.tabs.more[0] === "/" && r.said.id === "tabs", "Workouts first, and Today under More");
   r = await set(pickOf(r, 3).find((o) => o.name === "Today").send);
@@ -781,6 +781,41 @@ assert(r.state === "plan" && r.steps.length >= 4 && r.progress.of === r.steps.le
   r = await me("today", "POST", { do: "page", path: "/learn", act: "off", back: "today" });
   assert(r.state === "plan" && JSON.parse(s.get("watts:learn")).off && !r.asks.lesson && !r.asks.question, "a card's button is the website's own form");
   assert((await me("today", "POST", { do: "page", path: "/plan/end" })).status === 400, "and only the cards' forms");
+}
+
+// ---- Calendar: every workout ahead ----
+{
+  const was = globalThis.fetch, day = addDays(today, 2), to = addDays(today, 40), sent = [];
+  let evs = [
+    { id: 20, category: "WORKOUT", type: "Ride", name: "Easy <spin>", description: "Hi\n\n- 30m 50%", start_date_local: day + "T00:00:00", moving_time: 1800, external_id: `watts-${day}-rec-30` },
+    { id: 21, category: "WORKOUT", type: "Run", name: "Theirs", start_date_local: day + "T09:00:00", oauth_client_id: 173, athlete_cannot_edit: true },
+  ];
+  globalThis.fetch = async (url, init = {}) => {
+    if (!String(url).includes("/events")) return was(url, init);
+    if (!evs) return new Response("x", { status: 503 });
+    const id = String(url).match(/events\/(\d+)$/)?.[1], e = evs.find((x) => String(x.id) === id);
+    if (!id) return Response.json(init.method === "POST" ? [] : evs);
+    if (!e) return new Response("no", { status: 404 });
+    if (init.method) sent.push([init.method, id]);
+    if (init.method === "PUT") Object.assign(e, JSON.parse(init.body));
+    if (init.method === "DELETE") evs = evs.filter((x) => x !== e);
+    return Response.json(e);
+  };
+  r = await me("calendar");
+  const page = await (await ask("/calendar", { headers: { cookie } })).text(), own = (x) => x.items.filter((i) => i.own);
+  assert(r.state === "plan" && r.today === today && own(r).map((i) => i.id).join() === "20,21" && r.items.some((i) => !i.own && !i.id) && r.list[0].text === "Hi\n\n- 30m 50%" && !r.list[0].locked && r.list[1].locked, "the plan's workouts and the others, with what can be changed");
+  assert([r.heading, r.legend.plan, r.legend.own, r.steps, r.add.title, r.add.text, r.list[0].sub, r.list[1].sub, r.list[1].locked].every((x) => page.includes(x)), "the calendar in the website's words");
+  r = await me("calendar", "POST", { do: "save", id: "20", date: to, name: "Spin", text: "- 20m 50%" });
+  assert(r.message.startsWith("Saved.") && own(r).some((i) => i.id === "20" && i.date === to && i.name === "Spin") && r.list[1].text === "- 20m 50%" && sent.pop().join() === "PUT,20", "one is moved, renamed and changed");
+  assert((await me("calendar", "POST", { do: "save", id: "20", date: addDays(today, -1), name: "x", text: "" })).error === "Pick a day from today on." && (await me("calendar", "POST", { do: "delete", id: "99" })).status === 409 && (await me("calendar", "POST", { do: "dance" })).status === 400 && !sent.length, "nothing else goes through");
+  r = await me("calendar", "POST", { do: "delete", id: "20" });
+  assert(r.message === "Deleted from your calendar." && own(r).length === 1 && sent.pop().join() === "DELETE,20", "and deleted");
+  evs = null;
+  r = await me("calendar");
+  assert(r.trouble && !r.heading && !r.list.length && r.items.length, "Intervals.icu doesn't answer: the plan still shows");
+  globalThis.fetch = was;
+  r = await me("workout/rec-30", "POST", { do: "send", date: to });
+  assert(r.see.open === "/calendar?m=" + to.slice(0, 7), "after sending one: where to see it");
 }
 
 // ---- About you ----

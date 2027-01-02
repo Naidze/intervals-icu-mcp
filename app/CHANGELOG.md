@@ -3,6 +3,7 @@
 `app/tools/testflight.sh` sends "Next" to TestFlight with the build ("What to Test"). After that, "Next" gets the build's number here.
 
 ## Next
+- Calendar (under More, or as one of your tabs): every scheduled workout by month. The ones that aren't in your plan can be moved, renamed, changed or deleted.
 - The 3D athlete switches to another exercise at once, and is there right away on the next page.
 - Learn: new lessons on how HRV is measured, sleep debt, recovery time and how your readiness score adds up, with links to your own numbers.
 - Body Battery recharge and drain entries have consistent spacing below the divider.

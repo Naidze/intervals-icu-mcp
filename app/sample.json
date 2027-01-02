@@ -5,13 +5,23 @@
   "day": "Wednesday 16 December",
   "updating": 0,
   "check": false,
+  "notesByMoment": {
+   "morning": {
+    "text": "Sweet spot 4×10 today with readiness at 85: you're fresh enough for quality work. Start the first effort a touch under target and build into it; if the last rep fades by more than 5%, call it there.",
+    "stale": false
+   },
+   "before": {
+    "text": "Today's ride is Sweet spot 4×10. Sweet spot work like this gives you a lot of fitness for the fatigue it costs. Ride it as planned and keep the easy parts easy. You've got this!",
+    "stale": false
+   }
+  },
   "moment": "morning",
   "ready": {
    "title": "Ready to train",
    "text": "Go ahead with today's plan.",
    "credit": "Based in part on data from Garmin",
-   "score": 83,
-   "tier": 4,
+   "score": 85,
+   "tier": 5,
    "stats": [
     {
      "id": "sleep",
@@ -346,20 +356,7 @@
     }
    ],
    "notes": [],
-   "reasons": [
-    {
-     "text": "sleep score 86",
-     "good": true
-    },
-    {
-     "text": "HRV 61 ms, normal",
-     "good": true
-    },
-    {
-     "text": "Body Battery 85",
-     "good": true
-    }
-   ],
+   "reasons": [],
    "updated": "07:30",
    "checkin": {
     "feel": null,
@@ -521,7 +518,7 @@
    "text": "1 h 14 · 40 min at 225 W. You're ready for it.",
    "stats": [
     {
-     "value": "83",
+     "value": "85",
      "name": "Ready",
      "tone": "go"
     },
@@ -552,7 +549,7 @@
    }
   ],
   "note": {
-   "text": "Sweet spot 4×10 today with readiness at 83: you're fresh enough for quality work. Start the first effort a touch under target and build into it; if the last rep fades by more than 5%, call it there.",
+   "text": "Sweet spot 4×10 today with readiness at 85: you're fresh enough for quality work. Start the first effort a touch under target and build into it; if the last rep fades by more than 5%, call it there.",
    "stale": false
   },
   "others": [
@@ -982,6 +979,12 @@
   "day": "Wednesday 16 December",
   "updating": 0,
   "check": false,
+  "notesByMoment": {
+   "after": {
+    "text": "Well done, Sweet spot 4×10 is in the bag. Sessions like this are what lift the power you can hold for a long climb. Eat something with carbs and protein now, and keep tomorrow easy: it's a strength day.",
+    "stale": false
+   }
+  },
   "moment": "after",
   "ready": {
    "title": "Ready to train",
@@ -1323,20 +1326,7 @@
     }
    ],
    "notes": [],
-   "reasons": [
-    {
-     "text": "sleep score 86",
-     "good": true
-    },
-    {
-     "text": "HRV 61 ms, normal",
-     "good": true
-    },
-    {
-     "text": "Body Battery 85",
-     "good": true
-    }
-   ],
+   "reasons": [],
    "updated": "19:30",
    "checkin": {
     "feel": null,

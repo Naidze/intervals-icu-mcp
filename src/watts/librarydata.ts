@@ -1,7 +1,7 @@
 // The workout library as data for the phone app (api.ts): the lists, a ride or run, a strength or mobility session, with
 // the facts and words of the website's pages (workoutpages.tsx, gympages.tsx).
 
-import type { Action, BuildData, KitData, LibraryData, LibraryItem, SessionData, WorkoutPageData } from "./apptypes.js";
+import type { Action, BuildData, KitData, LibraryData, LibraryItem, SessionData, Where, WorkoutPageData } from "./apptypes.js";
 import { dayLabel } from "./days.js";
 import { EXERCISES, hasKit, KIT, KITS, type Kit, MUSCLE, needsText } from "./exercises.js";
 import { MOVES } from "./figure/poses.js";
@@ -83,13 +83,14 @@ export function sessionsData(kind: GymKind, kit: Kit[] | null, own: GymSession[]
 }
 
 /** planned: there is a plan to put it on; without one it goes on the calendar. */
-type Said = { message?: string; to?: string; planned?: boolean };
-export function workoutPageData(w: Workout, thr: any, today: string, { message = "", to, planned = true }: Said = {}): WorkoutPageData {
+type Said = { message?: string; see?: Where; to?: string; planned?: boolean };
+export function workoutPageData(w: Workout, thr: any, today: string, { message = "", see, to, planned = true }: Said = {}): WorkoutPageData {
   const sport = sportOf(w), u = unitsOf(thr)(w), fuel = fuelFor(w), run = sport === "run";
   return {
     state: "plan",
     date: today,
     message,
+    ...(see ? { see } : {}),
     ...(to ? { to } : {}),
     sport,
     head: { line: `${categoriesFor(sport).find((c) => c.id === w.cat)?.name || "Workout"} · Level ${w.level} of 10`, title: w.name!, text: `${summaryLine(w, u)}. ${aboutFor(w, u)}` },
@@ -117,12 +118,13 @@ export function workoutPageData(w: Workout, thr: any, today: string, { message =
   };
 }
 
-export function sessionData({ s, kit, plan, mine, picked }: { s: GymSession; kit: Kit[] | null; plan: Plan | null; mine: boolean; picked?: string[] }, weights: Weights, who: Body | null, today: string, { message = "", to }: Said = {}): SessionData {
+export function sessionData({ s, kit, plan, mine, picked }: { s: GymSession; kit: Kit[] | null; plan: Plan | null; mine: boolean; picked?: string[] }, weights: Weights, who: Body | null, today: string, { message = "", see, to }: Said = {}): SessionData {
   const items = gymItems(s, kit || []), strength = s.kind === "strength", site = (title: string, text: string, button: string): Action => ({ title, text, button, send: { do: "open" }, open: "/workouts/build/" + s.id });
   return {
     state: "plan",
     date: today,
     message,
+    ...(see ? { see } : {}),
     ...(to ? { to } : {}),
     sign: s.kind,
     who,

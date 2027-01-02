@@ -28,7 +28,7 @@ export default function WorkoutScreen() {
           <Wait title="No plan yet" text={data.text} />
         ) : (
           <>
-            <Said text={data.message} />
+            <Said text={data.message} see={data.see} />
             <Head line={data.head.line} title={data.head.title} text={data.head.text} sign={data.sport} />
             <HeroGraph g={data.workout.graph} label={`${data.head.title}: ${data.head.text}`} />
             <Stats of={data.stats} />

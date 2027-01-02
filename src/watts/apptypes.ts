@@ -598,6 +598,29 @@ export interface HealthData {
   off: string;
 }
 
+/** GET /api/v1/calendar: a year of workouts from this month on. POST {do: "save", id, date, name, text} | {do: "delete", id} → the
+ *  same, as it is then. */
+export interface CalendarData {
+  state: "plan";
+  /** What the tap did. */
+  message: string;
+  today: string;
+  /** The last month there is, "2027-12". */
+  last: string;
+  /** own: not in the plan. With an id it's in the list below; one without `own` opens its day. */
+  items: { date: string; sign: Sign; name: string; own?: boolean; id?: string }[];
+  legend?: { plan: string; own: string };
+  heading?: string;
+  empty?: string;
+  /** Intervals.icu didn't answer. */
+  trouble?: string;
+  /** What can be changed. locked: why this one can't. */
+  list: { id: string; date: string; sign: Sign; name: string; sub: string; text: string; locked?: string }[];
+  /** Under the steps: how they're written. */
+  steps: string;
+  add: { title: string; text: string; button: string; open: string };
+}
+
 /** GET /api/v1/about: what the coach knows about the rider. POST {do: "add", fact, branch} ("" lets the server pick one), or a fact's own `remove`. */
 export interface AboutData {
   state: "plan";
@@ -671,11 +694,14 @@ export interface LibraryData {
 
 /** The bottom of a workout or session: a day, and what to do with it. from: the first one it can be. */
 export interface UseData { title: string; from: string; rows: { title: string; text: string; button: string; do: string }[] }
+export interface Where { button: string; open: string }
 /** GET /api/v1/workout/<id>. An answer to a tap has `message`, and `to`: the day it's on now. */
 export interface WorkoutPageData {
   state: "plan";
   date: string;
   message: string;
+  /** It's only on the calendar: where to see it. */
+  see?: Where;
   to?: string;
   sport: "ride" | "run";
   head: { line: string; title: string; text: string };
@@ -689,6 +715,7 @@ export interface SessionData {
   state: "plan";
   date: string;
   message: string;
+  see?: Where;
   to?: string;
   sign: "strength" | "mobility";
   who: "man" | "woman" | null;

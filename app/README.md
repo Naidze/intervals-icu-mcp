@@ -1,6 +1,6 @@
 # Watts Next for iPhone and Android
 
-One React Native + Expo app for both phones. So far: signing in, Today (with a plan or on daily suggestions), making and changing a plan, its days and the season simulator, the coach
+One React Native + Expo app for both phones. So far: signing in, Today (with a plan or on daily suggestions), making and changing a plan, its days and the season simulator, the calendar of every workout ahead, the coach
 chat, the coach's notifications, readiness, progress and the athlete profile, the workout library, strength and mobility sessions followed set by set, every exercise shown by the 3D athlete, sharing, the year as a story, sessions of their own, the setup guide and the lessons. Each screen has the sections and sizes of its page on the website; what only the website has (the owner's pages, the consent page) opens there (`open` in the answers, `lib/go.ts`).
 
 The server decides what each screen says and what a tap does (`src/watts/api.ts` and its `todaydata`, `plandata`, `daydata`, `seasondata`, `formdata`, `suggestdata`, `apple`, `settingsapp`, `gymdata`, `librarydata`, `numbersdata` and `chatdata`);

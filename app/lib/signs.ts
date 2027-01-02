@@ -11,6 +11,7 @@ export const SIGNS: Record<string, { sf: { default: SFSymbol; selected: SFSymbol
   "/readiness": { sf: { default: "waveform.path.ecg", selected: "waveform.path.ecg" }, md: "vital_signs" },
   "/profile": { sf: { default: "pentagon", selected: "pentagon.fill" }, md: "pentagon" },
   "/workouts": { sf: { default: "chart.bar", selected: "chart.bar.fill" }, md: "bar_chart" },
+  "/calendar": { sf: { default: "calendar.badge.clock", selected: "calendar.badge.clock" }, md: "event" },
   "/about-you": { sf: { default: "point.3.connected.trianglepath.dotted", selected: "point.3.connected.trianglepath.dotted" }, md: "hub" },
   "/learn": { sf: { default: "book", selected: "book.fill" }, md: "menu_book" },
   more: { sf: { default: "ellipsis", selected: "ellipsis" }, md: "more_horiz" },

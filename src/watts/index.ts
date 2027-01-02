@@ -280,7 +280,7 @@ async function withNextRide(res: Response, env: Env, base: string, today: string
 }
 
 // These run the daily update themselves (which writes the note), or don't touch the plan.
-const NO_RENEW = new Set(["/api/v1/today", "/api/v1/check", "/refresh", "/checkin", "/first-steps", "/devices/on", "/history", "/news", "/learn", "/night", "/plan", "/calendar", "/logout", "/logout/others", "/rides/check", "/push/on", "/push/off", "/push/test", "/settings/push"]);
+const NO_RENEW = new Set(["/api/v1/today", "/api/v1/check", "/refresh", "/checkin", "/first-steps", "/devices/on", "/history", "/news", "/learn", "/night", "/plan", "/calendar", "/api/v1/calendar", "/logout", "/logout/others", "/rides/check", "/push/on", "/push/off", "/push/test", "/settings/push"]);
 
 async function signedIn(v: Visit): Promise<Response> {
   return (await todayRoutes(v)) || (await planRoutes(v)) || (await workoutRoutes(v)) || (await garminRoutes(v)) || (await settingsRoutes(v)) || new Response("Not found", { status: 404 });

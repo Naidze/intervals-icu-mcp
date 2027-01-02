@@ -44,7 +44,7 @@ function Session({ d, id, day, said, busy, use }: { d: SessionData; id: string; 
   const t = useTheme(), go = useGo(), router = useRouter(), here = useIsFocused(), who = d.who || "man";
   return (
     <>
-      <Said text={d.message || said || ""} />
+      <Said text={d.message || said || ""} see={d.see} />
       <Head line={d.head.line} title={d.head.title} text={d.head.text} sign={d.sign} />
       {d.show.length ? <Stage ids={d.show} who={who} on={here} /> : null}
       <Stats of={d.stats} />
